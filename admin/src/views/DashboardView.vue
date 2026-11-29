@@ -102,7 +102,7 @@
         </div>
       </div>
 
-      <RuleNote class="mt16">数据来源 <span class="mono">GET /admin/dashboard</span>，与电梯台账、工单调度、记录单同源；刷新页面即重新拉取。</RuleNote>
+      <RuleNote class="mt16">数据与电梯台账、工单调度、记录单同源；刷新页面即重新拉取。</RuleNote>
     </template>
   </div>
 </template>

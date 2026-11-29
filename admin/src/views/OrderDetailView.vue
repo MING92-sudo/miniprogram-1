@@ -67,7 +67,7 @@
       <div v-if="order.status === 'PENDING_CONFIRM'" class="card mt16">
         <div class="card-head"><h3><svg class="ic" aria-hidden="true"><use href="#i-user-check" /></svg>使用单位确认区</h3></div>
         <div class="card-body">
-          <RuleNote>使用单位确认后由维保主管关闭工单（order:close）。使用单位签字为小程序侧动作（order:confirm）；管理端关闭须凭已生成的签字凭证。</RuleNote>
+          <RuleNote>使用单位确认后由维保主管关闭工单。使用单位签字为小程序侧动作；管理端关闭须凭已生成的签字凭证。</RuleNote>
         </div>
       </div>
 

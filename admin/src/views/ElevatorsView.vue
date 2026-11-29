@@ -121,7 +121,7 @@
       </div>
       <div class="sec">
         <div class="sec-t"><svg class="ic" aria-hidden="true"><use href="#i-archive" /></svg>一梯一档归档目录</div>
-        <RuleNote icon="lock">归档不可篡改（SHA-256 校验，留存 ≥4 年）；档案基础信息可在下方编辑 / 删除。</RuleNote>
+        <RuleNote icon="lock">归档不可篡改（含校验指纹，留存 ≥4 年）；档案基础信息可在下方编辑 / 删除。</RuleNote>
         <div v-if="archive.length" class="tbl-wrap mt8">
           <table class="tbl">
             <thead><tr><th>序</th><th>类别</th><th>校验指纹</th><th>归档时间</th></tr></thead>
@@ -226,7 +226,7 @@
     <Modal :open="showConfirm" title="确认变更（须不同于发起人）" icon="user-check" danger require-confirm note="elevator:transfer"
       confirm-text="确认人与发起人为不同账号，已知悉变更生效" confirm-label="确认变更" @close="showConfirm = false" @confirm="submitConfirm">
       <RuleNote icon="user-check">确认人以当前登录账号留痕，由后端取登录身份判定，须不同于发起人。</RuleNote>
-      <RuleNote class="mt12">确认后变更生效并写审计；发起人 ≠ 确认人（biz_elevator_change 双人确认）。</RuleNote>
+      <RuleNote class="mt12">确认后变更生效并写审计；发起人 ≠ 确认人（双人确认）。</RuleNote>
     </Modal>
   </div>
 </template>

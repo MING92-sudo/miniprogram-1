@@ -94,7 +94,7 @@
       </Form>
     </Modal>
 
-    <RuleNote class="mt12" icon="lock">登记写入（2.3/2.4 multipart：contractFile/certificateFile）按 platform:worker_register；openid 只信服务端换取；平台凭证仅存环境变量。</RuleNote>
+    <RuleNote class="mt12" icon="lock">登记写入按平台登记权限校验；人员身份以服务端换取结果为准，平台凭证仅存环境变量。</RuleNote>
   </div>
 </template>
 <script setup>

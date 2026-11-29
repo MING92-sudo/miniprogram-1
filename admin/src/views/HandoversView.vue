@@ -244,41 +244,63 @@
     </Drawer>
 
     <!-- 移交单起草（handover:create=INST_PM/PLATFORM_ADMIN） -->
-    <Modal :open="createOpen" title="移交单起草" sub="三份资料齐全后创建并进入内部审核" icon="plus"
+    <Modal :open="createOpen" title="移交单起草" sub="三份资料齐全后创建并进入内部审核" icon="plus" full
       note="handover:create" confirm-label="确认起草" @close="createOpen = false" @confirm="submitCreate">
-      <div class="form-grid">
-        <FormField label="项目名称" required :error="createErr.projectName"><input v-model="createModel.projectName" class="ctl" placeholder="如：江北城三期" /></FormField>
-        <FormField label="使用单位" required><select v-model="createModel.useUnitId" class="ctl"><option value="">请选择使用单位档案</option><option v-for="u in useUnits" :key="u.id" :value="u.id">{{ u.unitName }}</option></select></FormField>
-        <FormField label="厂家出厂编号" required hint="归档时用于 2.7 查询"><input v-model="createModel.factoryNumber" class="ctl mono" /></FormField>
-        <FormField label="单位内编号" required><input v-model="createModel.insideNumber" class="ctl mono" placeholder="如：KT-01" /></FormField>
-        <FormField label="电梯编码（可空，归档回填）"><input v-model="createModel.elevatorCode" class="ctl mono" placeholder="未注册可留空" /></FormField>
-        <FormField label="注册代码（可空，归档回填）"><input v-model="createModel.regCode" class="ctl mono" placeholder="未注册可留空" /></FormField>
-        <FormField label="设备代码（可空，归档回填）"><input v-model="createModel.deviceCode" class="ctl mono" placeholder="未获取可留空" /></FormField>
-        <FormField label="电梯名称"><input v-model="createModel.elevatorName" class="ctl" placeholder="如：1# 客梯" /></FormField>
-        <FormField label="电梯品种"><input v-model="createModel.category" class="ctl" placeholder="如：曳引与强制驱动电梯" /></FormField>
-        <FormField label="安装地址"><input v-model="createModel.location" class="ctl" /></FormField>
-        <FormField label="型号"><input v-model="createModel.model" class="ctl" /></FormField>
-        <FormField label="品牌"><input v-model="createModel.brand" class="ctl" /></FormField>
-        <FormField label="制造单位"><input v-model="createModel.manufacturer" class="ctl" /></FormField>
-        <FormField label="驱动方式"><input v-model="createModel.driveMode" class="ctl" /></FormField>
-        <FormField label="额定载重"><input v-model="createModel.ratedLoad" type="number" class="ctl mono" /></FormField>
-        <FormField label="载重单位"><input v-model="createModel.ratedLoadUnit" class="ctl mono" /></FormField>
-        <FormField label="额定速度"><input v-model="createModel.ratedSpeed" type="number" step="0.01" class="ctl mono" /></FormField>
-        <FormField label="速度单位"><input v-model="createModel.ratedSpeedUnit" class="ctl mono" /></FormField>
-        <FormField label="层站/门"><input v-model="createModel.stationsDoors" class="ctl mono" placeholder="如：11/11" /></FormField>
-        <FormField label="维保类别"><select v-model="createModel.workTypeCode" class="ctl"><option value="HM">半月</option><option value="FM">按需</option><option value="TM">季度</option><option value="SM">半年</option><option value="OY">年度</option></select></FormField>
-        <FormField label="监督检验合格日"><input v-model="createModel.supervisionPassDate" type="date" class="ctl mono" /></FormField>
-        <FormField label="安装竣工日期"><input v-model="createModel.installCompleteDate" type="date" class="ctl mono" /></FormField>
-        <FormField label="安装单位名称"><input v-model="createModel.installUnitName" class="ctl" /></FormField>
-        <FormField label="特殊类别"><select v-model="createModel.specialType" class="ctl"><option value="">无</option><option value="消防">消防电梯</option><option value="防爆">防爆电梯</option></select></FormField>
+      <div class="draft-cols">
+        <section class="draft-col">
+          <h4>项目与归属</h4>
+          <div class="form-grid">
+            <FormField label="项目名称" required :error="createErr.projectName"><input v-model="createModel.projectName" class="ctl" placeholder="如：江北城三期" /></FormField>
+            <FormField label="使用单位" required><select v-model="createModel.useUnitId" class="ctl"><option value="">请选择使用单位档案</option><option v-for="u in useUnits" :key="u.id" :value="u.id">{{ u.unitName }}</option></select></FormField>
+            <FormField label="厂家出厂编号" required hint="归档时用于 2.7 查询"><input v-model="createModel.factoryNumber" class="ctl mono" /></FormField>
+            <FormField label="单位内编号" required><input v-model="createModel.insideNumber" class="ctl mono" placeholder="如：KT-01" /></FormField>
+            <FormField label="电梯编码（可空，归档回填）"><input v-model="createModel.elevatorCode" class="ctl mono" placeholder="未注册可留空" /></FormField>
+            <FormField label="注册代码（可空，归档回填）"><input v-model="createModel.regCode" class="ctl mono" placeholder="未注册可留空" /></FormField>
+            <FormField label="设备代码（可空，归档回填）"><input v-model="createModel.deviceCode" class="ctl mono" placeholder="未获取可留空" /></FormField>
+          </div>
+        </section>
+        <section class="draft-col">
+          <h4>设备档案</h4>
+          <div class="form-grid">
+            <FormField label="电梯名称"><input v-model="createModel.elevatorName" class="ctl" placeholder="如：1# 客梯" /></FormField>
+            <FormField label="电梯品种"><input v-model="createModel.category" class="ctl" placeholder="如：曳引与强制驱动电梯" /></FormField>
+            <FormField label="安装地址"><input v-model="createModel.location" class="ctl" /></FormField>
+            <FormField label="型号"><input v-model="createModel.model" class="ctl" /></FormField>
+            <FormField label="品牌"><input v-model="createModel.brand" class="ctl" /></FormField>
+            <FormField label="制造单位"><input v-model="createModel.manufacturer" class="ctl" /></FormField>
+          </div>
+        </section>
+        <section class="draft-col">
+          <h4>技术参数</h4>
+          <div class="form-grid">
+            <FormField label="驱动方式"><input v-model="createModel.driveMode" class="ctl" /></FormField>
+            <FormField label="层站/门"><input v-model="createModel.stationsDoors" class="ctl mono" placeholder="如：11/11" /></FormField>
+            <FormField label="额定载重"><input v-model="createModel.ratedLoad" type="number" class="ctl mono" /></FormField>
+            <FormField label="载重单位"><input v-model="createModel.ratedLoadUnit" class="ctl mono" /></FormField>
+            <FormField label="额定速度"><input v-model="createModel.ratedSpeed" type="number" step="0.01" class="ctl mono" /></FormField>
+            <FormField label="速度单位"><input v-model="createModel.ratedSpeedUnit" class="ctl mono" /></FormField>
+          </div>
+        </section>
+        <section class="draft-col">
+          <h4>检验与安装</h4>
+          <div class="form-grid">
+            <FormField label="维保类别"><select v-model="createModel.workTypeCode" class="ctl"><option value="HM">半月</option><option value="FM">按需</option><option value="TM">季度</option><option value="SM">半年</option><option value="OY">年度</option></select></FormField>
+            <FormField label="监督检验合格日"><input v-model="createModel.supervisionPassDate" type="date" class="ctl mono" /></FormField>
+            <FormField label="安装竣工日期"><input v-model="createModel.installCompleteDate" type="date" class="ctl mono" /></FormField>
+            <FormField label="安装单位名称"><input v-model="createModel.installUnitName" class="ctl" /></FormField>
+            <FormField label="特殊类别"><select v-model="createModel.specialType" class="ctl"><option value="">无</option><option value="消防">消防电梯</option><option value="防爆">防爆电梯</option></select></FormField>
+          </div>
+        </section>
       </div>
       <div class="mt16">
         <h3>移交资料（全部必传）</h3>
-        <div v-for="doc in createDocs" :key="doc.field" class="form-grid mt8">
-          <FormField :label="doc.label" required>
-            <input type="file" accept=".pdf,.jpg,.jpeg,.png" class="ctl" @change="uploadCreateDoc(doc.field, $event)" />
-            <div class="dim f11 mt4">{{ doc.fileId ? '已上传' : '支持 PDF / JPG / PNG' }}</div>
-          </FormField>
+        <div class="draft-cols mt8">
+          <div v-for="doc in createDocs" :key="doc.field" class="draft-col">
+            <FormField :label="doc.label" required>
+              <input type="file" accept=".pdf,.jpg,.jpeg,.png" class="ctl" @change="uploadCreateDoc(doc.field, $event)" />
+              <div class="dim f11 mt4">{{ doc.fileId ? '已上传' : '支持 PDF / JPG / PNG' }}</div>
+            </FormField>
+          </div>
         </div>
       </div>
       <RuleNote class="mt12">发起人取当前账号（{{ auth.userName }}）。三份资料全部上传成功后才能创建；电梯编码、注册代码、设备代码在归档时由 2.7 自动回填。</RuleNote>

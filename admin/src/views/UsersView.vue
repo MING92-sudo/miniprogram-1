@@ -30,7 +30,7 @@
         </template>
       </DataTable>
     </div>
-    <RuleNote class="mt12" icon="lock">手机号按 §6 脱敏随角色变化（使用单位管理员掩码、平台明文）；关闭系统配置脱敏开关后出明文。停用即吊销 token；离职转交将未完成工单迁移给同区域接手人。</RuleNote>
+    <RuleNote class="mt12" icon="lock">手机号脱敏程度随角色变化（使用单位管理员掩码、平台明文）；关闭系统配置脱敏开关后出明文。停用即强制下线；离职转交将未完成工单迁移给同区域接手人。</RuleNote>
 
     <!-- 账号详情抽屉 -->
     <Drawer :open="!!detail" :title="detail ? detail.name + ' · ' + detail.id : ''"

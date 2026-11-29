@@ -63,7 +63,7 @@
           <FormField label="金额（元）" required :error="errors.amount"><input v-model="renewModel.amount" type="number" class="ctl mono" /></FormField>
         </div>
       </Form>
-      <RuleNote class="mt12">留痕；到期前 90 天提醒（roles §4.2）。</RuleNote>
+      <RuleNote class="mt12">留痕；到期前 90 天提醒。</RuleNote>
     </Modal>
   </div>
 </template>

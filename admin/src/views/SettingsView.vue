@@ -73,7 +73,7 @@
               <code>{{ model[m.key] === '1' ? '脱敏' : '明文' }}</code>
             </label>
           </div>
-          <RuleNote class="mt12">开关保存到后端配置（<span class="mono">PUT /settings/{key}</span>），脱敏在服务端执行；关闭后对应字段以明文返回。</RuleNote>
+          <RuleNote class="mt12">开关保存后即时生效；脱敏在服务端执行，关闭后对应字段以明文返回。</RuleNote>
         </div>
       </div>
 

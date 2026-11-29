@@ -19,7 +19,7 @@
         </template>
       </DataTable>
     </div>
-    <RuleNote class="mt12" icon="lock">仅逐条人工重报/核对，禁止批量自动重试（AGENTS §2.4）；重报使用签退冻结快照，不重新组装。上报失败只标记状态，不阻断本地归档。停留态先核对平台控制台再标记，标记只改本地状态、绝不调用平台。</RuleNote>
+    <RuleNote class="mt12" icon="lock">仅逐条人工重报/核对，禁止批量自动重试；重报使用签退冻结快照，不重新组装。上报失败只标记状态，不阻断本地归档。停留态先核对平台控制台再标记，标记只改本地状态、绝不调用平台。</RuleNote>
     <Drawer :open="!!detail" :title="detail ? '异常记录 · ' + (detail.originalRecordId || detail.id) : ''"
       :sub="detail ? detail.elevatorCode + ' · ' + workTypeLabel(detail.workTypeCode) : ''" :meta="{ perm: 'report:view' }" note="report:retry 仅逐条" @close="detail = null">
       <template v-if="detail">

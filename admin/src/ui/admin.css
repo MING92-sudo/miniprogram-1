@@ -430,6 +430,19 @@ fieldset.fs>legend{font-family:var(--font-mono);font-size:var(--fs-label);letter
   border:1px solid var(--line-2);border-radius:var(--r-card);box-shadow:0 40px 90px -30px #000;animation:pop .16s ease-out}
 @keyframes pop{from{transform:translateY(10px) scale(.99);opacity:.4}to{transform:none;opacity:1}}
 .modal.danger{border-color:var(--signal-a32)}
+/* 全屏变体：长表单铺满视口并分栏，头部/底部仍固定 */
+.modal.full{width:100%;height:100%;max-height:none;border-radius:10px}
+.modal.full .modal-body{padding:20px 22px}
+/* 起草类长表单三栏布局：每栏内字段单列，整屏高度内排完，不产生竖向长卷 */
+.draft-cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 20px;align-items:start}
+.draft-col{display:grid;gap:11px;min-width:0}
+.draft-col>h4{font-size:var(--fs-sm);color:var(--dim);font-weight:600;letter-spacing:.04em;
+  padding-bottom:7px;border-bottom:1px solid var(--line);margin:0}
+.draft-col .form-grid{grid-template-columns:1fr;gap:11px}
+@media (max-width:1360px){.draft-cols{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:1040px){.draft-cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){.modal.full{width:100vw;height:100vh;border-radius:0}
+  .draft-cols{grid-template-columns:1fr}}
 .modal-head{display:flex;align-items:flex-start;gap:12px;padding:16px 18px;border-bottom:1px solid var(--line);flex:none}
 .modal-head h3{font-size:16px;color:#EFF5F6;font-weight:600}
 .modal-head .mh-sub{font-size:var(--fs-sm);color:var(--dim);margin-top:3px}
