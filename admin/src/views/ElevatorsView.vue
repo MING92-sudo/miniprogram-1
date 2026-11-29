@@ -159,55 +159,74 @@
       </div>
     </Modal>
 
-    <!-- 新建 / 编辑：设备信息档案（8 字段；前 5 项为上传维保记录的必传项） -->
-    <Modal :open="showForm" :title="formMode === 'create' ? '新建设备信息档案' : '编辑设备信息档案'"
+    <!-- 新建 / 编辑：设备信息档案（宽屏四栏；前 5 项为上传维保记录的必传项） -->
+    <Modal :open="showForm" wide :title="formMode === 'create' ? '新建设备信息档案' : '编辑设备信息档案'"
       :sub="formMode === 'create' ? '前 5 项为上传维保记录的必传项' : (current.elevatorCode || '') + ' · 必传项不可清空'"
       icon="edit" note="elevator:edit" :confirm-label="formMode === 'create' ? '确认创建' : '提交'"
       @close="showForm = false" @confirm="submitForm">
-      <div class="row between mb8">
+      <div class="row between mb12">
         <span class="fhelp">可按 出厂编号 / 注册代码 / 设备代码 从监管平台 2.7 查询回填设备代码等</span>
         <PermButton code="elevator:edit" :label="platformQuerying ? '查询中…' : '平台查询(2.7)'" size="xs" variant="ghost" icon="search" @click="queryPlatform" />
       </div>
       <Form ref="formRef" :rules="formRules" v-model="formModel" v-slot="{ errors }">
-        <div class="form-grid">
-          <FormField v-for="f in DEVICE_FIELDS" :key="f.key" :label="f.label" :required="f.required" :error="errors[f.key]">
-            <select v-if="f.type === 'region'" v-model="formModel.regionId" class="ctl">
-              <option value="">重庆市（全市 · 不限区域）</option>
-              <option v-for="r in regions" :key="r.id" :value="r.id">{{ r.name }}</option>
-            </select>
-            <input v-else-if="f.type === 'date'" v-model="formModel.nextCheckDate" class="ctl mono" type="date" />
-            <input v-else v-model="formModel[f.key]" class="ctl" :class="f.mono ? 'mono' : ''" :placeholder="f.placeholder || ''" />
-          </FormField>
-          <FormField label="品种（选填，影响检查项模板）">
-            <select v-model="formModel.category" class="ctl">
-              <option value="">请选择</option>
-              <option v-for="c in categories" :key="c" :value="c">{{ c }}</option>
-            </select>
-          </FormField>
-          <FormField label="使用单位（选填，保存后 2.7 可按平台主体自动挂接）">
-            <select v-model="formModel.useUnitId" class="ctl">
-              <option value="">未关联</option>
-              <option v-for="u in useUnitList" :key="u.id" :value="u.id">{{ u.unitName }}</option>
-            </select>
-          </FormField>
+        <div class="draft-cols">
+          <section class="draft-col">
+            <h4>标识信息（必传）</h4>
+            <div class="form-grid">
+              <FormField v-for="f in DEVICE_FIELDS.slice(0, 5)" :key="f.key" :label="f.label" :required="f.required" :error="errors[f.key]">
+                <select v-if="f.type === 'region'" v-model="formModel.regionId" class="ctl">
+                  <option value="">重庆市（全市 · 不限区域）</option>
+                  <option v-for="r in regions" :key="r.id" :value="r.id">{{ r.name }}</option>
+                </select>
+                <input v-else-if="f.type === 'date'" v-model="formModel.nextCheckDate" class="ctl mono" type="date" />
+                <input v-else v-model="formModel[f.key]" class="ctl" :class="f.mono ? 'mono' : ''" :placeholder="f.placeholder || ''" />
+              </FormField>
+            </div>
+          </section>
+          <section class="draft-col">
+            <h4>补充标识（选填）</h4>
+            <div class="form-grid">
+              <FormField v-for="f in DEVICE_FIELDS.slice(5)" :key="f.key" :label="f.label" :required="f.required" :error="errors[f.key]">
+                <select v-if="f.type === 'region'" v-model="formModel.regionId" class="ctl">
+                  <option value="">重庆市（全市 · 不限区域）</option>
+                  <option v-for="r in regions" :key="r.id" :value="r.id">{{ r.name }}</option>
+                </select>
+                <input v-else-if="f.type === 'date'" v-model="formModel.nextCheckDate" class="ctl mono" type="date" />
+                <input v-else v-model="formModel[f.key]" class="ctl" :class="f.mono ? 'mono' : ''" :placeholder="f.placeholder || ''" />
+              </FormField>
+            </div>
+          </section>
+          <section class="draft-col">
+            <h4>归属与排期</h4>
+            <div class="form-grid">
+              <FormField label="品种" hint="影响检查项模板">
+                <select v-model="formModel.category" class="ctl">
+                  <option value="">请选择</option>
+                  <option v-for="c in categories" :key="c" :value="c">{{ c }}</option>
+                </select>
+              </FormField>
+              <FormField label="使用单位" hint="保存后可按平台主体挂接">
+                <select v-model="formModel.useUnitId" class="ctl">
+                  <option value="">未关联</option>
+                  <option v-for="u in useUnitList" :key="u.id" :value="u.id">{{ u.unitName }}</option>
+                </select>
+              </FormField>
+              <FormField v-if="formMode === 'create'" label="上次维保日期" hint="存量选填">
+                <input v-model="formModel.lastMaintenanceAt" class="ctl mono" type="date" />
+              </FormField>
+            </div>
+          </section>
+          <section class="draft-col">
+            <h4>其他信息（选填）</h4>
+            <div class="form-grid">
+              <FormField label="安装地址"><input v-model="formModel.location" class="ctl" /></FormField>
+              <FormField label="品牌"><input v-model="formModel.brand" class="ctl" /></FormField>
+              <FormField label="制造单位"><input v-model="formModel.manufacturer" class="ctl" /></FormField>
+              <FormField label="驱动方式"><input v-model="formModel.driveMode" class="ctl" /></FormField>
+            </div>
+          </section>
         </div>
-        <div class="sec-t mt16">其他信息（选填，不参与上传维保记录校验）</div>
-        <div class="form-grid">
-          <FormField label="安装地址"><input v-model="formModel.location" class="ctl" /></FormField>
-          <FormField label="品牌"><input v-model="formModel.brand" class="ctl" /></FormField>
-          <FormField label="制造单位"><input v-model="formModel.manufacturer" class="ctl" /></FormField>
-          <FormField label="驱动方式"><input v-model="formModel.driveMode" class="ctl" /></FormField>
-        </div>
-        <div v-if="formMode === 'create'" class="sec-t mt16">排期基线（建档即排全年计划）</div>
-        <div v-if="formMode === 'create'" class="form-grid">
-          <FormField label="上次维保日期（存量选填）">
-            <input v-model="formModel.lastMaintenanceAt" class="ctl mono" type="date" />
-          </FormField>
-        </div>
-        <RuleNote v-if="formMode === 'create'" class="mt8" icon="calendar">留空则以建档日期为基线：首保 = 基线 + 15 天，此后按半月 / 季 / 半年 / 年累加排满一年并进入维保日历，到期前一日自动派单；存量电梯请填实际上次维保日期。建档后基线由签退自动滚动，不可手改。</RuleNote>
-        <RuleNote class="mt8" icon="alert">派单已改为区域抢单池（2026-11-20 D2）：不再需要绑定维保人员；电梯归属 = 「所在区域」，留空 = 不限区域（全员可见）。</RuleNote>
       </Form>
-      <RuleNote class="mt12">前 5 项（电梯编码 / 设备代码 / 注册代码 / 单位内编号 / 出厂编号）为上传维保记录的必传项，缺任一项签退即被拦截；项目名称（小区名称）、所在区域、下次年检日期可留空后补。</RuleNote>
     </Modal>
 
     <!-- 提前保养（手动派单：不看到期日，直接生成待接单工单进区域池） -->

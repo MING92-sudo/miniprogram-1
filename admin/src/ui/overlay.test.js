@@ -23,6 +23,11 @@ describe('Modal（原型 openModal 对齐）', () => {
     expect(w.find('.mh-ico use').attributes('href')).toBe('#i-qr')
     expect(w.find('.mh-sub').text()).toBe('DT-CB-0318')
   })
+  it('wide variant expands width without forcing full height', () => {
+    const w = mount(Modal, { props: { open: true, title: '新建设备信息档案', wide: true } })
+    expect(w.find('.modal.wide').exists()).toBe(true)
+    expect(w.find('.modal.full').exists()).toBe(false)
+  })
 })
 
 describe('Drawer（原型 openDrawer 对齐）', () => {
@@ -37,6 +42,13 @@ describe('Drawer（原型 openDrawer 对齐）', () => {
   it('renders 620px prototype drawer with head sub and foot note', () => {
     const w = mount(Drawer, { props: { open: true, title: 'YJ-2026-0117', sub: '云栖里 · 3 台', note: 'handover:view' } })
     expect(w.find('.dh-sub').text()).toBe('云栖里 · 3 台')
-    expect(w.find('.ff-note').text()).toBe('handover:view')
+    // 权限码不再直接展示：收进悬停提示，界面只留锁图标
+    expect(w.find('.ff-note').attributes('title')).toBe('handover:view')
+    expect(w.find('.ff-note').text()).toBe('')
+  })
+  it('keeps 中文说明 in foot note and hides the permission code', () => {
+    const w = mount(Drawer, { props: { open: true, title: '重报', note: 'report:retry 仅逐条' } })
+    expect(w.find('.ff-note').text()).toBe('仅逐条')
+    expect(w.find('.ff-note').attributes('title')).toBe('report:retry 仅逐条')
   })
 })

@@ -1,6 +1,6 @@
 <template>
   <div v-if="open" class="scrim fade" @click.self="$emit('close')">
-    <div :class="['modal', { danger, full }]" role="dialog" aria-modal="true" :aria-label="title">
+    <div :class="['modal', { danger, full, wide }]" role="dialog" aria-modal="true" :aria-label="title">
       <div class="modal-head">
         <span class="mh-ico"><svg class="ic" aria-hidden="true"><use :href="'#i-' + (icon || 'info')" /></svg></span>
         <div class="grow">
@@ -39,6 +39,8 @@ const props = defineProps({
   icon: { type: String, default: '' }, danger: Boolean, note: { type: String, default: '' },
   // full：近全屏变体，长表单（移交单起草等）改用多栏，避免竖屏长卷
   full: Boolean,
+  // wide：宽屏变体，宽度铺满视口但高度随内容自适应（中等字段量表单不留大片空白）
+  wide: Boolean,
   requireConfirm: Boolean, confirmText: { type: String, default: '' },
   confirmLabel: { type: String, default: '确认' }, loading: Boolean
 })
