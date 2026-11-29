@@ -169,62 +169,66 @@
         <PermButton code="elevator:edit" :label="platformQuerying ? '查询中…' : '平台查询(2.7)'" size="xs" variant="ghost" icon="search" @click="queryPlatform" />
       </div>
       <Form ref="formRef" :rules="formRules" v-model="formModel" v-slot="{ errors }">
-        <div class="draft-cols">
-          <section class="draft-col">
-            <h4>标识信息（必传）</h4>
-            <div class="form-grid">
-              <FormField v-for="f in DEVICE_FIELDS.slice(0, 5)" :key="f.key" :label="f.label" :required="f.required" :error="errors[f.key]">
-                <select v-if="f.type === 'region'" v-model="formModel.regionId" class="ctl">
-                  <option value="">重庆市（全市 · 不限区域）</option>
-                  <option v-for="r in regions" :key="r.id" :value="r.id">{{ r.name }}</option>
-                </select>
-                <input v-else-if="f.type === 'date'" v-model="formModel.nextCheckDate" class="ctl mono" type="date" />
-                <input v-else v-model="formModel[f.key]" class="ctl" :class="f.mono ? 'mono' : ''" :placeholder="f.placeholder || ''" />
-              </FormField>
-            </div>
-          </section>
-          <section class="draft-col">
-            <h4>补充标识（选填）</h4>
-            <div class="form-grid">
-              <FormField v-for="f in DEVICE_FIELDS.slice(5)" :key="f.key" :label="f.label" :required="f.required" :error="errors[f.key]">
-                <select v-if="f.type === 'region'" v-model="formModel.regionId" class="ctl">
-                  <option value="">重庆市（全市 · 不限区域）</option>
-                  <option v-for="r in regions" :key="r.id" :value="r.id">{{ r.name }}</option>
-                </select>
-                <input v-else-if="f.type === 'date'" v-model="formModel.nextCheckDate" class="ctl mono" type="date" />
-                <input v-else v-model="formModel[f.key]" class="ctl" :class="f.mono ? 'mono' : ''" :placeholder="f.placeholder || ''" />
-              </FormField>
-            </div>
-          </section>
-          <section class="draft-col">
-            <h4>归属与排期</h4>
-            <div class="form-grid">
-              <FormField label="品种" hint="影响检查项模板">
-                <select v-model="formModel.category" class="ctl">
-                  <option value="">请选择</option>
-                  <option v-for="c in categories" :key="c" :value="c">{{ c }}</option>
-                </select>
-              </FormField>
-              <FormField label="使用单位" hint="保存后可按平台主体挂接">
-                <select v-model="formModel.useUnitId" class="ctl">
-                  <option value="">未关联</option>
-                  <option v-for="u in useUnitList" :key="u.id" :value="u.id">{{ u.unitName }}</option>
-                </select>
-              </FormField>
-              <FormField v-if="formMode === 'create'" label="上次维保日期" hint="存量选填">
-                <input v-model="formModel.lastMaintenanceAt" class="ctl mono" type="date" />
-              </FormField>
-            </div>
-          </section>
-          <section class="draft-col">
-            <h4>其他信息（选填）</h4>
-            <div class="form-grid">
-              <FormField label="安装地址"><input v-model="formModel.location" class="ctl" /></FormField>
-              <FormField label="品牌"><input v-model="formModel.brand" class="ctl" /></FormField>
-              <FormField label="制造单位"><input v-model="formModel.manufacturer" class="ctl" /></FormField>
-              <FormField label="驱动方式"><input v-model="formModel.driveMode" class="ctl" /></FormField>
-            </div>
-          </section>
+        <div class="form-cols">
+          <div class="form-col">
+            <section class="draft-col">
+              <h4>标识信息（必传）</h4>
+              <div class="form-grid">
+                <FormField v-for="f in DEVICE_FIELDS.slice(0, 5)" :key="f.key" :label="f.label" :required="f.required" :error="errors[f.key]">
+                  <select v-if="f.type === 'region'" v-model="formModel.regionId" class="ctl">
+                    <option value="">重庆市（全市 · 不限区域）</option>
+                    <option v-for="r in regions" :key="r.id" :value="r.id">{{ r.name }}</option>
+                  </select>
+                  <input v-else-if="f.type === 'date'" v-model="formModel.nextCheckDate" class="ctl mono" type="date" />
+                  <input v-else v-model="formModel[f.key]" class="ctl" :class="f.mono ? 'mono' : ''" :placeholder="f.placeholder || ''" />
+                </FormField>
+              </div>
+            </section>
+            <section class="draft-col">
+              <h4>归属与排期</h4>
+              <div class="form-grid">
+                <FormField label="品种" hint="影响检查项模板">
+                  <select v-model="formModel.category" class="ctl">
+                    <option value="">请选择</option>
+                    <option v-for="c in categories" :key="c" :value="c">{{ c }}</option>
+                  </select>
+                </FormField>
+                <FormField label="使用单位" hint="保存后可按平台主体挂接">
+                  <select v-model="formModel.useUnitId" class="ctl">
+                    <option value="">未关联</option>
+                    <option v-for="u in useUnitList" :key="u.id" :value="u.id">{{ u.unitName }}</option>
+                  </select>
+                </FormField>
+                <FormField v-if="formMode === 'create'" label="上次维保日期" hint="存量选填">
+                  <input v-model="formModel.lastMaintenanceAt" class="ctl mono" type="date" />
+                </FormField>
+              </div>
+            </section>
+          </div>
+          <div class="form-col">
+            <section class="draft-col">
+              <h4>补充标识（选填）</h4>
+              <div class="form-grid">
+                <FormField v-for="f in DEVICE_FIELDS.slice(5)" :key="f.key" :label="f.label" :required="f.required" :error="errors[f.key]">
+                  <select v-if="f.type === 'region'" v-model="formModel.regionId" class="ctl">
+                    <option value="">重庆市（全市 · 不限区域）</option>
+                    <option v-for="r in regions" :key="r.id" :value="r.id">{{ r.name }}</option>
+                  </select>
+                  <input v-else-if="f.type === 'date'" v-model="formModel.nextCheckDate" class="ctl mono" type="date" />
+                  <input v-else v-model="formModel[f.key]" class="ctl" :class="f.mono ? 'mono' : ''" :placeholder="f.placeholder || ''" />
+                </FormField>
+              </div>
+            </section>
+            <section class="draft-col">
+              <h4>其他信息（选填）</h4>
+              <div class="form-grid">
+                <FormField label="安装地址"><input v-model="formModel.location" class="ctl" /></FormField>
+                <FormField label="品牌"><input v-model="formModel.brand" class="ctl" /></FormField>
+                <FormField label="制造单位"><input v-model="formModel.manufacturer" class="ctl" /></FormField>
+                <FormField label="驱动方式"><input v-model="formModel.driveMode" class="ctl" /></FormField>
+              </div>
+            </section>
+          </div>
         </div>
       </Form>
     </Modal>
