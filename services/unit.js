@@ -79,8 +79,8 @@ function cancelUnitFault(id, reason) {
   return post(`/unit/faults/${id}/cancel`, { reason })
 }
 
-function reportUnitFault(data) {
-  return post('/unit/faults', data)
+function reportUnitFault(data, options) {
+  return post('/unit/faults', data, options)
 }
 
 function getMaintenanceCalendar(params) {

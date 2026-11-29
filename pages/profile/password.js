@@ -1,5 +1,5 @@
 const auth = require('../../services/auth')
-const { isCustomerPrincipal } = require('../../utils/auth')
+const { clearAuth } = require('../../utils/auth')
 const { definePage } = require('../../utils/guard')
 const { ROUTES } = require('../../config/routes')
 const nav = require('../../utils/nav')
@@ -19,14 +19,10 @@ definePage(ROUTES['/pages/profile/password'], {
     this.setData({ submitting: true })
     auth.changePassword(oldPassword, newPassword)
       .then(() => {
-        // 客户改密由后端 ClientAccountService 清会话（安全设计：口令变更即令牌作废），员工改密不动会话。
-        if (isCustomerPrincipal()) {
-          wx.showToast({ title: '修改成功，请用新密码重新登录', icon: 'none' })
-          setTimeout(() => wx.reLaunch({ url: '/pages/login/index' }), 1200)
-          return
-        }
-        wx.showToast({ title: '修改成功，请牢记新密码', icon: 'none' })
-        setTimeout(() => nav.back(), 1200)
+        // 改密即吊销：客户与员工分支后端均作废旧会话，前端统一清本地登录态并强制重新登录。
+        clearAuth()
+        wx.showToast({ title: '修改成功，请用新密码重新登录', icon: 'none' })
+        setTimeout(() => wx.reLaunch({ url: '/pages/login/index' }), 1200)
       })
       .catch((e) => wx.showToast({ title: (e && e.message) || '修改失败', icon: 'none' }))
       .finally(() => this.setData({ submitting: false }))

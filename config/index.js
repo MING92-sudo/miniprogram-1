@@ -1,8 +1,8 @@
 const ENV = 'prod'
 
 const API_BASE_URL = {
-  // 真机联调使用局域网 IP；监管平台凭证只能放后端。
-  dev: 'http://192.168.1.2:8080',
+  // dev 固定回环地址：内网 IP 属环境相关信息，不入库（envId 已在历史中，凭证只留后端/环境变量）。
+  dev: 'http://127.0.0.1:8080',
   prod: 'https://springboot-l1ws-321794-10-1498557567.sh.run.tcloudbase.com'
 }
 

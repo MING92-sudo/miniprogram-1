@@ -5,6 +5,7 @@ const { getElevatorByCode } = require('../../../services/elevator')
 const { uploadImage } = require('../../../services/upload')
 const { FAULT_TYPE_OPTIONS, FAULT_TYPE_TRAPPED } = require('../../../constants/index')
 const { isCustomerPrincipal } = require('../../../utils/auth')
+const { acquire, release } = require('../../../utils/idem-key')
 const { definePage } = require('../../../utils/guard')
 const { ROUTES } = require('../../../config/routes')
 const nav = require('../../../utils/nav')
@@ -17,7 +18,7 @@ definePage(ROUTES['/pages/order/report/index'], {
     trappedType: FAULT_TYPE_TRAPPED,
     isCustomer: false, unitElevators: [], elevatorOptions: [], elevatorIndex: -1,
     elevatorsLoading: false, elevatorsError: '',
-    desc: '', trappedCount: '', photos: [], submitting: false
+    desc: '', trappedCount: '', photos: [], submitting: false, faultIdemKey: ''
   },
   onLoad(query) {
     const isCustomer = isCustomerPrincipal()
@@ -97,10 +98,15 @@ definePage(ROUTES['/pages/order/report/index'], {
     }
     this.setData({ submitting: true })
     const payload = { elevatorCode: this.data.elevatorCode, faultType: this.data.faultType, desc: this.data.desc.trim(), trappedCount: trapped, photos: this.data.photos }
+    // 稳定幂等键：一次提交生命周期内复用，超时重试/重复点击不会重复建单；成功后清空。
+    const idempotencyKey = acquire(this, 'faultIdemKey')
     // 客户主体走客户门户链路（/unit/faults，服务端按本单位锚点收敛）；员工维持代报修链路（/faults）
-    const submit = isCustomerPrincipal() ? reportUnitFault(payload) : reportFault(payload)
+    const submit = isCustomerPrincipal()
+      ? reportUnitFault(payload, { idempotencyKey })
+      : reportFault(payload, { idempotencyKey })
     submit
       .then((fault) => {
+        release(this, 'faultIdemKey')
         wx.showToast({ title: '报修已提交', icon: 'success' })
         // 客户无权打开员工急修详情页（GET /faults/* 不在客户白名单），提交成功回上一页
         if (isCustomerPrincipal()) { setTimeout(() => nav.back(), 800); return }

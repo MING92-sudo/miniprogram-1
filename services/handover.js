@@ -7,8 +7,8 @@ function getHandoverOptions() {
 }
 
 // 发起移交（三份资料及使用单位齐全，创建即进入 PENDING_INST_REVIEW）
-function initHandover(data) {
-  return post('/handovers', data)
+function initHandover(data, options) {
+  return post('/handovers', data, options)
 }
 
 // 移交单详情（GET /handovers/{id}，越权/不存在由后端 1403/1404 拦截）

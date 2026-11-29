@@ -1,4 +1,5 @@
 const { definePage } = require('../../../utils/guard')
+const { acquire, release } = require('../../../utils/idem-key')
 const { ROUTES } = require('../../../config/routes')
 // 三份资料与电梯信息同页提交，齐全后进入 PENDING_INST_REVIEW；存量单据仍走详情页 submitDocs 补传。
 const { initHandover, getHandoverOptions } = require('../../../services/handover')
@@ -62,6 +63,7 @@ definePage(ROUTES['/pkg-handover/pages/create/index'], {
     docs: REQUIRED_DOCS.map((d) => Object.assign({}, d)),
     uploadingField: '',
     submitting: false,
+    handoverIdemKey: '',
     text: HANDOVER_TEXT, ct: HANDOVER_CREATE_TEXT,
     flow: HANDOVER_FLOW.map((label, i) => ({ label, state: i === 0 ? 'active' : '' }))
   },
@@ -190,8 +192,11 @@ definePage(ROUTES['/pkg-handover/pages/create/index'], {
       initiatorName: user.name || ''
     })
     this.setData({ submitting: true })
+    // 稳定幂等键：重复点击/超时重试复用同一键；成功后清空以便发起下一单。
+    const idempotencyKey = acquire(this, 'handoverIdemKey')
     try {
-      const order = await initHandover(payload)
+      const order = await initHandover(payload, { idempotencyKey })
+      release(this, 'handoverIdemKey')
       wx.showToast({ title: '移交单已发起', icon: 'success' })
       wx.redirectTo({ url: '/pkg-handover/pages/detail/index?id=' + order.id })
     } catch (e) {

@@ -2,9 +2,9 @@
 const { get, post } = require('../utils/request')
 const { put } = require('../utils/request')
 
-// 故障上报
-function reportFault(data) {
-  return post('/faults', data)
+// 故障上报（options 可传 idempotencyKey 做稳定幂等）
+function reportFault(data, options) {
+  return post('/faults', data, options)
 }
 
 // 故障列表
