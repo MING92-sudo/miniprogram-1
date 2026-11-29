@@ -13,6 +13,9 @@ import org.springframework.web.servlet.HandlerInterceptor;
 @Component
 public class AuditInterceptor implements HandlerInterceptor {
 
+    /** 由 GlobalExceptionHandler 在异常处理中写入业务码，避免 afterCompletion 的 ex 被 @ExceptionHandler 吞掉后误判成功。 */
+    public static final String ATTR_RESULT_CODE = "audit.resultCode";
+
     private final OpLogMapper opLogMapper;
 
     public AuditInterceptor(OpLogMapper opLogMapper) {
@@ -33,9 +36,11 @@ public class AuditInterceptor implements HandlerInterceptor {
             log.operatorName = null; // 列表侧按 id 反查姓名，避免拦截器额外查库
             log.method = method;
             String uri = request.getRequestURI();
-            log.path = uri;
+            log.path = uri.substring(0, Math.min(uri.length(), 128)); // op_log.path 是 VARCHAR(128)，超长会 insert 失败被静默吞掉
             log.action = uri.substring(0, Math.min(uri.length(), 64)); // 取前 64 字符，保住 /admin/ 等路由前缀
-            log.result = ex == null ? "SUCCESS" : "FAILED";
+            Object code = request.getAttribute(ATTR_RESULT_CODE);
+            boolean failed = code != null || ex != null || response.getStatus() >= 400;
+            log.result = failed ? "FAILED" : "SUCCESS";
             log.ip = request.getRemoteAddr();
             log.createdAt = TimeUtil.now();
             opLogMapper.insert(log);

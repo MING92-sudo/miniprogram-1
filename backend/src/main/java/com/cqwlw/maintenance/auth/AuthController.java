@@ -92,7 +92,7 @@ public class AuthController {
         }
         boolean adminConsole = "admin".equals(String.valueOf(body.get("client")));
 
-        String ip = request.getRemoteAddr();
+        String ip = ClientIp.of(request);
         loginRateLimiter.checkOrThrow("login", ip, account);
         try {
             Map<String, Object> result = doLogin(account, password, adminConsole);
@@ -193,8 +193,10 @@ public class AuthController {
         return RoleCatalog.isCustomerPrincipal(userRoleService.canonicalRolesOf(user.id, user.role));
     }
 
-    /** 用户需求④：登录用户自助改密（新密码 ≥6 位；既有 JWT 不失效，重新登录用新密码） */
+    /** 登录用户自助改密（新密码 ≥6 位）。员工分支改密即吊销全部会话并递增 scopeVersion，
+     *  旧 token 立即失效；客户分支委托 ClientAccountService（本身已清会话）。 */
     @PostMapping("/auth/change-password")
+    @Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> changePassword(HttpServletRequest request, @RequestBody Map<String, Object> body) {
         String oldPassword = body.get("oldPassword") == null ? "" : String.valueOf(body.get("oldPassword"));
         String newPassword = body.get("newPassword") == null ? "" : String.valueOf(body.get("newPassword"));
@@ -221,28 +223,33 @@ public class AuthController {
         }
         user.passwordHash = encoder.encode(newPassword);
         employeeMapper.updateById(user);
+        // 改密即吊销：显式清空两端 session（updateById 会跳过 null），并递增 scopeVersion 让旧 token 立即失效。
+        employeeMapper.clearSessions(user.id);
+        employeeMapper.bumpScopeVersion(user.id);
+        log.info("员工自助改密成功，已吊销旧会话: empId={}", user.id);
         return ApiResponse.ok(Map.of("ok", true));
     }
 
-    /** 忘记密码（登录页入口，免登录）：code 换 openid 匹配账号后重置； */
+    /** 忘记密码（登录页入口，免登录）：code 换 openid 匹配账号后重置。
+     *  限流按 openid 分桶（云托管网关后所有请求 remoteAddr 相同，按 IP 会全局锁死）。 */
     @PostMapping("/auth/reset-password-by-wechat")
     @Transactional
     public ApiResponse<Map<String, Object>> resetPasswordByWechat(@RequestBody Map<String, Object> body,
                                                                   HttpServletRequest request) {
-        String ip = request.getRemoteAddr();
-        loginRateLimiter.checkOrThrow("reset-password", ip, "");
+        String ip = ClientIp.of(request);
+        String openid = wxAuthService.openidFromCode(text(body.get("code")));
+        loginRateLimiter.checkOrThrow("reset-password", ip, openid == null ? "" : openid);
         try {
-            Map<String, Object> result = doResetPasswordByWechat(body);
-            loginRateLimiter.onSuccess("reset-password", ip, "");
+            Map<String, Object> result = doResetPasswordByWechat(openid, body);
+            loginRateLimiter.onSuccess("reset-password", ip, openid == null ? "" : openid);
             return ApiResponse.ok(result);
         } catch (BizException e) {
-            loginRateLimiter.onFailure("reset-password", ip, "");
+            loginRateLimiter.onFailure("reset-password", ip, openid == null ? "" : openid);
             throw e;
         }
     }
 
-    private Map<String, Object> doResetPasswordByWechat(Map<String, Object> body) {
-        String openid = wxAuthService.openidFromCode(text(body.get("code")));
+    private Map<String, Object> doResetPasswordByWechat(String openid, Map<String, Object> body) {
         String newPassword = text(body.get("newPassword"));
         if (newPassword.length() < 6) {
             throw new BizException(422, "新密码至少 6 位");

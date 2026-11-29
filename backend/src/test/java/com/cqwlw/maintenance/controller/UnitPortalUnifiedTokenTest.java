@@ -75,7 +75,7 @@ class UnitPortalUnifiedTokenTest {
     void employeeReportFaultUsesAnchor() {
         anchor("uu_1");
         Map<String, Object> body = Map.of("elevatorCode", "EM-1");
-        controller().reportFault(body, employeeRequest(Set.of("CLIENT_ADMIN")));
+        controller().reportFault(body, employeeRequest(Set.of("CLIENT_ADMIN")), null);
         verify(portalService).reportFault("uu_1", body);
     }
 
@@ -91,7 +91,7 @@ class UnitPortalUnifiedTokenTest {
         controller.setClientAccountMapper(clientAccountMapper);
 
         controller.reportFault(Map.of("elevatorCode", "EM-1", "reporter", "伪造", "reporterPhone", "13900000000"),
-                employeeRequest(Set.of("CLIENT_ADMIN")));
+                employeeRequest(Set.of("CLIENT_ADMIN")), null);
 
         verify(portalService).reportFault(anyString(), argThat(m ->
                 "王芳".equals(m.get("reporter")) && "13800000003".equals(m.get("reporterPhone"))));
@@ -108,7 +108,7 @@ class UnitPortalUnifiedTokenTest {
         UnitPortalController controller = new UnitPortalController(portalService, userRoleMapper);
         controller.setEmployeeMapper(employeeMapper);
 
-        controller.reportFault(Map.of("elevatorCode", "EM-1"), employeeRequest(Set.of("CLIENT_ADMIN")));
+        controller.reportFault(Map.of("elevatorCode", "EM-1"), employeeRequest(Set.of("CLIENT_ADMIN")), null);
 
         verify(portalService).reportFault(anyString(), argThat(m ->
                 "李强".equals(m.get("reporter")) && "13800000004".equals(m.get("reporterPhone"))));
@@ -126,7 +126,7 @@ class UnitPortalUnifiedTokenTest {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getAttribute(AuthInterceptor.ATTR_UNIT_ID)).thenReturn("uu_9");
 
-        controller.reportFault(Map.of("elevatorCode", "EM-1"), request);
+        controller.reportFault(Map.of("elevatorCode", "EM-1"), request, null);
 
         verify(portalService).reportFault(anyString(), argThat(m ->
                 "王芳".equals(m.get("reporter")) && "13800000003".equals(m.get("reporterPhone"))));

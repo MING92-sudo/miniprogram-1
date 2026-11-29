@@ -144,22 +144,4 @@ class CustomerPrincipalEndpointsTest {
         verifyNoInteractions(employeeMapper);
     }
 
-    @Test
-    void unitAccountPasswordRoutesCustomerToClientAccountNotUseUnit() {
-        com.cqwlw.maintenance.service.UnitAccountService unitAccountService =
-                mock(com.cqwlw.maintenance.service.UnitAccountService.class);
-        com.cqwlw.maintenance.service.ClientAccountService clientService =
-                mock(com.cqwlw.maintenance.service.ClientAccountService.class);
-        com.cqwlw.maintenance.controller.UnitAccountController controller =
-                new com.cqwlw.maintenance.controller.UnitAccountController(unitAccountService);
-        controller.setClientAccountService(clientService);
-
-        var resp = controller.changePassword(
-                java.util.Map.of("oldPassword", "123456", "newPassword", "12345678"),
-                customerRequest("ca_1"));
-
-        assertEquals(0, resp.getCode());
-        org.mockito.Mockito.verify(clientService).changePassword("ca_1", "123456", "12345678");
-        verifyNoInteractions(unitAccountService);
-    }
 }

@@ -98,6 +98,35 @@ public class IdempotencyService {
         }
     }
 
+    private static final int PURGE_RETENTION_DAYS = 7;
+    private static final int PURGE_BATCH_SIZE = 5000;
+
+    /** 定期清理已完成的幂等行（保留 7 天），批量删除不锁表；在途/停滞/需人工核对行（response_json IS NULL）由 SQL 保留。 */
+    @Scheduled(cron = "0 17 3 * * ?", zone = "Asia/Shanghai")
+    public void purgeExpired() {
+        LocalDateTime cutoff = TimeUtil.now().minusDays(PURGE_RETENTION_DAYS);
+        int total = 0;
+        while (true) {
+            int batch;
+            try {
+                batch = mapper.purgeCompletedBefore(cutoff, PURGE_BATCH_SIZE);
+            } catch (RuntimeException e) {
+                log.warn("幂等表清理单批失败，停止本轮: {}", e.getMessage());
+                return; // 单批失败只记日志，不影响下轮调度
+            }
+            if (batch <= 0) {
+                break;
+            }
+            total += batch;
+            if (batch < PURGE_BATCH_SIZE) {
+                break;
+            }
+        }
+        if (total > 0) {
+            log.info("幂等表清理完成: 删除 {} 行（created_at < {}，仅已完成行）", total, cutoff);
+        }
+    }
+
     @Scheduled(fixedDelay = 60_000)
     public void heartbeatActive() {
         for (Execution execution : activeExternal.values()) {

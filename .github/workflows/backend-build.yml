@@ -103,3 +103,32 @@ jobs:
           cache: maven
       - name: Integration tests (real MySQL)
         run: mvn -s backend/settings.xml -f backend/pom.xml "-Dtest=*IntegrationTest" "-Dsurefire.failIfNoSpecifiedTests=false" test
+
+  # P2: 依赖漏洞门禁。NVD 数据库缓存到 Actions cache，避免每次 PR 全量拉取；
+  # 阈值 7（High+）在 pom.xml 的 dependency-check profile 配置。
+  dependency-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Cache NVD database
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/owasp/dependency-check-data
+          key: dependency-check-data-${{ runner.os }}-${{ hashFiles('backend/pom.xml') }}
+          restore-keys: dependency-check-data-${{ runner.os }}-
+      - name: Dependency vulnerability scan
+        run: mvn -s backend/settings.xml -f backend/pom.xml -Pdependency-check -DskipTests verify
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-check-report
+          path: backend/target/dependency-check-report.html
+          if-no-files-found: warn

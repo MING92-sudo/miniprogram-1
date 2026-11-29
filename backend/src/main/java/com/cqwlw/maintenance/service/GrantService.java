@@ -1,6 +1,7 @@
 package com.cqwlw.maintenance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.common.Ids;
 import com.cqwlw.maintenance.entity.SysAuditLog;
@@ -80,14 +81,27 @@ public class GrantService {
         int n = 0;
         for (SysGrant g : candidates) {
             if ("ACTIVE".equals(g.status) && !g.endAt.isAfter(now)) {
+                // 条件更新：状态谓词保证多副本只有一个能抢到流转，affected==0 则跳过审计与版本号。
+                int changed = grantMapper.update(null, new LambdaUpdateWrapper<SysGrant>()
+                        .eq(SysGrant::getId, g.id)
+                        .eq(SysGrant::getStatus, "ACTIVE")
+                        .set(SysGrant::getStatus, "REVOKED"));
+                if (changed == 0) {
+                    continue;
+                }
                 g.status = "REVOKED";
-                grantMapper.updateById(g);
                 employeeMapper.bumpScopeVersion(g.granteeId);
                 appendAudit("system", "grant:revoke", g.id, "SUCCESS", "到期自动回收");
                 n++;
             } else if ("PENDING".equals(g.status) && !g.startAt.isAfter(now)) {
+                int changed = grantMapper.update(null, new LambdaUpdateWrapper<SysGrant>()
+                        .eq(SysGrant::getId, g.id)
+                        .eq(SysGrant::getStatus, "PENDING")
+                        .set(SysGrant::getStatus, "ACTIVE"));
+                if (changed == 0) {
+                    continue;
+                }
                 g.status = "ACTIVE";
-                grantMapper.updateById(g);
                 appendAudit("system", "grant:activate", g.id, "SUCCESS", null);
                 n++;
             }

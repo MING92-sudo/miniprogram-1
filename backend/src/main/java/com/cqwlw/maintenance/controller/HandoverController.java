@@ -6,6 +6,8 @@ import com.cqwlw.maintenance.common.ApiResponse;
 import com.cqwlw.maintenance.entity.HandoverOrder;
 import com.cqwlw.maintenance.entity.HandoverSign;
 import com.cqwlw.maintenance.service.HandoverService;
+import com.cqwlw.maintenance.service.IdempotencyService;
+import com.cqwlw.maintenance.util.JsonUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,9 +22,15 @@ import java.util.Map;
 public class HandoverController {
 
     private final HandoverService handoverService;
+    private IdempotencyService idempotencyService;
 
     public HandoverController(HandoverService handoverService) {
         this.handoverService = handoverService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setIdempotencyService(IdempotencyService idempotencyService) {
+        this.idempotencyService = idempotencyService;
     }
 
     /** 起草选项：与小程序/管理端共用使用单位档案，避免两套自由文本。 */
@@ -35,9 +43,22 @@ public class HandoverController {
     /** 安装部发起移交（资料齐全后进入 PENDING_INST_REVIEW） */
     @PostMapping("/handovers")
     public ApiResponse<HandoverOrder> init(@RequestBody(required = false) Map<String, Object> body,
-                                           HttpServletRequest req) {
+                                           HttpServletRequest req,
+                                           @org.springframework.web.bind.annotation.RequestHeader(
+                                                   value = "X-Idempotency-Key", required = false) String idemKey) {
         MultiRoleGate.requireWrite(req, PermissionMatrix.HANDOVER_CREATE);
-        return ApiResponse.ok(handoverService.init(body));
+        // executeDb 重放时把缓存 JSON 反序列化为 Map，action 必须返回 Map 才能同构重放；
+        // 首次执行也统一走 Map，再转回实体，保证首次/重放响应结构一致。
+        Map<String, Object> result = idempotencyService == null
+                ? toMap(handoverService.init(body))
+                : idempotencyService.executeDb(idemKey, body, req, () -> toMap(handoverService.init(body)));
+        return ApiResponse.ok(JsonUtil.MAPPER.convertValue(result, HandoverOrder.class));
+    }
+
+    private static Map<String, Object> toMap(HandoverOrder order) {
+        return JsonUtil.MAPPER.convertValue(order,
+                new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {
+                });
     }
 
     @GetMapping("/handovers")

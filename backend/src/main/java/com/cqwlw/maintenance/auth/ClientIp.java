@@ -1,0 +1,26 @@
+package com.cqwlw.maintenance.auth;
+
+import jakarta.servlet.http.HttpServletRequest;
+
+/**
+ * 取真实客户端 IP 用于限流分桶。
+ * 云托管网关后 getRemoteAddr() 是网关 IP，网关注入的 X-Forwarded-For 第一段才是客户端 IP。
+ * 安全前提：服务只能经网关访问、容器不直接暴露公网——否则攻击者可伪造该头绕过限流。
+ * 仅用于限流分桶，不用于改 getServerName()/URL 拼装，避免放大 Host 投毒风险。
+ */
+public final class ClientIp {
+
+    private ClientIp() {
+    }
+
+    public static String of(HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            String first = forwarded.split(",", 2)[0].trim();
+            if (!first.isEmpty()) {
+                return first;
+            }
+        }
+        return request.getRemoteAddr();
+    }
+}

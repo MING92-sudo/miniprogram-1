@@ -17,6 +17,7 @@ import com.qcloud.cos.auth.COSCredentialsProvider;
 import com.qcloud.cos.auth.COSStaticCredentialsProvider;
 import com.qcloud.cos.exception.CosClientException;
 import com.qcloud.cos.http.HttpProtocol;
+import com.qcloud.cos.model.COSObject;
 import com.qcloud.cos.model.ObjectMetadata;
 import com.qcloud.cos.region.Region;
 import jakarta.annotation.PostConstruct;
@@ -29,9 +30,12 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -44,6 +48,9 @@ public class FileStorageService {
     private static final Logger log = LoggerFactory.getLogger(FileStorageService.class);
     /** 临时凭证提前 5 分钟刷新，避免临界过期 */
     private static final long EXPIRY_SLACK_SECONDS = 300;
+    /** 在线读取上限：限制单请求内存与带宽占用 */
+    public static final long MAX_STREAM_BYTES = 20L * 1024 * 1024;
+    private static final int STREAM_BUFFER_BYTES = 8192;
 
     private final AppProperties props;
     private final AppFileMapper fileMapper;
@@ -208,6 +215,88 @@ public class FileStorageService {
             return data;
         }
         return null;
+    }
+
+    /** 文件是否可取：本地缓存优先，COS 模式再查对象存在性。 */
+    public boolean exists(AppFile f) {
+        if (Files.exists(localPath(f))) {
+            return true;
+        }
+        if (cosClient == null) {
+            return false;
+        }
+        try {
+            return cosClient.doesObjectExist(props.getCosBucket(), f.objectKey);
+        } catch (Exception e) {
+            log.warn("COS 文件存在性检查失败: id={}, {}", f.id, e.getMessage());
+            return false;
+        }
+    }
+
+    /** 流式输出到响应：本地缓存直接读文件；COS 未命中边拉取边写响应与本地缓存，不整文件驻留内存。 */
+    public void streamTo(AppFile f, OutputStream out) throws IOException {
+        Path local = localPath(f);
+        if (Files.exists(local)) {
+            try (InputStream in = Files.newInputStream(local)) {
+                copyCapped(in, out, f.id);
+            }
+            return;
+        }
+        if (cosClient == null) {
+            throw new IOException("文件不存在: " + f.id);
+        }
+        Path dir = Paths.get(props.getFileStorageDir());
+        Files.createDirectories(dir);
+        Path cache = Files.createTempFile(dir, f.objectKey.replace('/', '_') + ".", ".part");
+        COSObject obj = null;
+        try {
+            // getObject 必须在 try 内：COS 抖动/凭证失效/对象不存在时抛异常，也要清理刚创建的 .part 缓存文件
+            obj = cosClient.getObject(props.getCosBucket(), f.objectKey);
+            try (InputStream in = obj.getObjectContent();
+                 OutputStream cacheOut = Files.newOutputStream(cache)) {
+                byte[] buf = new byte[STREAM_BUFFER_BYTES];
+                long total = 0;
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    total += n;
+                    if (total > MAX_STREAM_BYTES) {
+                        throw new IOException("文件过大，暂不支持在线读取: " + f.id);
+                    }
+                    out.write(buf, 0, n);
+                    cacheOut.write(buf, 0, n);
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            Files.deleteIfExists(cache);
+            throw e;
+        } finally {
+            if (obj != null) {
+                try {
+                    obj.close();
+                } catch (Exception e) {
+                    log.warn("COS 对象流关闭失败: id={}, {}", f.id, e.getMessage());
+                }
+            }
+        }
+        try {
+            Files.move(cache, local, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            Files.deleteIfExists(cache);
+            log.warn("本地缓存写回失败（不影响本次读取）: id={}, {}", f.id, e.getMessage());
+        }
+    }
+
+    private void copyCapped(InputStream in, OutputStream out, String fileId) throws IOException {
+        byte[] buf = new byte[STREAM_BUFFER_BYTES];
+        long total = 0;
+        int n;
+        while ((n = in.read(buf)) != -1) {
+            total += n;
+            if (total > MAX_STREAM_BYTES) {
+                throw new IOException("文件过大，暂不支持在线读取: " + fileId);
+            }
+            out.write(buf, 0, n);
+        }
     }
 
     /** 写本地缓存（COS 模式为 write-through/write-back 缓存，本地模式为唯一存储） */

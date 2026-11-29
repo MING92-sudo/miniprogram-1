@@ -56,21 +56,6 @@ public class JwtService {
                 .compact();
     }
 
-    public String issueUnit(String useUnitId, String client) {
-        Map<String, Object> claims = new HashMap<>();
-        claims.put("role", "UNIT_ADMIN");
-        claims.put("client", client);
-        claims.put("ut", "1");
-        Instant now = Instant.now();
-        return Jwts.builder()
-                .subject(useUnitId)
-                .claims(claims)
-                .issuedAt(Date.from(now))
-                .expiration(Date.from(now.plusSeconds(expireHours * 3600)))
-                .signWith(key)
-                .compact();
-    }
-
     public String issueClient(String accountId, String role, String useUnitId, String openid,
                               String sessionId, int scopeVersion) {
         Map<String, Object> claims = new HashMap<>();

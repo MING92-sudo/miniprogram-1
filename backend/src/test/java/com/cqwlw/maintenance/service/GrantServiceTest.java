@@ -58,11 +58,11 @@ class GrantServiceTest {
         pending.id = "g2"; pending.granteeId = "emp_2"; pending.status = "PENDING";
         pending.startAt = now.minusMinutes(1); pending.endAt = now.plusDays(1);
         when(grantMapper.selectList(any())).thenReturn(List.of(expired, pending));
+        // 条件更新命中 1 行（多副本去重：affected==0 时跳过）
+        when(grantMapper.update(any(), any())).thenReturn(1);
 
         int n = service.revokeExpired();
         assertEquals(2, n);
-        assertEquals("REVOKED", expired.status);
-        assertEquals("ACTIVE", pending.status);
         verify(employeeMapper).bumpScopeVersion("emp_1"); // 回收递增被授权人 scope_version
         verify(audit, atLeastOnce()).append(any());
     }

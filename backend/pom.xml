@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.3.4</version>
+        <version>3.5.16</version>
         <relativePath/>
     </parent>
 
@@ -19,7 +19,32 @@
 
     <properties>
         <java.version>17</java.version>
+        <!-- P0: 覆盖 BOM 属性到最新 10.1.x 安全版（原 3.3.4 自带 10.1.30 含 KEV 漏洞
+             CVE-2025-24813）；P2 升到 3.5.16 后 BOM 自带 10.1.55，本覆盖继续保留。 -->
+        <tomcat.version>10.1.62</tomcat.version>
+        <!-- P1/P2: 覆盖到已修复版本（3.5.16 BOM 自带版本落后于最新安全版） -->
+        <logback.version>1.5.38</logback.version>
+        <jackson-bom.version>2.21.7</jackson-bom.version>
+        <log4j2.version>2.25.5</log4j2.version>
     </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- P1: COS SDK 传递的 XStream 1.4.20 存在 CVE-2024-47072，强制到 1.4.21。
+                 BC 同为 COS SDK 传递且项目未使用，已在 cos_api 依赖处排除。 -->
+            <dependency>
+                <groupId>com.thoughtworks.xstream</groupId>
+                <artifactId>xstream</artifactId>
+                <version>1.4.21</version>
+            </dependency>
+            <!-- P3: COS SDK 传递的 okio 1.12.0 存在 CVE-2023-3635，强制到 1.17.6 -->
+            <dependency>
+                <groupId>com.squareup.okio</groupId>
+                <artifactId>okio</artifactId>
+                <version>1.17.6</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 
     <dependencies>
         <dependency>
@@ -73,6 +98,14 @@
             <groupId>com.qcloud</groupId>
             <artifactId>cos_api</artifactId>
             <version>5.6.227</version>
+            <exclusions>
+                <!-- 腾讯云 KMS 客户端的传递依赖；项目只用 COS 上传/下载，未用 KMS 加密。
+                     bcprov-jdk15on 1.67 含 5 项 CVE 且该构件线已停止维护，直接排除。 -->
+                <exclusion>
+                    <groupId>org.bouncycastle</groupId>
+                    <artifactId>bcprov-jdk15on</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <!-- 维保记录 PDF 导出（OpenPDF MPL 许可；fonts-extra 提供中文 CID 字体 STSong-Light） -->
         <dependency>
@@ -135,5 +168,43 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- P2: CI 依赖漏洞门禁。默认不激活，避免本地每次 test 都拉取 NVD 数据库；
+             CI 用 -Pdependency-check 显式开启，阈值 7（High 及以上阻断）。 -->
+        <profile>
+            <id>dependency-check</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.owasp</groupId>
+                        <artifactId>dependency-check-maven</artifactId>
+                        <version>12.2.2</version>
+                        <configuration>
+                            <nvdApiKey>${env.NVD_API_KEY}</nvdApiKey>
+                            <nvdApiDelay>4000</nvdApiDelay>
+                            <failBuildOnCVSS>7</failBuildOnCVSS>
+                            <failOnError>true</failOnError>
+                            <skipTestScope>false</skipTestScope>
+                            <suppressionFiles>
+                                <suppressionFile>${project.basedir}/dependency-check-suppressions.xml</suppressionFile>
+                            </suppressionFiles>
+                            <formats>
+                                <format>HTML</format>
+                                <format>JSON</format>
+                            </formats>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <goals>
+                                    <goal>check</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
 

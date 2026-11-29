@@ -15,8 +15,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
-import java.nio.file.Files;
 import java.util.Set;
 import java.util.Map;
 
@@ -53,34 +53,31 @@ public class FileController {
 
     /** COS 模式经内网凭证流式拉取（托管桶私有读，直链不可访问）。 */
     @GetMapping("/files/{id}")
-    public ResponseEntity<byte[]> serve(@PathVariable String id,
-                                        @RequestParam(name = "s", required = false) String signature) throws Exception {
+    public ResponseEntity<StreamingResponseBody> serve(@PathVariable String id,
+                                        @RequestParam(name = "s", required = false) String signature) {
         if (!fileToken.verify(id, signature)) {
             throw new BizException(403, "文件链接无效或已过期");
         }
         AppFile f = fileMapper.selectById(id);
-        if (f == null) {
+        if (f == null || !fileStorageService.exists(f)) {
             throw new BizException(1404, "文件不存在");
         }
-        // 全量读取前限制为 20MB，避免并发下载占用过多内存。
-        if (f.sizeBytes != null && f.sizeBytes > 20L * 1024 * 1024) {
+        if (f.sizeBytes != null && f.sizeBytes > FileStorageService.MAX_STREAM_BYTES) {
             throw new BizException(422, "文件过大，暂不支持在线读取");
-        }
-        byte[] data = fileStorageService.readBytes(f);
-        if (data == null) {
-            throw new BizException(1404, "文件不存在");
         }
         // 仅白名单类型按原 contentType 下发（图片内联展示/PDF 预览），其余一律 octet-stream，并强制 nosniff，防止客户端可控 contentType 被浏览器执行（存储型 XSS）
         String ct = f.contentType == null ? "" : f.contentType;
         MediaType mediaType = SERVEABLE_TYPES.contains(ct)
                 ? MediaType.parseMediaType(ct) : MediaType.APPLICATION_OCTET_STREAM;
-        return ResponseEntity.ok()
+        ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
                 .header("X-Content-Type-Options", "nosniff")
                 // 客户端缓存 1 小时（与访问签名 TTL 一致）：签名过期后客户端自然换新 URL，管理端/小程序对同一签名 URL 短期内不再重复回源，进一步省服务器与 COS 流量
                 .header("Cache-Control", "private, max-age=3600")
-                .contentType(mediaType)
-                .contentLength(data.length)
-                .body(data);
+                .contentType(mediaType);
+        if (f.sizeBytes != null) {
+            builder.contentLength(f.sizeBytes);
+        }
+        return builder.body(out -> fileStorageService.streamTo(f, out));
     }
 
     @PostMapping("/files/sts")
@@ -88,8 +85,14 @@ public class FileController {
                                                 Map<String, Object> body,
                                                 HttpServletRequest request) {
         String dir = body == null || body.get("dir") == null ? "" : String.valueOf(body.get("dir"));
-        int maxAge = body == null || body.get("maxAge") == null ? 1800
-                : Integer.parseInt(String.valueOf(body.get("maxAge")));
+        int maxAge = 1800;
+        if (body != null && body.get("maxAge") != null) {
+            try {
+                maxAge = Integer.parseInt(String.valueOf(body.get("maxAge")));
+            } catch (NumberFormatException e) {
+                throw new BizException(422, "maxAge 须为整数");
+            }
+        }
         String schemeHost = request.getScheme() + "://" + request.getServerName()
                 + (request.getServerPort() == 80 || request.getServerPort() == 443 ? "" : ":" + request.getServerPort());
         return ApiResponse.ok(fileStorageService.stsDirective(dir, maxAge, schemeHost));

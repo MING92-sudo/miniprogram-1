@@ -126,14 +126,18 @@ class AdminRoleInterceptorCompatTest {
 
     private List<String> registeredPatterns() {
         InterceptorRegistry registry = mock(InterceptorRegistry.class);
-        InterceptorRegistration registration = mock(InterceptorRegistration.class, RETURNS_SELF);
-        when(registry.addInterceptor(any())).thenReturn(registration);
+        // 只捕获 AdminRoleInterceptor 那次注册，避免把新增的审计/旧模块拦截器路径混入断言。
+        InterceptorRegistration adminGateRegistration = mock(InterceptorRegistration.class, RETURNS_SELF);
+        InterceptorRegistration otherRegistration = mock(InterceptorRegistration.class, RETURNS_SELF);
+        // 先通配后精确：Mockito 后注册的 stub 优先，确保门禁实例拿到自己的 registration。
+        when(registry.addInterceptor(any())).thenReturn(otherRegistration);
+        when(registry.addInterceptor(interceptor)).thenReturn(adminGateRegistration);
         new WebConfig(mock(AuthInterceptor.class), interceptor, mock(AuditInterceptor.class),
                 mock(LegacyModuleInterceptor.class))
                 .addInterceptors(registry);
 
         ArgumentCaptor<String[]> captor = ArgumentCaptor.forClass(String[].class);
-        verify(registration, atLeastOnce()).addPathPatterns(captor.capture());
+        verify(adminGateRegistration, atLeastOnce()).addPathPatterns(captor.capture());
         List<String> patterns = new ArrayList<>();
         for (String[] captured : captor.getAllValues()) {
             patterns.addAll(List.of(captured));

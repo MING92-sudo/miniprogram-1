@@ -1,5 +1,6 @@
 package com.cqwlw.maintenance;
 
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.cqwlw.maintenance.entity.MaintainRecord;
 import com.cqwlw.maintenance.entity.Message;
 import com.cqwlw.maintenance.mapper.MaintainRecordMapper;
@@ -105,6 +106,37 @@ class SignReminderServiceTest {
         assertEquals(0, service.sweepOnce());
         verify(messageMapper, times(0)).insert(any(Message.class));
         assertTrue(true);
+    }
+
+    @Test
+    void nearDueStampCarriesDedupPredicateInUpdateWhere() {
+        // 多副本：两副本都 SELECT 到 signRemindedAt == null。
+        // 去重谓词必须进入 UPDATE 的 WHERE，DB 行锁重评估后副本 B 的 stamped==0，才不会重复推送。
+        MaintainRecord r = pending("ur_1", "uu_1", TimeUtil.now().minusHours(49));
+        givenPending(r);
+        assertEquals(1, service.sweepOnce());
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Wrapper<MaintainRecord>> cap = ArgumentCaptor.forClass(Wrapper.class);
+        verify(recordMapper).update(any(), cap.capture());
+        String sql = cap.getValue().getSqlSegment();
+        assertTrue(sql.contains("sign_reminded_at") && sql.contains("IS NULL"),
+                "临期档去重谓词必须下推到 UPDATE WHERE，实际 SQL: " + sql);
+    }
+
+    @Test
+    void overdueStampCarriesDedupPredicateInUpdateWhere() {
+        // 超期档：去重谓词应为 (sign_reminded_at IS NULL OR sign_reminded_at < deadline)
+        MaintainRecord r = pending("ur_1", "uu_1", TimeUtil.now().minusHours(80));
+        givenPending(r);
+        assertEquals(1, service.sweepOnce());
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Wrapper<MaintainRecord>> cap = ArgumentCaptor.forClass(Wrapper.class);
+        verify(recordMapper).update(any(), cap.capture());
+        String sql = cap.getValue().getSqlSegment();
+        assertTrue(sql.contains("sign_reminded_at") && sql.contains("IS NULL") && sql.contains("OR"),
+                "超期档去重谓词必须下推到 UPDATE WHERE，实际 SQL: " + sql);
     }
 
     @Test

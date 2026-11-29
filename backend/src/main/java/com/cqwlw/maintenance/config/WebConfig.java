@@ -29,7 +29,7 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addInterceptor(authInterceptor)
                 .addPathPatterns("/**")
                 .excludePathPatterns(
-                        "/health",
+                        "/health", "/health/ready",
                 "/auth/login", "/auth/wx-login", "/auth/logout",
                 "/auth/reset-password-by-wechat",
                 // select-unit 不在此列——必须经 AuthInterceptor 校验短时 sel 令牌（sel=1 仅可用于该端点）
@@ -39,7 +39,6 @@ public class WebConfig implements WebMvcConfigurer {
                         "/unit/records/*/refuse-by-token",
                         // 免登录 token 链签名图上传：service 内 shareToken + requireSignable 校验先于写盘
                         "/unit/records/*/signature-upload",
-                        "/unit/login", "/unit/bind-wechat", "/unit/login-by-wechat",
                         // 文件写侧（upload/sts）必须登录；
                         "/", "/index.html", "/assets/**", "/favicon.ico"
                 );
@@ -48,11 +47,16 @@ public class WebConfig implements WebMvcConfigurer {
                 .addPathPatterns(
                         "/admin/**", "/reg/**", "/platform/**",
                         "/company/**", "/use-units/**", "/employees/**", "/elevators/**");
-        // 审计：管理端写操作留痕（afterCompletion 按方法过滤 GET）
+        // 审计：管理端写操作留痕（afterCompletion 按方法过滤 GET）。
+        // 覆盖全部高敏感写操作：角色/账号变更、系统设置、区域/合同/移交、项目/邀请/授权等。
+        // 注意：这里只扩展审计路径，不改变 AuthInterceptor 与 AdminRoleInterceptor 的鉴权边界。
         registry.addInterceptor(auditInterceptor)
                 .addPathPatterns(
                         "/admin/**", "/reg/**", "/platform/**",
-                        "/company/**", "/use-units/**", "/employees/**", "/elevators/**");
+                        "/company/**", "/use-units/**", "/employees/**", "/elevators/**",
+                        "/users/**", "/org/**", "/projects/**", "/invites/**", "/grants/**",
+                        "/elevator-changes/**", "/settings/**", "/export-approvals/**",
+                        "/regions/**", "/contracts/**", "/handovers/**", "/unit/accounts");
         registry.addInterceptor(legacyModuleInterceptor)
                 .addPathPatterns(
                         "/rescues", "/rescues/**",

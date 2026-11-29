@@ -146,7 +146,9 @@ public class UnitPortalController {
     /** 使用单位报修（从本单位电梯选，派给该梯责任人）；报修人自动取当前登录客户账号。 */
     @PostMapping("/unit/faults")
     public ApiResponse<Map<String, Object>> reportFault(@RequestBody(required = false) Map<String, Object> body,
-                                                        HttpServletRequest request) {
+                                                        HttpServletRequest request,
+                                                        @org.springframework.web.bind.annotation.RequestHeader(
+                                                                value = "X-Idempotency-Key", required = false) String idemKey) {
         String unitId = unitId(request);
         Map<String, Object> payload = body == null
                 ? new java.util.LinkedHashMap<>() : new java.util.LinkedHashMap<>(body);
@@ -189,7 +191,7 @@ public class UnitPortalController {
         if (!reporterPhone.isBlank()) {
             payload.put("reporterPhone", reporterPhone);
         }
-        return ApiResponse.ok(portalService.reportFault(unitId, payload));
+        return withIdempotency(idemKey, body, request, () -> portalService.reportFault(unitId, payload));
     }
 
     private ApiResponse<Map<String, Object>> withIdempotency(String key, Object body, HttpServletRequest request,

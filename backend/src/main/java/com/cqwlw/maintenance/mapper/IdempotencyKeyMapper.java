@@ -35,4 +35,10 @@ public interface IdempotencyKeyMapper extends BaseMapper<IdempotencyKey> {
     @Update("UPDATE idempotency_key SET owner_token = NULL "
             + "WHERE idem_key = #{key} AND owner_token = #{owner} AND response_json IS NULL")
     int markNeedsReview(@Param("key") String key, @Param("owner") String owner);
+
+    /** 定期清理：只删有效期已完成的行；response_json IS NULL 的在途/停滞/需人工核对行必须保留。 */
+    @Delete("DELETE FROM idempotency_key "
+            + "WHERE created_at < #{cutoff} AND response_json IS NOT NULL "
+            + "ORDER BY created_at LIMIT #{limit}")
+    int purgeCompletedBefore(@Param("cutoff") LocalDateTime cutoff, @Param("limit") int limit);
 }

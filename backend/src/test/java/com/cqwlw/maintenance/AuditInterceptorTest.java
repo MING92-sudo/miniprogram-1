@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -85,5 +86,29 @@ class AuditInterceptorTest {
         ArgumentCaptor<OpLog> captor = ArgumentCaptor.forClass(OpLog.class);
         verify(opLogMapper).insert(captor.capture());
         assertEquals(uri.substring(0, 64), captor.getValue().action);
+    }
+
+    /** BizException 被 @ExceptionHandler 兜底后 afterCompletion 的 ex 恒为 null，
+     *  结果码必须由 handler 写进 request attribute 传递，不能只看 ex。 */
+    @Test
+    void recordsFailedWhenBizExceptionWasHandledWithoutException() {
+        HttpServletRequest req = request("POST", "/admin/employees", "emp_admin");
+        when(req.getAttribute(AuditInterceptor.ATTR_RESULT_CODE)).thenReturn(422);
+        interceptor.afterCompletion(req, mock(HttpServletResponse.class), new Object(), null);
+        ArgumentCaptor<OpLog> captor = ArgumentCaptor.forClass(OpLog.class);
+        verify(opLogMapper).insert(captor.capture());
+        assertEquals("FAILED", captor.getValue().result);
+    }
+
+    /** op_log.path 是 VARCHAR(128)，超长 URI 必须截断，否则 insert 失败被静默吞掉。 */
+    @Test
+    void pathTruncatedToSchemaLength() {
+        String uri = "/use-units/uu_1/accounts/" + "x".repeat(200) + "/reset-password";
+        interceptor.afterCompletion(request("PUT", uri, "emp_admin"),
+                mock(HttpServletResponse.class), new Object(), null);
+        ArgumentCaptor<OpLog> captor = ArgumentCaptor.forClass(OpLog.class);
+        verify(opLogMapper).insert(captor.capture());
+        assertEquals(128, captor.getValue().path.length());
+        assertEquals(uri.substring(0, 128), captor.getValue().path);
     }
 }

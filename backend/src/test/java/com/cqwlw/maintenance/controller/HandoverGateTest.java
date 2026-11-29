@@ -46,13 +46,13 @@ class HandoverGateTest {
         for (String role : new String[]{"MAINT_TECH", "MAINT_SUP", "MAINT_MGR", "MAINT_QUALITY", "MAINT_BIZ",
                 "INST_MGR", "INSTALLER"}) {
             BizException ex = assertThrows(BizException.class,
-                    () -> c.init(Map.of("projectName", "演示项目"), req(role)), role);
+                    () -> c.init(Map.of("projectName", "演示项目"), req(role), null), role);
             assertEquals(403, ex.getCode(), role);
         }
         verify(svc, never()).init(any());
         when(svc.init(any())).thenReturn(new HandoverOrder());
-        assertNotNull(c.init(Map.of("projectName", "演示项目"), req("INST_PM")));
-        assertNotNull(c.init(Map.of("projectName", "演示项目"), req("INST_CLERK")));
+        assertNotNull(c.init(Map.of("projectName", "演示项目"), req("INST_PM"), null));
+        assertNotNull(c.init(Map.of("projectName", "演示项目"), req("INST_CLERK"), null));
         verify(svc, times(2)).init(any());
     }
 

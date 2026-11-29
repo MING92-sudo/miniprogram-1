@@ -72,16 +72,27 @@ public class SignReminderService {
             if (!overdue && !nearDue) {
                 continue;
             }
-            // 去重：临期档要求从未提醒；超期档要求上次提醒发生在截止之前（即超期后未提醒过）
+            // 去重（内存快速跳过）：临期档要求从未提醒；超期档要求上次提醒发生在截止之前。
+            // 注意：此处仅为减少无谓 DB 更新，真正防多副本重复靠下方 UPDATE WHERE 的去重谓词。
             if (r.signRemindedAt != null && (overdue ? !r.signRemindedAt.isBefore(deadline) : true)) {
                 continue;
             }
-            // 仅更新待签记录的提醒时间，避免覆盖并发签署结果。
-            int stamped = recordMapper.update(null, new LambdaUpdateWrapper<MaintainRecord>()
+            // 去重谓词下推到 UPDATE WHERE：副本 A 提交后，副本 B 在行锁上重评估 WHERE，
+            // sign_reminded_at 已被 A 写入，WHERE 不再命中 → stamped==0 → 不重复插消息。
+            // 同时保留状态谓词，避免覆盖并发签署结果。
+            LambdaUpdateWrapper<MaintainRecord> w = new LambdaUpdateWrapper<MaintainRecord>()
                     .eq(MaintainRecord::getId, r.id)
                     .eq(MaintainRecord::getLifecycleStatus, "PENDING_CLIENT_SIGNATURE")
-                    .eq(MaintainRecord::getConfirmStatus, "PENDING")
-                    .set(MaintainRecord::getSignRemindedAt, now));
+                    .eq(MaintainRecord::getConfirmStatus, "PENDING");
+            if (overdue) {
+                // 超期档：从未提醒，或上次提醒在截止之前（临期提醒过但超期后尚未提醒）
+                w.and(x -> x.isNull(MaintainRecord::getSignRemindedAt)
+                        .or().lt(MaintainRecord::getSignRemindedAt, deadline));
+            } else {
+                // 临期档：从未提醒
+                w.isNull(MaintainRecord::getSignRemindedAt);
+            }
+            int stamped = recordMapper.update(null, w.set(MaintainRecord::getSignRemindedAt, now));
             if (stamped == 0) {
                 continue;
             }

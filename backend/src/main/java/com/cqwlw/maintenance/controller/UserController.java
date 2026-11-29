@@ -10,17 +10,20 @@ import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.common.Ids;
 import com.cqwlw.maintenance.entity.Employee;
 import com.cqwlw.maintenance.entity.Region;
+import com.cqwlw.maintenance.entity.SysAuditLog;
 import com.cqwlw.maintenance.entity.SysUserRole;
 import com.cqwlw.maintenance.entity.WorkOrder;
 import com.cqwlw.maintenance.mapper.EmployeeMapper;
 import com.cqwlw.maintenance.mapper.RegionMapper;
 import com.cqwlw.maintenance.mapper.SysUserRoleMapper;
 import com.cqwlw.maintenance.mapper.WorkOrderMapper;
+import com.cqwlw.maintenance.service.AuditLogService;
 import com.cqwlw.maintenance.service.UserLifecycleService;
 import com.cqwlw.maintenance.util.TimeUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -44,6 +47,7 @@ public class UserController {
     private UserLifecycleService userLifecycleService;
     private RegionMapper regionMapper;
     private WorkOrderMapper workOrderMapper;
+    private AuditLogService auditLogService;
 
     public UserController(EmployeeMapper employeeMapper, SysUserRoleMapper userRoleMapper) {
         this.employeeMapper = employeeMapper;
@@ -66,8 +70,37 @@ public class UserController {
         this.workOrderMapper = workOrderMapper;
     }
 
+    /** setter 注入保持既有构造器签名（单测不传时审计为 null，跳过写入不影响主流程）。 */
+    @Autowired(required = false)
+    public void setAuditLogService(AuditLogService auditLogService) {
+        this.auditLogService = auditLogService;
+    }
+
     private static String actor(HttpServletRequest req) {
         return String.valueOf(req.getAttribute(AuthInterceptor.ATTR_EMP_ID));
+    }
+
+    /** 高敏感账号操作写业务审计；落库失败只告警不影响主流程（沿用 AuditLogService 契约）。不记录任何口令。 */
+    private void audit(String action, HttpServletRequest req, String targetId, String before, String after) {
+        if (auditLogService == null) {
+            return;
+        }
+        try {
+            SysAuditLog entry = new SysAuditLog();
+            entry.actorId = actor(req);
+            entry.actorRole = String.valueOf(req.getAttribute(AuthInterceptor.ATTR_ROLE));
+            entry.action = action;
+            entry.target = targetId;
+            entry.beforeSnap = before;
+            entry.afterSnap = after;
+            entry.result = "SUCCESS";
+            entry.ip = req.getRemoteAddr();
+            auditLogService.append(entry);
+        } catch (RuntimeException ex) {
+            org.slf4j.LoggerFactory.getLogger(UserController.class)
+                    .warn("账号操作审计落库失败（不影响主流程）: action={}, target={}, err={}",
+                            action, targetId, ex.getMessage());
+        }
     }
 
     @GetMapping("/users")
@@ -122,6 +155,7 @@ public class UserController {
     }
 
     @PostMapping("/users")
+    @Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> create(@RequestBody Map<String, Object> body, HttpServletRequest req) {
         MultiRoleGate.requireWrite(req, PermissionMatrix.USER_CREATE);
         String name = str(body, "name");
@@ -150,6 +184,7 @@ public class UserController {
         for (String r : roles) {
             insertRole(e.id, r);
         }
+        audit("USER_CREATE", req, e.id, "", String.join(",", roles));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("id", e.id);
         out.put("initialPassword", rawPwd);
@@ -167,10 +202,12 @@ public class UserController {
         e.enabled = false;
         employeeMapper.updateById(e);
         employeeMapper.bumpScopeVersion(id);
+        audit("USER_DISABLE", req, id, "ENABLED", "DISABLED");
         return ApiResponse.ok(Map.of("ok", true));
     }
 
     @PostMapping("/users/{id}/resign")
+    @Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> resign(@PathVariable String id, @RequestBody Map<String, Object> body,
                                                    HttpServletRequest req) {
         MultiRoleGate.requireWrite(req, PermissionMatrix.USER_DISABLE);
@@ -179,10 +216,13 @@ public class UserController {
             throw new BizException(404, "账号不存在");
         }
         requireManageableTarget(req, e);
-        return ApiResponse.ok(userLifecycleService.resign(actor(req), id, str(body, "heirId")));
+        Map<String, Object> result = userLifecycleService.resign(actor(req), id, str(body, "heirId"));
+        audit("USER_RESIGN", req, id, "ACTIVE", "RESIGNED");
+        return ApiResponse.ok(result);
     }
 
     @PostMapping("/users/{id}/roles")
+    @Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> assignRoles(@PathVariable String id, @RequestBody Map<String, Object> body, HttpServletRequest req) {
         MultiRoleGate.requireWrite(req, PermissionMatrix.ROLE_ASSIGN);
         List<String> roles = strList(body, "roles");
@@ -200,11 +240,13 @@ public class UserController {
         for (String r : roles) {
             insertRole(id, r);
         }
+        String beforeRoles = String.valueOf(e.role);
         e.role = roles.get(0);
         e.roleText = RoleCatalog.nameOf(roles.get(0));
         e.department = RoleCatalog.canonicalRole(roles.get(0)).department();
         employeeMapper.updateById(e);
         employeeMapper.bumpScopeVersion(id);
+        audit("USER_ASSIGN_ROLES", req, id, beforeRoles, String.join(",", roles));
         return ApiResponse.ok(Map.of("ok", true));
     }
 

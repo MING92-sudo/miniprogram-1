@@ -112,6 +112,27 @@ class ResetPasswordByWechatTest {
         verify(employeeMapper, never()).updateById(any(Employee.class));
     }
 
+    /** 同一 IP（云托管网关）下不同微信用户失败必须分桶，不能互相锁死。 */
+    @Test
+    void rateLimitBucketsByOpenidNotSharedIp() {
+        LoginRateLimiter limiter = new LoginRateLimiter(60, 2, 600, System::currentTimeMillis);
+        AuthController ctrl = controller();
+        ctrl.setLoginRateLimiter(limiter);
+        when(wxAuthService.openidFromCode("code_a")).thenReturn("wx_a");
+        when(wxAuthService.openidFromCode("code_b")).thenReturn("wx_b");
+        when(employeeMapper.selectOne(any())).thenReturn(null);
+        when(clientLoginService.activeAccountsByOpenid(any())).thenReturn(java.util.List.of());
+
+        for (int i = 0; i < 2; i++) {
+            assertThrows(BizException.class, () -> ctrl.resetPasswordByWechat(
+                    Map.of("code", "code_a", "newPassword", "NewPass123"), req()));
+        }
+        // 用户 B 从同一 IP 来，不应被 A 的失败锁住（仍返回 422 未绑定，而非 429）
+        BizException b = assertThrows(BizException.class, () -> ctrl.resetPasswordByWechat(
+                Map.of("code", "code_b", "newPassword", "NewPass123"), req()));
+        assertEquals(422, b.getCode(), "B 不应因 A 的失败被限流: " + b.getMessage());
+    }
+
     /** 客户账号（client_account）绑定微信命中：重置客户口令，回传手机号 + CUSTOMER 主体 */
     @Test
     void resetsClientAccountPasswordByWechat() {

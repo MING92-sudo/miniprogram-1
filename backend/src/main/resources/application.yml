@@ -81,7 +81,7 @@ app:
   cos-secret-id: ${COS_SECRET_ID:}
   cos-secret-key: ${COS_SECRET_KEY:}
   cos-region: ${COS_REGION:ap-shanghai}
-  cos-bucket: ${COS_BUCKET:7072-prod-d3gg6nba2f3160af9-1498557567}
+  cos-bucket: ${COS_BUCKET:}
   cos-auth-url: ${COS_AUTH_URL:http://api.weixin.qq.com/_/cos/getauth}
   file-storage-dir: ${FILE_STORAGE_DIR:${APP_FILE_ROOT:./data/files}}
   # M8：配置后文件 URL 用该地址拼装（未配置沿用请求 Host，反向代理子路径部署建议配置）

@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 内存滑动窗口限流：窗口内第 6 次拒绝、连续失败锁定 10 分钟、窗口过后恢复。 */
 class LoginRateLimiterTest {
@@ -76,6 +77,25 @@ class LoginRateLimiterTest {
         }
         // 若未清零，第 3 轮已累计 ≥5 次失败触发锁定；清零后仍可尝试
         assertDoesNotThrow(() -> limiter.checkOrThrow("login", "1.1.1.1", "13800000001"));
+    }
+
+    /** states Map 只增不清时，攻击者换账号刷登录会撑爆内存；必须有硬上限与过期清理。 */
+    @Test
+    void statesMapIsBounded() {
+        LoginRateLimiter limiter = new LoginRateLimiter(60, 5, 600, now::get, 100);
+        for (int i = 0; i < 5000; i++) {
+            limiter.checkOrThrow("login", "1.1.1.1", "user" + i);
+        }
+        assertTrue(limiter.stateCount() <= 100, "states 应有硬上限，实际 " + limiter.stateCount());
+    }
+
+    @Test
+    void purgeExpiredRemovesStaleStates() {
+        LoginRateLimiter limiter = limiter();
+        limiter.checkOrThrow("login", "1.1.1.1", "stale");
+        now.addAndGet(700_000); // 超过 window + lock
+        limiter.purgeExpired();
+        assertEquals(0, limiter.stateCount(), "过期条目应被清理");
     }
 
     private static BizException assertThrows429(org.junit.jupiter.api.function.Executable action) {
