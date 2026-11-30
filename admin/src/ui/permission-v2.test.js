@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { canonical, state, stateForRoles, allowsNew, canonicalCodes, canonicalRoles, defaultScope, canEditElevator } from './permission-v2'
 
 describe('permission-v2 mirror', () => {
-  it('has 85 canonical codes', () => {
-    expect(canonicalCodes().size).toBe(85)
+  it('has 84 canonical codes', () => {
+    expect(canonicalCodes().size).toBe(84)
     expect(canonicalCodes().has('handover:view')).toBe(true)
     expect(canonicalCodes().has('contract:view')).toBe(true)
     expect(canonicalCodes().has('record:spotcheck')).toBe(true)
@@ -103,7 +103,7 @@ describe('permission-v2 mirror', () => {
       expect(state('CLIENT_ADMIN', code)).toBe('DENY')
       expect(state('CLIENT_SIGNER', code)).toBe('DENY')
     })
-    expect(canonicalCodes().size).toBe(85)
+    expect(canonicalCodes().size).toBe(84)
     expect(canonicalRoles().size).toBe(13)
     expect(state('SYS_ADMIN', 'client:user_manage')).toBe('Y')
   })

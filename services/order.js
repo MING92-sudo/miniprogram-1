@@ -49,21 +49,6 @@ function checkout(orderId, data, options) {
     { idempotencyKey: idem || 'co_' + orderId })
 }
 
-// 手动重报平台 2.6契约保留、小程序暂无入口：逐条人工重报入口在管理端（AGENTS §2.4 禁止自动重试）
-function retryRecordUpload(recordId) {
-  // 注意：此处不用稳定幂等键——重报必须真实重发，重放旧响应会吞掉重试
-  return post(`/platform/records/${recordId}/reupload`, {})
-}
-
-function signatureRefuse(orderId) {
-  return post(`/work-orders/${orderId}/signature-refuse`, {})
-}
-
-// 主管复核（契约保留，暂无页面调用）：后端 review 同 sign-request 按记录 id 定位，调用方须传 recordId
-function reviewRecord(recordId, pass, reason) {
-  return post(`/work-orders/${recordId}/review`, { pass, reason })
-}
-
 function signRequest(recordId) {
   return post(`/work-orders/${recordId}/sign-request`, {})
 }
@@ -88,9 +73,6 @@ module.exports = {
   submitChecklistItem,
   runItemThisTime,
   checkout,
-  retryRecordUpload,
-  signatureRefuse,
-  reviewRecord,
   signRequest,
   getRecordArchive,
   getRecordDetail

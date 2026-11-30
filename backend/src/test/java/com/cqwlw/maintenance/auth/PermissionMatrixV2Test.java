@@ -11,7 +11,7 @@ class PermissionMatrixV2Test {
 
     @Test
     void canonicalCapabilitiesCount() {
-        assertEquals(85, PermissionMatrix.canonicalCapabilities().size());
+        assertEquals(84, PermissionMatrix.canonicalCapabilities().size());
         assertTrue(PermissionMatrix.canonicalCapabilities().contains("handover:view"));
         assertTrue(PermissionMatrix.canonicalCapabilities().contains("contract:view"));
         assertTrue(PermissionMatrix.canonicalCapabilities().contains("record:spotcheck"));
@@ -88,7 +88,7 @@ class PermissionMatrixV2Test {
             assertEquals(PermissionMatrix.TriState.DENY, PermissionMatrix.state("CLIENT_ADMIN", code), code);
             assertEquals(PermissionMatrix.TriState.DENY, PermissionMatrix.state("CLIENT_SIGNER", code), code);
         }
-        assertEquals(85, PermissionMatrix.canonicalCapabilities().size()); // 新增 user:signature，其他码不变
+        assertEquals(84, PermissionMatrix.canonicalCapabilities().size()); // 新增 user:signature、移除 record:sign_tech
         assertEquals(PermissionMatrix.TriState.Y, PermissionMatrix.state("SYS_ADMIN", "client:user_manage")); // SA 全 Y 保留
     }
 

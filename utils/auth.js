@@ -122,7 +122,6 @@ module.exports = {
   getWorkspace,
   getHome,
   getScope,
-  getPrincipalType,
   isLoggedIn,
   saveAuth,
   clearAuth,

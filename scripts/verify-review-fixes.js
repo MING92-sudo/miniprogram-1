@@ -66,7 +66,7 @@ check('P1-4 submitDocs 不再发 docs 数组分支', () => {
 })
 
 check('P2 RECORD_TEXT 签字/结论文案键齐全', () => {
-  ;['SIGNED', 'UNSIGNED', 'SIGN_SELF', 'VIEW_RECORD', 'CONCLUSION_ABNORMAL'].forEach((k) => assert(C.RECORD_TEXT[k], '缺 ' + k))
+  ;['SIGNED', 'SIGN_MAIN', 'SIGN_ASSIST', 'CONCLUSION_ABNORMAL'].forEach((k) => assert(C.RECORD_TEXT[k], '缺 ' + k))
 })
 check('P2 home.js 无死函数 dayPlus', () => assert(read('services/home.js').indexOf('dayPlus') < 0))
 

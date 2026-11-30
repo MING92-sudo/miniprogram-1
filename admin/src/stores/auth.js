@@ -4,8 +4,8 @@ import { onUnauthorized } from '../api/client'
 import { stateForRoles } from '../ui/permission-v2'
 import router from '../router'
 
-export const ADMIN_READ_ROLES = ['LEADER', 'ADMIN']
-export const ADMIN_WRITE_ROLES = ['ADMIN']
+const ADMIN_READ_ROLES = ['LEADER', 'ADMIN']
+const ADMIN_WRITE_ROLES = ['ADMIN']
 
 function persist(token, user, role, roles) {
   if (token) {

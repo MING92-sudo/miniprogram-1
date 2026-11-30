@@ -164,7 +164,6 @@ function flushQueue() {
 }
 
 module.exports = {
-  QUEUE_KEY,
   cacheOrderSnapshot,
   getCachedOrder,
   listCachedOrders,

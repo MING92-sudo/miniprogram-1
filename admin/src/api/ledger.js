@@ -19,13 +19,11 @@ export const createGrant = (b) => http.post('/grants', b)
 export const withdrawGrant = (id) => http.post(`/grants/${id}/withdraw`, {})
 
 export const listChanges = () => http.get('/elevator-changes')
-export const initiateChange = (b) => http.post('/elevator-changes', b)
 export const confirmChange = (id, b) => http.post(`/elevator-changes/${id}/confirm`, b)
 
 export const rolesMatrix = () => http.get('/roles-matrix')
 
 export const listUsers = () => http.get('/users')
-export const createUser = (b) => http.post('/users', b)
 export const disableUser = (id) => http.post(`/users/${id}/disable`, {})
 export const resignUser = (id, heirId) => http.post(`/users/${id}/resign`, { heirId })
 export const assignRoles = (id, b) => http.post(`/users/${id}/roles`, b)

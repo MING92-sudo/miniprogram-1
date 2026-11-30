@@ -28,16 +28,8 @@ function getUnitMessages() {
   return get('/unit/messages')
 }
 
-function getUnitUnreadCount() {
-  return get('/unit/messages/unread-count')
-}
-
 function readUnitMessage(id) {
   return post('/unit/messages/' + id + '/read', {})
-}
-
-function readAllUnitMessages() {
-  return post('/unit/messages/read-all', {})
 }
 
 const UNIT_TOKEN_KEY = 'unit_token'
@@ -51,10 +43,6 @@ function clearUnitSession() {
 // 本单位电梯
 function getUnitElevators() {
   return get('/unit/elevators')
-}
-
-function getUnitRecords() {
-  return get('/unit/records/list')
 }
 
 // 本单位待确认签字的记录
@@ -94,12 +82,9 @@ module.exports = {
   refuseRecordByToken,
   batchConfirmRecords,
   getUnitMessages,
-  getUnitUnreadCount,
   readUnitMessage,
-  readAllUnitMessages,
   clearUnitSession,
   getUnitElevators,
-  getUnitRecords,
   getUnitPendingSigns,
   getUnitFaults,
   getUnitFaultDetail,

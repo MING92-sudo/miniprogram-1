@@ -230,7 +230,6 @@ public final class PermissionMatrix {
     public static final String CHECKLIST_FILL = "checklist:fill";
     public static final String RECORD_VIEW = "record:view";
     public static final String RECORD_SUBMIT = "record:submit";
-    public static final String RECORD_SIGN_TECH = "record:sign_tech";
     public static final String RECORD_REVIEW = "record:review";
     public static final String RECORD_SIGN_REQUEST = "record:sign_request";
     public static final String RECORD_SIGN = "record:sign";
@@ -335,7 +334,6 @@ public final class PermissionMatrix {
         y(CHECKLIST_FILL, MT);
         y(RECORD_VIEW, MS, LD, MM, PA); c(RECORD_VIEW, MT);
         y(RECORD_SUBMIT, MT);
-        y(RECORD_SIGN_TECH, MT);
         y(RECORD_REVIEW, MS, MM);
         y(RECORD_SIGN_REQUEST, MT, MS);
         y(RECORD_SIGN); // P1 T2：客户签署收敛到 client:sign；record:sign 仅平台管理员持有
@@ -396,8 +394,8 @@ public final class PermissionMatrix {
             STATES.computeIfAbsent(code, k -> new java.util.HashMap<>()).put(PA, TriState.Y);
         }
 
-        // fail-closed 一致性校验：码集==常量集（85），每码至少一个持有者
-        if (CANONICAL_CAPS.size() != 85) {
+        // fail-closed 一致性校验：码集==常量集（84），每码至少一个持有者
+        if (CANONICAL_CAPS.size() != 84) {
             throw new IllegalStateException("三态矩阵码数异常: " + CANONICAL_CAPS.size());
         }
         for (String code : CANONICAL_CAPS) {

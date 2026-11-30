@@ -142,7 +142,7 @@ class MiniappMenuServiceTest {
         Map<String, Object> actions = (Map<String, Object>) out.get("actions");
         assertEquals(Boolean.TRUE, actions.get("order:grab"));
         assertEquals(Boolean.FALSE, actions.get("handover:create"));
-        assertEquals(Boolean.TRUE, actions.get("record:sign_tech"));
+        assertEquals(Boolean.TRUE, actions.get("record:sign_request"));
     }
 
     @Test

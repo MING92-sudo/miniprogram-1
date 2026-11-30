@@ -1,7 +1,7 @@
 import http from './client'
 
 /** 上报异常闭环：FAILED 清单 + 手动重报（仅逐条人工触发，AGENTS §2.3）+ PDF 导出 */
-export function listRecords(params) {
+function listRecords(params) {
   return http.get('/admin/records', { params })
 }
 
@@ -44,9 +44,4 @@ export function exportPdf(id) {
 /** 急修单 PDF（GET /admin/faults/{id}/export-pdf）；blob 直传 */
 export function exportFaultPdf(id) {
   return http.get(`/admin/faults/${id}/export-pdf`, { responseType: 'blob', timeout: 120000 })
-}
-
-/** 记录详情（复用使用单位记录契约，含照片/签字/隐患码/冻结报文） */
-export function getRecord(id) {
-  return http.get(`/unit/records/${id}`)
 }

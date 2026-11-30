@@ -5,7 +5,7 @@ const { getRoles, getPerms } = require('../utils/auth')
 // 后端 BUTTON_CODES 镜像（MiniappMenuService.java），兜底 actions 投影用；
 const BUTTON_CODES = [
   'order:grab', 'order:arrive', 'order:submit', 'order:confirm', 'order:cancel',
-  'record:sign_tech', 'record:sign_request', 'record:review', 'record:export',
+  'record:sign_request', 'record:review', 'record:export',
   'handover:create', 'handover:inspect', 'handover:rectify', 'handover:review',
   'client:sign', 'client:report', 'project:edit', 'elevator:export',
   'checklist:fill', 'task:accept'

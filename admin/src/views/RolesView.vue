@@ -152,7 +152,7 @@ function lvClass(v) { return v === 'Y' ? 'y' : v === 'C' ? 'c' : 'n' }
 function lvText(v) { return v === 'Y' ? 'Y' : v === 'C' ? 'C' : '–' }
 // Web 落地视图（无 Web 页面的码标注小程序侧）
 const MINI = new Set(['handover:create', 'handover:submit', 'handover:inspect', 'task:accept', 'task:assign_partner', 'checklist:fill',
-  'record:submit', 'record:sign_tech', 'record:sign', 'record:refuse', 'order:create', 'order:grab', 'order:arrive', 'order:process',
+  'record:submit', 'record:sign', 'record:refuse', 'order:create', 'order:grab', 'order:arrive', 'order:process',
   'order:submit', 'order:confirm', 'client:report', 'client:sign'])
 function webView(code) {
   if (MINI.has(code)) return ''

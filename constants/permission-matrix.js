@@ -63,7 +63,6 @@ y('task:assign_partner', MS, MT)
 y('checklist:fill', MT)
 y('record:view', MS, LD, MM, PA); c('record:view', MT)
 y('record:submit', MT)
-y('record:sign_tech', MT)
 y('record:review', MS, MM)
 y('record:sign_request', MT, MS)
 y('record:sign') // P1 T2：客户签署收敛到 client:sign；record:sign 仅平台管理员持有

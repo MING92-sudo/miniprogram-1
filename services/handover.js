@@ -31,20 +31,6 @@ function assignHandoverReceiver(id, data) {
   return post('/handovers/' + id + '/assign-receiver', data)
 }
 
-function submitHandoverInspect(id, data) {
-  return post('/handovers/' + id + '/checklist/submit', data)
-}
-
-// 上传整改前后照片（安装部，状态仍 RECTIFYING）
-function submitHandoverRectify(id, data) {
-  return post('/handovers/' + id + '/rectify', data)
-}
-
-// 复验（PASS → 待确认归档；FAIL → 保持整改中）
-function recheckHandoverRectify(id, data) {
-  return post('/handovers/' + id + '/recheck-rectify', data)
-}
-
 // 经理确认归档（后端同事务写电梯档案 + 预建首保工单，重复确认幂等）
 function confirmHandover(id, data) {
   return post('/handovers/' + id + '/confirm', data)
@@ -98,20 +84,6 @@ function recheckHandoverItem(id, rectId, data) {
   return post('/handovers/' + id + '/rectifications/' + rectId + '/recheck', data)
 }
 
-function approveHandoverNa(id, data) {
-  return post('/handovers/' + id + '/na-approve', data)
-}
-
-// 三张表单 PDF 导出（form=CHECK|RECT|INDEX）；返回二进制下载链接由调用方处理
-function getHandoverExportPdfUrl(id, form) {
-  return '/handovers/' + id + '/export-pdf?form=' + (form || 'CHECK')
-}
-
-// 一梯一档归档目录（7 条 + SHA-256，幂等）
-function getElevatorArchive(id) {
-  return get('/elevators/' + id + '/archive')
-}
-
 module.exports = {
   getHandoverOptions,
   initHandover,
@@ -119,9 +91,6 @@ module.exports = {
   getHandoverList,
   submitHandoverDocs,
   assignHandoverReceiver,
-  submitHandoverInspect,
-  submitHandoverRectify,
-  recheckHandoverRectify,
   confirmHandover,
   reviewHandover,
   voidHandover,
@@ -130,8 +99,5 @@ module.exports = {
   submitHandoverChecklist,
   getHandoverRectifications,
   rectifyHandoverItem,
-  recheckHandoverItem,
-  approveHandoverNa,
-  getHandoverExportPdfUrl,
-  getElevatorArchive
+  recheckHandoverItem
 }

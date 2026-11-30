@@ -13,7 +13,7 @@ public final class LegacyCapabilityTranslator {
             Map.entry("console:read", Set.of()),
             Map.entry("console:write", Set.of("config:manage")),
             Map.entry("order:read", Set.of("plan:view", "record:view", "task:accept")),
-            Map.entry("order:write", Set.of("task:accept", "checklist:fill", "record:submit", "record:sign_tech")),
+            Map.entry("order:write", Set.of("task:accept", "checklist:fill", "record:submit")),
             Map.entry("fault:read", Set.of("order:view_pool", "order:view_own")),
             Map.entry("fault:write", Set.of("order:create", "order:dispatch", "order:arrive", "order:process",
                     "order:submit", "order:confirm", "order:close", "order:cancel")),

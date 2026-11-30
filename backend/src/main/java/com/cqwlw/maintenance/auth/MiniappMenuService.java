@@ -46,7 +46,7 @@ public class MiniappMenuService {
 
     private static final List<String> BUTTON_CODES = List.of(
             "order:grab", "order:arrive", "order:submit", "order:confirm", "order:cancel",
-            "record:sign_tech", "record:sign_request", "record:review", "record:export",
+            "record:sign_request", "record:review", "record:export",
             "handover:create", "handover:inspect", "handover:rectify", "handover:review",
             "client:sign", "client:report", "project:edit", "elevator:export",
             "checklist:fill", "task:accept");

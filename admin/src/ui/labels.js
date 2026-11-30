@@ -114,7 +114,7 @@ const PERM = {
   'elevator:view': '查看电梯', 'elevator:edit': '编辑电梯', 'elevator:qr': '电梯二维码', 'elevator:transfer': '电梯移交', 'elevator:export': '导出电梯',
   'plan:view': '查看计划', 'plan:generate': '生成计划',
   'task:accept': '接单', 'task:assign_partner': '指派配合人员', 'checklist:fill': '填写检查项',
-  'record:view': '查看记录', 'record:submit': '提交记录', 'record:sign_tech': '维保签字', 'record:review': '复核记录',
+  'record:view': '查看记录', 'record:submit': '提交记录', 'record:review': '复核记录',
   'record:sign_request': '请求签字', 'record:sign': '使用单位签字', 'record:refuse': '拒签', 'record:archive': '归档记录',
   'record:amend': '修订记录', 'record:export': '导出记录', 'record:spotcheck': '记录抽查',
   'order:create': '报修', 'order:create_proxy': '代报修', 'order:view_pool': '查看工单池', 'order:view_own': '查看本人工单',
@@ -173,9 +173,7 @@ const ELEVATOR_ACTION = { TRANSFER: '移装', DISABLE: '停用', SCRAP: '报废'
 export function elevatorActionLabel(v) { return ELEVATOR_ACTION[String(v || '').toUpperCase()] || String(v || '') }
 
 // 权限三态：文字与紧凑符号（矩阵用符号，避免拉丁字母）
-const TRI_STATE = { Y: '可操作', C: '需审批', DENY: '禁止', '-': '禁止' }
 const TRI_SYMBOL = { Y: '✓', C: '◐', DENY: '✕', '-': '✕' }
-export function triStateLabel(v) { return TRI_STATE[String(v || '')] || String(v || '') }
 export function triStateSymbol(v) { return TRI_SYMBOL[String(v || '')] || String(v || '') }
 
 // DataTable 单元格默认中文化：常见枚举列自动映射；其余列可用 col.format 自定义。

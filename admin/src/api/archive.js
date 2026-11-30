@@ -34,21 +34,12 @@ export function updateEmployee(id, body) {
   return http.put(`/employees/${id}`, body)
 }
 
-export function elevatorsAdmin() {
-  return http.get('/admin/elevators')
-}
-
 export function createElevator(body) {
   return http.post('/elevators', body)
 }
 
 export function updateElevator(id, body) {
   return http.put(`/elevators/${id}`, body)
-}
-
-/** ①档案增删改查：删除（在途工单/系统管理员/关联电梯时后端 422 拒绝） */
-export function deleteEmployee(id) {
-  return http.delete(`/employees/${id}`)
 }
 
 export function deleteUseUnit(id) {
@@ -85,11 +76,6 @@ export function resetClientPassword(useUnitId, accountId, password) {
   return http.post(`/use-units/${useUnitId}/accounts/${accountId}/reset-password`, password ? { password } : {})
 }
 
-/** 换绑微信（code 由服务端换取 openid，禁止客户端传 openid） */
-export function bindClientWechat(useUnitId, accountId, code) {
-  return http.post(`/use-units/${useUnitId}/accounts/${accountId}/bind-wechat`, { code })
-}
-
 /** 临时恢复宽限（按账号单条，留审计） */
 export function restoreClientGrace(useUnitId, accountId, graceUntil) {
   return http.post(`/use-units/${useUnitId}/accounts/${accountId}/restore-grace`, { graceUntil: graceUntil || '' })
@@ -115,11 +101,6 @@ export function elevatorArchive(id) {
 }
 
 
-/** 批量导入经纬度：{items:[{code,lng,lat}]}，逐条回显成败 */
-export function batchGeo(items) {
-  return http.post('/elevators/batch-geo', { items })
-}
-
 /** 电梯贴梯二维码 PNG（内容=电梯编码），blob 直传 */
 export function elevatorQrPng(id) {
   return http.post(`/elevators/${id}/qrcode`, {}, { responseType: 'blob', timeout: 60000 })
@@ -129,6 +110,3 @@ export function elevatorQrPng(id) {
 export function resetEmployeePassword(id) {
   return http.post(`/employees/${id}/reset-password`, {})
 }
-
-/** 2.2 单主体同步：维保单位 */
-/** 2.2 单主体同步：使用单位 */

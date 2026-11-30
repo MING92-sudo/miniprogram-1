@@ -110,7 +110,6 @@ const POOL_TEXT = {
   SECTION_TITLE: '待接单池',
   SECTION_SUB: '同区域工单 · 到场签到即认领',
   MINE_TITLE: '我的工单',
-  EMPTY: '暂无待接单',
   CLAIM_BTN: '签到接单',
   CLAIM_IDENTITY: '主检人（本单到场签到即认领）',
   CLAIMED_GUIDE_TITLE: '认领成功',
@@ -129,17 +128,13 @@ const EMPTY_TEXT = {
   ORDER: '暂无工单',
   FAULT: '暂无急修单',
   MESSAGE: '暂无消息',
-  PHOTO: '暂无照片',
-  CACHE: '暂无缓存',
-  ELEVATOR: '暂无电梯',
-  ELEVATOR_SEARCH: '未找到匹配设备'
+  ELEVATOR: '暂无电梯'
 }
 
 // 加载中文案
 const LOADING_TEXT = '加载中...'
 
 const HANDOVER_STATUS = {
-  INIT: 'INIT',
   DOC_SUBMITTING: 'DOC_SUBMITTING',
   PENDING_INST_REVIEW: 'PENDING_INST_REVIEW', // C-13 安装部内部审核（后端 HandoverService）
   INSPECTING: 'INSPECTING',
@@ -171,7 +166,6 @@ const HANDOVER_CREATE_TEXT = {
   PROJECT: '项目信息',
   ELEVATOR: '电梯信息（归档即建电梯档案）',
   SUBMIT: '申请容缺受理 · 提交审核',
-  DRAFT: '存草稿',
   TIP: '发起后进入「资料移交中」，需在详情页上传 3 类必传资料',
   PREVIEW_SUB: '安装部移交维保部'
 }
@@ -231,15 +225,10 @@ const HANDOVER_TEXT = {
   INSIDE_NUMBER_REQUIRED: '请填写单位内编号',
   RECEIVER_REQUIRED: '请选择接收工程师',
   ITEMS_REQUIRED: '请完成 6 项查验结果',
-  RECTIFY_REQUIRED: '请选择需整改项',
-  PHOTO_REQUIRED: '请上传整改前/后照片',
   CONFIRMER_REQUIRED: '请填写确认人姓名',
   CONFIRM_TITLE: '确认归档',
   CONFIRM_CONTENT: '确认后移交单归档并自动建电梯档案、预建首保工单，且不可撤销。是否继续？',
-  REJECT_TITLE: '复验不通过',
-  REJECT_CONTENT: '复验不通过将保持整改中，由安装部重新上传整改照片。是否继续？',
   RECEIVER_MANUAL_TIP: '当前账号无人员目录读取权限，请手工填写接收工程师工号与姓名',
-  INSPECT_FAIL_TIP: '不合格项须拍照留证：请在「整改」页上传整改前后照片',
   DETAIL_GAP_TIP: '查验明细与整改记录由后端在归档时汇总，小程序端仅驱动状态流转；完整记录请在管理端「移交单」查阅',
   READONLY_TIP: '当前岗位对移交单只读，可查看列表与详情，发起/推进请用安装部或维保经理账号',
   LIST_EMPTY: '暂无移交单',
@@ -257,9 +246,7 @@ const CALENDAR_WINDOWS = [
 const CALENDAR_TEXT = {
   TITLE: '维保日历',
   TIP: '按维保类别前向投影的应做日期（半月/季度/半年/年度）；状态为当日工单执行情况',
-  EMPTY: '所选窗口内暂无排期',
-  FAILED: '排期加载失败，请稍后重试',
-  SCOPE_TIP: '可见范围：本人名下电梯；班组/区域扩大随管理端权限收敛'
+  FAILED: '排期加载失败，请稍后重试'
 }
 
 // 日历条目执行状态（与后端 MaintenanceCalendarService STATUS_LABEL 同步）
@@ -284,7 +271,6 @@ const REFUSE_REASON_OPTIONS = [
 const BRAND = {
   APP_NAME: '博威无纸化',
   APP_SUB: '电梯无纸化维保系统',
-  COMPANY: '重庆博威电梯公司',
   LOGIN_FOOT: '该小程序为重庆博威电梯公司内部相关人员登录使用 · 账号由所属单位管理员开通 · 首次使用请联系项目负责人'
 }
 const LOGIN_TEXT = {
@@ -344,7 +330,6 @@ const RECORD_TEXT = {
   MAINT_UNIT: '维保单位',
   MAINT_DATE: '维保日期',
   WORKER: '维保人',
-  PROBLEM: '隐患码',
   STAT_TOTAL: '应检项',
   STAT_OK: '合格',
   STAT_FIXED: '异常已整改',
@@ -363,13 +348,7 @@ const RECORD_TEXT = {
   VER_TIME: '版本生成时刻',
   VERIFY_NOTE: '双签完成即冻结 v1 并生成校验值；使用单位签署页（屏 11）展示同一组「版本号 + 哈希前 8 位」供签署前核对。签署后再生成整单 PDF 哈希并同步监管平台。',
   CONCLUSION_ABNORMAL: '存在异常项 · 详见异常说明',
-  SIGNED: '已签字',
-  UNSIGNED: '未签字',
-  SIGN_SELF: '本机签字',
-  VIEW_RECORD: '查看记录单',
-  ROLE_MAIN: '主检人',
-  ROLE_ASSIST: '配合人',
-  ROLE_NONE: '当前账号不在本工单签字名单'
+  SIGNED: '已签字'
 }
 const ORDER_TEXT = {
   TITLE: '急修处置',
@@ -413,7 +392,6 @@ const ELEVATOR_TEXT = {
   STAT_FAULT: '近 30 天故障',
   STAT_RESPONSE: '平均响应',
   STAT_INSPECT: '距年检 / 天',
-  QR: '设备二维码',
   LIST_TITLE: '电梯',
   SEARCH_PH: '搜索名称 / 编号 / 项目',
   COUNT_PRE: '在管电梯',
