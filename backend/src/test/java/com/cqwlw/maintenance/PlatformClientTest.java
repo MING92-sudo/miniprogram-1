@@ -111,6 +111,50 @@ class PlatformClientTest {
     }
 
     @Test
+    void maintenanceUploadSendsCompleteUtf8FormPayload() {
+        mockLogin("tk-format");
+        server.expect(requestTo("https://api.example.com/elevator/maintenanceRecord"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("Authorization", "Bearer tk-format"))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_FORM_URLENCODED))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("elevatorCode=212520")))
+                // problemCode 以 JSON 数组字符串上传（列表语义），不是逗号拼接
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("problemCode=%5B%22S0%22%5D")))
+                // 时间 yyyy-MM-dd HH:mm:ss，空格/冒号按 form 规则编码
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("startTime=2026-11-22+08%3A00%3A00")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("nextMaintenanceDate=2026-12-07")))
+                // 中文按 UTF-8 百分号编码（使用单位负责人）
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "unitPrincipal=%E4%BD%BF%E7%94%A8%E5%8D%95%E4%BD%8D")))
+                .andRespond(withSuccess("{\"code\":200,\"message\":\"ok\"}", MediaType.APPLICATION_JSON));
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("elevatorCode", "212520");
+        payload.put("unitPrincipal", "使用单位负责人");
+        payload.put("unitPrincipalPhone", "13800000001");
+        payload.put("elevatorAdminister", "安全管理员");
+        payload.put("elevatorAdministerPhone", "13800000002");
+        payload.put("emergencyPhone", "023-12345678");
+        payload.put("insideNumber", "KT-01");
+        payload.put("workMenegerName", "维保经理");
+        payload.put("workMenegerPhone", "13800000003");
+        payload.put("workMan1Id", "platform-worker-1");
+        payload.put("workMan2Id", "platform-worker-2");
+        payload.put("startTime", "2026-11-22 08:00:00");
+        payload.put("endTime", "2026-11-22 09:00:00");
+        payload.put("workType", "HM");
+        payload.put("recorder", "主维保");
+        payload.put("recorderPhone", "13800000004");
+        payload.put("originalRecordId", "1948179075784507801");
+        payload.put("problemCode", List.of("S0"));
+        payload.put("deviceCode", "31305001122014017242");
+        payload.put("nextMaintenanceDate", "2026-12-07");
+
+        client.uploadMaintenanceRecord(payload);
+        server.verify();
+    }
+
+    @Test
     void legacyAndWorkerWritesAreNotRetried() {
         mockLogin("legacy-expired");
         server.expect(requestTo("https://api.example.com/record/uploadMaintainRecord"))
