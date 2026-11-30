@@ -171,19 +171,19 @@ definePage(ROUTES['/pkg-maintenance/pages/checkout/index'], {
     try {
       // 响应：{ duration, originalRecordId, reportStatus, recordId, shareToken }
       const resp = await checkout(this.data.orderId, payload, { idempotencyKey: idem })
-      // 签退成功 → 进入签名确认页（安全管理员本机代签，或分享链接远程签字）
-      const toSign = () => {
-        wx.redirectTo({ url: `/pkg-client/pages/sign/index?taskId=${resp.recordId}&token=${resp.shareToken}` })
+      // 签退成功 → 打开记录单，由主维保复制 H5 签署链接发送给使用单位安全管理员
+      const toRecord = () => {
+        wx.redirectTo({ url: `/pkg-maintenance/pages/record-detail/index?recordId=${resp.recordId}` })
       }
       this._leaving = true
       if (REPORT_STUCK_STATUSES.indexOf(resp.reportStatus) > -1) {
         wx.showModal({
           title: '签退成功', content: REPORT_UNKNOWN_HINT, showCancel: false, confirmText: '知道了',
-          success: () => toSign()
+          success: () => toRecord()
         })
       } else {
         wx.showToast({ title: '签退成功', icon: 'success' })
-        setTimeout(toSign, 800)
+        setTimeout(toRecord, 800)
       }
     } catch (e) {
       if (e && e.code === -1) {

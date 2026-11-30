@@ -39,6 +39,8 @@ public class WebConfig implements WebMvcConfigurer {
                         "/unit/records/*/refuse-by-token",
                         // 免登录 token 链签名图上传：service 内 shareToken + requireSignable 校验先于写盘
                         "/unit/records/*/signature-upload",
+                        // 使用单位 H5 签署页（匿名；token 只在 URL hash，接口仍走 X-Share-Token 校验）
+                        "/sign", "/sign/",
                         // 文件写侧（upload/sts）必须登录；
                         "/", "/index.html", "/assets/**", "/favicon.ico"
                 );

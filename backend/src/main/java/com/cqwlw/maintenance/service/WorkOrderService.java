@@ -1118,7 +1118,9 @@ public class WorkOrderService {
                 "originalRecordId", r.originalRecordId,
                 "reportStatus", r.reportStatus,
                 "recordId", r.id,
-                "shareToken", r.shareToken);
+                "shareToken", r.shareToken,
+                "signUrl", com.cqwlw.maintenance.util.SignLink.of(
+                        props.getPublicBaseUrl(), r.id, r.shareToken));
     }
 
     /** 回写失败只记录日志，不回滚签退。 */
@@ -1286,6 +1288,9 @@ public class WorkOrderService {
                     Map<String, Object> info = new LinkedHashMap<>();
                     info.put("id", rec.id);
                     info.put("shareToken", nz(rec.shareToken));
+                    info.put("signUrl", com.cqwlw.maintenance.util.SignLink.of(
+                            props.getPublicBaseUrl(), rec.id, rec.shareToken));
+                    info.put("lifecycleStatus", nz(rec.lifecycleStatus));
                     info.put("workerSignatureUrl", fileStorage.resolveStoredUrl(rec.workerSignatureUrl));
                     info.put("assistantSignatureUrl", fileStorage.resolveStoredUrl(rec.assistantSignatureUrl));
                     info.put("confirmStatus", nz(rec.confirmStatus));

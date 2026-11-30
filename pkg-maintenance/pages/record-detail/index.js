@@ -1,3 +1,4 @@
+const config = require('../../../config/index')
 const { getOrderDetail, signRequest, getRecordArchive, getRecordDetail } = require('../../../services/order')
 const { CHECK_RESULT_TEXT, TOAST_TEXT, RECORD_TEXT, RECORD_LIFECYCLE_TEXT, RECORD_LIFECYCLE_TONE } = require('../../../constants/index')
 const { buildRecordSummary } = require('../../utils/record-view')
@@ -83,9 +84,25 @@ definePage(ROUTES['/pkg-maintenance/pages/record-detail/index'], {
       .then((a) => this.setData({ archive: a }))
       .catch((e) => wx.showToast({ title: (e && e.message) || '暂无归档', icon: 'none' }))
   },
-  copySignLink() {
+  async copySignLink() {
     const r = this.data.record
     if (!r || !r.shareToken) return wx.showToast({ title: '暂无确认链接', icon: 'none' })
-    wx.setClipboardData({ data: '/pkg-client/pages/sign/index?taskId=' + r.id + '&token=' + r.shareToken, success: () => wx.showToast({ title: '确认链接已复制', icon: 'none' }) })
+    if (r.confirmStatus === 'CONFIRMED') return wx.showToast({ title: '记录已签署', icon: 'none' })
+    if (r.lifecycleStatus === 'PENDING_REVIEW') return wx.showToast({ title: '记录审核通过后再发送', icon: 'none' })
+    // 未发起签署时先发起（进入待使用单位签字，链接才可用）
+    if (r.lifecycleStatus === 'PENDING_CLIENT_SIGN') {
+      try {
+        await signRequest(r.id)
+        r.lifecycleStatus = 'PENDING_CLIENT_SIGNATURE'
+      } catch (e) {
+        return wx.showToast({ title: (e && e.message) || '发起签署失败', icon: 'none' })
+      }
+    }
+    // 后端按 APP_PUBLIC_BASE_URL 下发绝对链接；未配置时回退接口域名
+    const base = String(config.apiBaseUrl || '').replace(/\/+$/, '')
+    const link = (r.signUrl && /^https?:\/\//.test(r.signUrl))
+      ? r.signUrl
+      : base + '/sign#/r/' + encodeURIComponent(r.id) + '?t=' + encodeURIComponent(r.shareToken)
+    wx.setClipboardData({ data: link, success: () => wx.showToast({ title: '签署链接已复制', icon: 'success' }) })
   }
 })

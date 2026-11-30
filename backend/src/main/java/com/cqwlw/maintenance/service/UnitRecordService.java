@@ -344,6 +344,7 @@ public class UnitRecordService {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("confirmed", "CONFIRMED".equals(r.confirmStatus));
         m.put("confirmStatus", WorkOrderService.nz(r.confirmStatus));
+        m.put("lifecycleStatus", WorkOrderService.nz(r.lifecycleStatus));
         m.put("elevatorName", WorkOrderService.nz(r.elevatorName));
         m.put("elevatorCode", WorkOrderService.nz(r.elevatorCode));
         m.put("useUnitName", WorkOrderService.nz(r.useUnitName));
@@ -444,6 +445,8 @@ public class UnitRecordService {
         m.put("signatureFileId", r.signatureFileId);
         m.put("signatureUrl", fileStorageService.resolveStoredUrl(r.signatureUrl));
         m.put("shareToken", r.shareToken);
+        m.put("signUrl", com.cqwlw.maintenance.util.SignLink.of(
+                fileStorageService.publicBaseUrl(), r.id, r.shareToken));
         m.put("reportPayload", r.reportPayloadJson == null ? null : JsonUtil.readMap(r.reportPayloadJson));
         m.put("context", r.previewContextJson == null ? Map.of() : JsonUtil.readMap(r.previewContextJson));
         return m;

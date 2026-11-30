@@ -185,6 +185,12 @@ public class FileStorageService {
         return configured != null && !configured.isEmpty() ? configured : schemeHost;
     }
 
+    /** 对外公共基地址（未配置返回空串，调用方自行回退）。 */
+    public String publicBaseUrl() {
+        String configured = props.getPublicBaseUrl();
+        return configured == null ? "" : configured.trim();
+    }
+
     /** 缓存未命中再经内网凭证流式拉取 COS并写回本地缓存（write-back），供后续读取直连本地。 */
     public byte[] readBytes(AppFile f) {
         try {

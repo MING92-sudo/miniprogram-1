@@ -45,6 +45,7 @@ public class RecordController {
         // shareToken 是匿名签署令牌：仅派单主/配合人本人可读，同班组其他读者剔除（否则可代客户签/拒签）
         if (!isAssignee(e, r)) {
             m.remove("shareToken");
+            m.remove("signUrl");
         }
         return ApiResponse.ok(m);
     }

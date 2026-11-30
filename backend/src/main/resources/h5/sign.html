@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>电梯维保记录确认</title>
+<style>
+  :root {
+    --bg: #f3f5f8;
+    --card: #fff;
+    --text: #1b2733;
+    --muted: #6b7a89;
+    --line: #e3e8ee;
+    --primary: #2563eb;
+    --primary-ink: #fff;
+    --ok: #0f7b4f;
+    --ok-bg: #e8f6ee;
+    --warn: #a15c00;
+    --warn-bg: #fff4df;
+    --danger: #b42318;
+    --danger-bg: #fdecea;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 16px 14px 40px; }
+  .top { padding: 8px 2px 14px; }
+  .top h1 { font-size: 20px; margin: 0 0 4px; letter-spacing: .2px; }
+  .top p { margin: 0; color: var(--muted); font-size: 13px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+  .card h2 { font-size: 15px; margin: 0 0 10px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  .kv .k { color: var(--muted); font-size: 12px; }
+  .kv .v { font-size: 14px; word-break: break-all; }
+  .banner { border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; font-size: 14px; }
+  .banner.ok { background: var(--ok-bg); color: var(--ok); }
+  .banner.warn { background: var(--warn-bg); color: var(--warn); }
+  .banner.danger { background: var(--danger-bg); color: var(--danger); }
+  .banner .t { font-weight: 600; margin-bottom: 2px; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; }
+  .tag.normal { color: var(--ok); background: var(--ok-bg); }
+  .tag.abnormal { color: var(--danger); background: var(--danger-bg); }
+  .tag.na { color: var(--muted); background: #eef1f4; }
+  .items { display: flex; flex-direction: column; gap: 8px; }
+  .item { border-bottom: 1px dashed var(--line); padding-bottom: 8px; }
+  .item:last-child { border-bottom: 0; padding-bottom: 0; }
+  .item .head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .item .name { font-size: 14px; }
+  .item .desc { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .photos { display: flex; gap: 8px; flex-wrap: wrap; }
+  .photos img { width: 88px; height: 66px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+  .sla { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .sla.over { color: var(--danger); }
+  .consent { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; margin: 12px 0; }
+  .consent input { width: 20px; height: 20px; margin-top: 1px; flex: none; }
+  .sig-wrap { position: relative; border: 1.5px dashed #b9c4cf; border-radius: 12px; background: #fbfcfe; }
+  #sigCanvas { display: block; width: 100%; height: 200px; border-radius: 12px; touch-action: none; }
+  .sig-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #9aa7b4; pointer-events: none; font-size: 14px; }
+  .sig-hint.hide { display: none; }
+  .actions { display: flex; gap: 10px; margin-top: 14px; }
+  .btn { flex: 1; border: 0; border-radius: 12px; padding: 13px 14px; font-size: 16px; font-weight: 600; cursor: pointer; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .btn.primary { background: var(--primary); color: var(--primary-ink); }
+  .btn.ghost { background: #eef2f6; color: var(--text); flex: none; padding: 10px 14px; font-size: 14px; }
+  .btn.danger { background: var(--danger); color: #fff; }
+  .btn.danger-ghost { background: var(--danger-bg); color: var(--danger); }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .center { text-align: center; }
+  .modal { position: fixed; inset: 0; background: rgba(15, 23, 32, .45); display: flex; align-items: flex-end; justify-content: center; padding: 14px; z-index: 30; }
+  .modal[hidden] { display: none; }
+  .modal-card { width: 100%; max-width: 560px; background: #fff; border-radius: 16px; padding: 18px; max-height: 88vh; overflow: auto; }
+  .opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .opt:last-child { border-bottom: 0; }
+  .opt input { width: 20px; height: 20px; margin-top: 1px; flex: none; }
+  textarea { width: 100%; min-height: 84px; margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: inherit; resize: vertical; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: rgba(20, 28, 36, .92); color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 14px; max-width: 86vw; z-index: 40; opacity: 0; pointer-events: none; transition: opacity .2s; text-align: center; }
+  .toast.show { opacity: 1; }
+  .foot { text-align: center; color: var(--muted); font-size: 12px; margin-top: 18px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>电梯维保记录确认</h1>
+    <p id="subTitle">请核对以下维保记录后完成电子签名确认</p>
+  </div>
+
+  <div id="loading" class="card center muted">加载中…</div>
+  <div id="errorCard" class="card" hidden>
+    <div class="banner danger"><div class="t">无法打开签署页</div><div id="errorText"></div></div>
+    <div class="actions"><button class="btn ghost" style="flex:1" id="retryBtn">重新加载</button></div>
+  </div>
+
+  <div id="content" hidden>
+    <div id="statusBanner" class="banner" hidden></div>
+
+    <section class="card">
+      <h2>维保记录</h2>
+      <div class="grid">
+        <div class="kv"><div class="k">电梯</div><div class="v" id="elevatorName">—</div></div>
+        <div class="kv"><div class="k">电梯编码</div><div class="v" id="elevatorCode">—</div></div>
+        <div class="kv"><div class="k">使用单位</div><div class="v" id="useUnitName">—</div></div>
+        <div class="kv"><div class="k">维保日期</div><div class="v" id="workDate">—</div></div>
+        <div class="kv"><div class="k">维保类型</div><div class="v" id="workType">—</div></div>
+        <div class="kv"><div class="k">作业时长</div><div class="v" id="duration">—</div></div>
+        <div class="kv"><div class="k">主维保人</div><div class="v" id="workerName">—</div></div>
+        <div class="kv"><div class="k">配合人</div><div class="v" id="assistantName">—</div></div>
+      </div>
+      <div class="sla" id="slaText"></div>
+    </section>
+
+    <section class="card">
+      <h2>检查项（<span id="itemTotal">0</span> 项）</h2>
+      <div class="items" id="items"></div>
+    </section>
+
+    <section class="card" id="photoCard" hidden>
+      <h2>现场照片（<span id="photoCount">0</span> 张）</h2>
+      <div class="photos" id="photos"></div>
+    </section>
+
+    <section class="card" id="signPanel" hidden>
+      <h2>电子签名确认</h2>
+      <label class="consent" for="consent">
+        <input type="checkbox" id="consent">
+        <span>我已核对以上维保记录内容，确认与现场情况一致，并同意以电子签名方式确认本记录。</span>
+      </label>
+      <div class="sig-wrap">
+        <canvas id="sigCanvas"></canvas>
+        <div class="sig-hint" id="sigHint">请在此手写签名</div>
+      </div>
+      <div class="actions"><button class="btn ghost" id="clearBtn">清空重写</button></div>
+      <div class="actions">
+        <button class="btn primary" id="confirmBtn">确认签署</button>
+        <button class="btn danger-ghost" id="refuseBtn">拒签</button>
+      </div>
+      <p class="muted small">提交即完成确认并归档，不可撤销。如有异议请选择拒签并说明原因。</p>
+    </section>
+
+    <p class="foot">本页面仅用于本次电梯维保记录的使用单位确认，链接请勿转发给无关人员。</p>
+  </div>
+</div>
+
+<div class="modal" id="refuseModal" hidden>
+  <div class="modal-card">
+    <h2 style="margin-top:0">拒签原因</h2>
+    <div id="refuseOptions"></div>
+    <textarea id="refuseReason" placeholder="补充说明（选择「其他」时必填）"></textarea>
+    <div class="actions">
+      <button class="btn ghost" id="refuseCancel">取消</button>
+      <button class="btn danger" id="refuseSubmit">确认拒签</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict'
+
+  var REFUSE_OPTIONS = [
+    { code: 'R1', label: '记录内容与现场不符', needDetail: false },
+    { code: 'R2', label: '维保项目漏项或未按单执行', needDetail: false },
+    { code: 'R3', label: '现场照片不清晰或与实际不符', needDetail: false },
+    { code: 'R4', label: '时间或人员信息有误', needDetail: false },
+    { code: 'R5', label: '其他', needDetail: true }
+  ]
+
+  var recordId = ''
+  var token = ''
+  var view = null
+  var submitting = false
+  var hasDrawn = false
+  var refuseCode = ''
+  var slaTimer = null
+
+  var $ = function (id) { return document.getElementById(id) }
+
+  function parseHash() {
+    var h = window.location.hash || ''
+    var m = h.match(/^#\/r\/([^/?]+)(?:\?t=([^&]+))?/)
+    if (!m) return null
+    return { id: decodeURIComponent(m[1]), token: m[2] ? decodeURIComponent(m[2]) : '' }
+  }
+
+  function showToast(msg) {
+    var el = $('toast')
+    el.textContent = msg || ''
+    el.className = 'toast show'
+    clearTimeout(el._t)
+    el._t = setTimeout(function () { el.className = 'toast' }, 2600)
+  }
+
+  function setText(id, v) { var el = $(id); if (el) el.textContent = v == null ? '' : String(v) }
+
+  function newIdempotencyKey() {
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID()
+    } catch (e) { /* fall through */ }
+    return 'h5_' + Date.now() + '_' + Math.random().toString(36).slice(2)
+  }
+
+  function api(path, options) {
+    options = options || {}
+    var headers = Object.assign({ 'X-Share-Token': token }, options.headers || {})
+    return fetch(path, Object.assign({}, options, { headers: headers })).then(function (res) {
+      return res.json().catch(function () { return null }).then(function (body) {
+        if (!body || typeof body.code !== 'number') throw new Error('服务响应异常，请稍后重试')
+        if (body.code !== 0) throw new Error(body.message || ('请求失败（' + body.code + '）'))
+        return body.data
+      })
+    })
+  }
+
+  function apiUpload(path, formData) {
+    return fetch(path, { method: 'POST', headers: { 'X-Share-Token': token }, body: formData }).then(function (res) {
+      return res.json().catch(function () { return null }).then(function (body) {
+        if (!body || body.code !== 0) throw new Error((body && body.message) || '签名上传失败')
+        return body.data
+      })
+    })
+  }
+
+  function parseTime(s) {
+    if (!s) return NaN
+    var m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/)
+    if (!m) return NaN
+    return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime()
+  }
+
+  function resultInfo(r) {
+    if (r === 'NORMAL') return { text: '正常', cls: 'normal' }
+    if (r === 'ABNORMAL') return { text: '异常', cls: 'abnormal' }
+    if (r === 'NA') return { text: '不适用', cls: 'na' }
+    return { text: r || '—', cls: 'na' }
+  }
+
+  function renderItems(items) {
+    var box = $('items')
+    box.textContent = ''
+    items = items || []
+    setText('itemTotal', items.length)
+    if (!items.length) {
+      var empty = document.createElement('div')
+      empty.className = 'muted'
+      empty.textContent = '无检查项'
+      box.appendChild(empty)
+      return
+    }
+    items.forEach(function (it) {
+      var ri = resultInfo(it.result)
+      var row = document.createElement('div')
+      row.className = 'item'
+      var head = document.createElement('div')
+      head.className = 'head'
+      var name = document.createElement('div')
+      name.className = 'name'
+      name.textContent = it.name || ''
+      var tag = document.createElement('span')
+      tag.className = 'tag ' + ri.cls
+      tag.textContent = ri.text
+      head.appendChild(name)
+      head.appendChild(tag)
+      row.appendChild(head)
+      var descText = it.abnormalDesc || it.valueText || it.skipReason || ''
+      if (!descText && it.value != null && it.value !== '') descText = String(it.value) + (it.valueUnit || '')
+      if (descText) {
+        var desc = document.createElement('div')
+        desc.className = 'desc'
+        desc.textContent = descText
+        row.appendChild(desc)
+      }
+      box.appendChild(row)
+    })
+  }
+
+  function renderPhotos(photos) {
+    var box = $('photos')
+    box.textContent = ''
+    photos = (photos || []).filter(function (u) { return /^https?:\/\//i.test(String(u || '')) })
+    setText('photoCount', photos.length)
+    $('photoCard').hidden = photos.length === 0
+    photos.forEach(function (url) {
+      var img = document.createElement('img')
+      img.src = url
+      img.alt = '现场照片'
+      img.loading = 'lazy'
+      img.addEventListener('click', function () { window.open(url, '_blank', 'noopener') })
+      box.appendChild(img)
+    })
+  }
+
+  function statusOf(v) {
+    var confirmed = !!(v.confirmed || v.confirmStatus === 'CONFIRMED')
+    var refused = v.confirmStatus === 'REFUSED' || v.lifecycleStatus === 'REFUSED_RETURNED'
+    var lc = v.lifecycleStatus || ''
+    if (confirmed) return { key: 'signed', signable: false }
+    if (refused) return { key: 'refused', signable: false }
+    if (lc === 'PENDING_REVIEW') return { key: 'review', signable: false }
+    if (lc === 'PENDING_CLIENT_SIGN') return { key: 'notRequested', signable: false }
+    if (lc === 'SIGNED' || lc === 'ARCHIVED') return { key: 'signed', signable: false }
+    if (!lc || lc === 'PENDING_CLIENT_SIGNATURE') return { key: 'signable', signable: true }
+    return { key: 'notSignable', signable: false }
+  }
+
+  function renderBanner(key) {
+    var b = $('statusBanner')
+    var text = {
+      signed: ['ok', '已完成签署', '本记录已完成使用单位确认，感谢配合。'],
+      refused: ['danger', '记录已拒签', '该记录已被拒签并退回维保单位处理。'],
+      review: ['warn', '记录审核中', '记录正在内部审核，审核通过后即可签署，请稍后再打开此链接。'],
+      notRequested: ['warn', '尚未发起签署', '维保单位尚未发起使用单位签署，请联系维保人员后再打开此链接。'],
+      notSignable: ['warn', '当前不可签署', '当前记录状态不支持签署，请联系维保人员。']
+    }[key]
+    if (!text) { b.hidden = true; return }
+    b.hidden = false
+    b.className = 'banner ' + text[0]
+    b.textContent = ''
+    var t = document.createElement('div')
+    t.className = 't'
+    t.textContent = text[1]
+    var d = document.createElement('div')
+    d.textContent = text[2]
+    b.appendChild(t)
+    b.appendChild(d)
+  }
+
+  function startSla(v) {
+    clearInterval(slaTimer)
+    var el = $('slaText')
+    if (!v.signDeadline) { el.textContent = ''; return }
+    var deadline = parseTime(v.signDeadline)
+    if (isNaN(deadline)) { el.textContent = ''; return }
+    var offset = v.serverNow ? (parseTime(v.serverNow) - Date.now()) : 0
+    function tick() {
+      var left = deadline - (Date.now() + offset)
+      if (left <= 0) {
+        el.className = 'sla over'
+        el.textContent = '已超过签字截止时间（' + v.signDeadline + '），请尽快联系维保人员'
+        clearInterval(slaTimer)
+        return
+      }
+      var sec = Math.floor(left / 1000)
+      var h = Math.floor(sec / 3600)
+      var m = Math.floor((sec % 3600) / 60)
+      var s = sec % 60
+      function p(n) { return (n < 10 ? '0' : '') + n }
+      var remain = h >= 24 ? Math.floor(h / 24) + ' 天 ' + (h % 24) + ' 小时' : p(h) + ':' + p(m) + ':' + p(s)
+      el.className = 'sla'
+      el.textContent = '签字截止 ' + v.signDeadline + ' · 剩余 ' + remain
+    }
+    tick()
+    slaTimer = setInterval(tick, 1000)
+  }
+
+  function render(v) {
+    view = v
+    $('loading').hidden = true
+    $('errorCard').hidden = true
+    $('content').hidden = false
+    setText('elevatorName', v.elevatorName || '—')
+    setText('elevatorCode', v.elevatorCode || '—')
+    setText('useUnitName', v.useUnitName || '—')
+    setText('workDate', v.workDate || '—')
+    setText('workType', v.workType || '—')
+    setText('duration', v.duration || '—')
+    setText('workerName', v.workerName || '—')
+    setText('assistantName', v.assistantName || '—')
+    renderItems(v.items)
+    renderPhotos(v.photos)
+    startSla(v)
+    var st = statusOf(v)
+    renderBanner(st.key)
+    $('signPanel').hidden = !st.signable
+    if (st.signable) setupCanvas()
+  }
+
+  function showError(msg) {
+    $('loading').hidden = true
+    $('content').hidden = true
+    $('errorCard').hidden = false
+    setText('errorText', msg || '链接无效或已失效')
+  }
+
+  function load() {
+    $('loading').hidden = false
+    $('errorCard').hidden = true
+    $('content').hidden = true
+    api('/unit/records/' + encodeURIComponent(recordId) + '/sign-view')
+      .then(render)
+      .catch(function (e) { showError(e.message || '链接无效或已失效') })
+  }
+
+  // ── 签名画布 ──
+  var canvas = null
+  var ctx = null
+  var drawing = false
+
+  function setupCanvas() {
+    canvas = $('sigCanvas')
+    if (!canvas) return
+    var rect = canvas.getBoundingClientRect()
+    var dpr = window.devicePixelRatio || 1
+    canvas.width = Math.round(rect.width * dpr)
+    canvas.height = Math.round(rect.height * dpr)
+    ctx = canvas.getContext('2d')
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.lineWidth = 3
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    ctx.strokeStyle = '#111'
+    hasDrawn = false
+    $('sigHint').className = 'sig-hint'
+    bindDraw()
+  }
+
+  function pointOf(e) {
+    var rect = canvas.getBoundingClientRect()
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top }
+  }
+
+  function begin(e) {
+    if (!ctx) return
+    e.preventDefault()
+    drawing = true
+    var p = pointOf(e)
+    ctx.beginPath()
+    ctx.moveTo(p.x, p.y)
+  }
+
+  function move(e) {
+    if (!drawing || !ctx) return
+    e.preventDefault()
+    var p = pointOf(e)
+    ctx.lineTo(p.x, p.y)
+    ctx.stroke()
+    if (!hasDrawn) {
+      hasDrawn = true
+      $('sigHint').className = 'sig-hint hide'
+    }
+  }
+
+  function end(e) {
+    if (e) e.preventDefault()
+    drawing = false
+  }
+
+  function bindDraw() {
+    if (window.PointerEvent) {
+      canvas.addEventListener('pointerdown', begin)
+      canvas.addEventListener('pointermove', move)
+      canvas.addEventListener('pointerup', end)
+      canvas.addEventListener('pointercancel', end)
+      canvas.addEventListener('pointerleave', end)
+    } else {
+      canvas.addEventListener('touchstart', begin, { passive: false })
+      canvas.addEventListener('touchmove', move, { passive: false })
+      canvas.addEventListener('touchend', end, { passive: false })
+      canvas.addEventListener('mousedown', begin)
+      canvas.addEventListener('mousemove', move)
+      canvas.addEventListener('mouseup', end)
+    }
+  }
+
+  function clearSignature() {
+    if (!ctx || !canvas) return
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    hasDrawn = false
+    $('sigHint').className = 'sig-hint'
+  }
+
+  function canvasBlob() {
+    return new Promise(function (resolve, reject) {
+      if (!canvas) return reject(new Error('签名画布未就绪'))
+      canvas.toBlob(function (b) { b ? resolve(b) : reject(new Error('签名导出失败')) }, 'image/png')
+    })
+  }
+
+  function setBusy(busy) {
+    ['confirmBtn', 'refuseBtn', 'clearBtn'].forEach(function (id) {
+      var el = $(id)
+      if (el) el.disabled = !!busy
+    })
+  }
+
+  function submitConfirm() {
+    if (submitting) return
+    if (!$('consent').checked) return showToast('请先勾选核对确认')
+    if (!hasDrawn) return showToast('请在签字区手写签名')
+    submitting = true
+    setBusy(true)
+    canvasBlob().then(function (blob) {
+      var fd = new FormData()
+      fd.append('file', blob, 'signature.png')
+      return apiUpload('/unit/records/' + encodeURIComponent(recordId) + '/signature-upload', fd)
+    }).then(function (up) {
+      return api('/unit/records/' + encodeURIComponent(recordId) + '/confirm-by-token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Idempotency-Key': newIdempotencyKey() },
+        body: JSON.stringify({ signatureFileId: up.fileId, signatureUrl: up.url || '' })
+      })
+    }).then(function () {
+      showToast('已完成签署')
+      load()
+    }).catch(function (e) {
+      showToast(e.message || '签署失败，请重试')
+    }).then(function () {
+      submitting = false
+      setBusy(false)
+    })
+  }
+
+  // ── 拒签 ──
+  function openRefuse() {
+    refuseCode = ''
+    $('refuseReason').value = ''
+    var box = $('refuseOptions')
+    box.textContent = ''
+    REFUSE_OPTIONS.forEach(function (opt) {
+      var label = document.createElement('label')
+      label.className = 'opt'
+      var input = document.createElement('input')
+      input.type = 'radio'
+      input.name = 'refuseCode'
+      input.value = opt.code
+      input.addEventListener('change', function () { refuseCode = opt.code })
+      var span = document.createElement('span')
+      span.textContent = opt.code + ' ' + opt.label
+      label.appendChild(input)
+      label.appendChild(span)
+      box.appendChild(label)
+    })
+    $('refuseModal').hidden = false
+  }
+
+  function closeRefuse() { $('refuseModal').hidden = true }
+
+  function submitRefuse() {
+    if (submitting) return
+    if (!refuseCode) return showToast('请选择拒签原因')
+    var reason = ($('refuseReason').value || '').trim()
+    if (refuseCode === 'R5' && !reason) return showToast('选择「其他」时必须填写拒签说明')
+    submitting = true
+    $('refuseSubmit').disabled = true
+    api('/unit/records/' + encodeURIComponent(recordId) + '/refuse-by-token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Idempotency-Key': newIdempotencyKey() },
+      body: JSON.stringify({ refuseCode: refuseCode, reason: reason })
+    }).then(function () {
+      closeRefuse()
+      showToast('已拒签并退回维保单位')
+      load()
+    }).catch(function (e) {
+      showToast(e.message || '拒签失败，请重试')
+    }).then(function () {
+      submitting = false
+      $('refuseSubmit').disabled = false
+    })
+  }
+
+  function init() {
+    var parsed = parseHash()
+    if (!parsed || !parsed.id || !parsed.token) {
+      showError('链接不完整或已失效，请向维保人员重新获取签署链接')
+      return
+    }
+    recordId = parsed.id
+    token = parsed.token
+    $('retryBtn').addEventListener('click', load)
+    $('clearBtn').addEventListener('click', clearSignature)
+    $('confirmBtn').addEventListener('click', submitConfirm)
+    $('refuseBtn').addEventListener('click', openRefuse)
+    $('refuseCancel').addEventListener('click', closeRefuse)
+    $('refuseSubmit').addEventListener('click', submitRefuse)
+    window.addEventListener('resize', function () {
+      if (!$('signPanel').hidden && !hasDrawn) setupCanvas()
+    })
+    load()
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init)
+  } else {
+    init()
+  }
+})()
+</script>
+</body>
+</html>
