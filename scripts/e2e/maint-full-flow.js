@@ -99,33 +99,24 @@ async function svc(fn, ...args) {
     catch (e) { return { ok: false, code: e && e.code } }
   })
   assert('缺定位坐标签到拦截 422', c.ok === false && c.code === 422, JSON.stringify(c))
-  // 动态码：签发 → 错码 1003 → 正码 ok → 配合签到消费 → 同码复用 1003
-  const dc = await svc(async () => {
+  // 配合人：主维保指定即自动登记签到（动态码与配合人手动签到已移除）
+  c = await svc(async () => {
     const order = require('services/order.js')
-    const issued = await order.issueDynamicCode('wo_1')
-    const out = { code: issued.code, expiresAt: issued.expiresAt }
-    try { await order.verifyDynamicCode('wo_1', { code: '000000' }); out.badVerify = 'pass' }
-    catch (e) { out.badVerify = e && e.code }
-    try { await order.verifyDynamicCode('wo_1', { code: issued.code }); out.goodVerify = 'ok' }
-    catch (e) { out.goodVerify = e && e.code }
-    return out
+    const cand = await order.partnerCandidates('wo_1')
+    const hit = (cand.list || [])[0]
+    if (!hit) return { ok: false, code: 422, message: '无可用配合人候选' }
+    try { const r = await order.assignPartner('wo_1', hit.id); return Object.assign({ ok: true }, r) }
+    catch (e) { return { ok: false, code: e && e.code, message: e && e.message } }
   })
-  assert('动态码签发 6 位 + 有效期', /^\d{6}$/.test(dc.code || '') && !!dc.expiresAt, JSON.stringify(dc))
-  assert('错动态码校验 1003 / 正码通过', dc.badVerify === 1003 && dc.goodVerify === 'ok', JSON.stringify(dc))
-  c = await svc(async (code) => {
+  assert('主维保指定配合人（自动登记签到）', c.ok === true, JSON.stringify(c))
+  c = await svc(async () => {
     const order = require('services/order.js')
     try {
-      const x = await order.checkin('wo_1', { latitude: 29.719210, longitude: 106.633520, role: 'ASSISTANT', dynamicCode: code })
-      return { ok: true, role: x.role }
+      await order.checkin('wo_1', { latitude: 29.719210, longitude: 106.633520, role: 'ASSISTANT' })
+      return { ok: true }
     } catch (e) { return { ok: false, code: e && e.code, message: e && e.message } }
-  }, dc.code)
-  assert('配合人员签到成功（消费动态码）', c.ok === true && c.role === 'ASSISTANT', JSON.stringify(c))
-  c = await svc(async (code) => {
-    const order = require('services/order.js')
-    try { await order.checkin('wo_1', { latitude: 29.719210, longitude: 106.633520, role: 'ASSISTANT', dynamicCode: code }); return { ok: true } }
-    catch (e) { return { ok: false, code: e && e.code } }
-  }, dc.code)
-  assert('配合重复签到/同码复用拦截 1003', c.ok === false && c.code === 1003, JSON.stringify(c))
+  })
+  assert('配合人手动签到被拒 422', c.ok === false && c.code === 422 && (c.message || '').indexOf('无需签到') > -1, JSON.stringify(c))
 
   // ── D. 作业清单（wo_1）：五项 422 负面 → 填满（注入 1 项异常 S5）──
   const neg = await svc(async () => {
@@ -174,14 +165,7 @@ async function svc(fn, ...args) {
   })
   assert('wo_1 清单全部填写成功（含 1 项异常 S5）', fill1.total > 0 && fill1.ok === fill1.total && fill1.abInjected === true, JSON.stringify(fill1))
 
-  // ── E. 各签各的 + wo_1 时长门禁负面 ──
-  c = await svc(async () => {
-    const order = require('services/order.js')
-    const w = await order.signOrder('wo_1', { role: 'PRINCIPAL', signatureFileId: 'mock_file_sig_w' })
-    const a = await order.signOrder('wo_1', { role: 'ASSISTANT', signatureFileId: 'mock_file_sig_a' })
-    return { w: w.ok, a: a.ok }
-  })
-  assert('主/配合各自签字成功', c.w === true && c.a === true, JSON.stringify(c))
+  // ── E. wo_1 时长门禁负面（电子签名随账号自动套用，无需逐单签字）──
   c = await svc(async () => {
     const order = require('services/order.js')
     try { await order.checkout('wo_1', {}); return { ok: true } }
@@ -203,10 +187,9 @@ async function svc(fn, ...args) {
       const r = await order.submitChecklistItem('wo_2', it.id, body)
       if (r && r.ok) ok++
     }
-    await order.signOrder('wo_2', { role: 'PRINCIPAL', signatureFileId: 'mock_file_sig_w2' })
     return { total: items.length, ok }
   })
-  assert('wo_2 清单填满 + 主签字完成', fill2.total > 0 && fill2.ok === fill2.total, JSON.stringify(fill2))
+  assert('wo_2 清单填满（签名随账号在签退时自动套用）', fill2.total > 0 && fill2.ok === fill2.total, JSON.stringify(fill2))
   const co = await svc(async () => {
     const order = require('services/order.js')
     try {

@@ -13,7 +13,6 @@ async function cap(mp,url,name){try{await mp.reLaunch(url);await sleep(2800);awa
   await cap(mp,'/pages/order/list/index','p07-order-list')
   await cap(mp,'/pages/order/detail/index?id=ft_1','p06-order-detail')
   await cap(mp,'/pkg-maintenance/pages/task/index?orderId=wo_1','p04-task')
-  await cap(mp,'/pkg-maintenance/pages/record-sign/index?orderId=wo_1','p05-record-sign')
   await cap(mp,'/pages/403/index','p12-403')
   await inject(mp,['CLIENT_ADMIN','CLIENT_SIGNER'],ALL,'/pages/client/home/index');await sleep(600)
   await cap(mp,'/pages/client/home/index','p10-client-home')

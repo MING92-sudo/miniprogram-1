@@ -1,5 +1,5 @@
 'use strict'
-/** 覆盖：建档 → 客户账号开通 → 登录 → 工单现场作业（签到/动态码/清单/双签/签退）→ 客户签字 → 管理端归档。 */
+/** 覆盖：建档 → 客户账号开通 → 登录 → 工单现场作业（签到/配合人指定/清单/电子签名/签退）→ 客户签字 → 管理端归档。 */
 
 const fs = require('fs')
 const path = require('path')
@@ -42,7 +42,7 @@ async function step(name, fn, expect = 'ok') {
   return r
 }
 
-/** 签退时 resolveSignatureUrl 会查 app_file 取 URL，伪造的 fileId（如 'f_sig_principal'）解析为空，会被判「请完成主维保人员签名」——必须走真实上传。 */
+/** 签退签名来自员工档案：签名图必须经 /files/upload 落 app_file（文件可解析），签退时按平台人员 ID 自动套用。 */
 async function uploadSignature(token, name) {
   const png = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -167,7 +167,7 @@ async function runFlowCases(ctx) {
   }
 
   // ══════════════ F2. 工单现场作业全链路 ══════════════
-  suite('F2. 工单：签到 → 动态码 → 清单 → 双签 → 签退')
+  suite('F2. 工单：签到 → 配合人指定 → 清单 → 电子签名 → 签退')
   const woId = seed.workOrders.wo1
   try {
     // 必须无条件重置——只看 status 不够：上次中断可能留下 checkin_extra（签到痕迹）而状态已回 PENDING，会导致「主维保人员已签到，不可重复签到」。
@@ -176,7 +176,7 @@ async function runFlowCases(ctx) {
       `UPDATE work_order SET status='PENDING', checkin_time=NULL, checkout_time=NULL, ` +
         `checkin_extra=NULL, assistant_checkin_extra=NULL, ` +
         `worker_signature_file_id=NULL, assistant_signature_file_id=NULL, ` +
-        `worker_signature_at=NULL, assistant_signature_at=NULL, dynamic_code=NULL ` +
+        `worker_signature_at=NULL, assistant_signature_at=NULL ` +
         `WHERE id='${woId}'`
     )
     console.log(colors.gray(`    wo_1 复位：${before.split('|')[0]} → PENDING`))
@@ -207,20 +207,17 @@ async function runFlowCases(ctx) {
       post(`/work-orders/${woId}/checkin`, { latitude: lat, longitude: lng, role: 'PRINCIPAL' }, tech)
     , 'any')
 
-    // 动态码：主维保取码 → 配合人签到
-    const codeRes = await step('⑤ 主维保生成双人动态码', () => post(`/work-orders/${woId}/dynamic-code`, {}, tech))
-    const dyn = codeRes.data && (codeRes.data.code || codeRes.data.dynamicCode)
-    assert(dyn, '拿到动态码')
+    // 配合人：主维保拉候选 → 指定即自动登记签到（不再有动态码）
+    const candRes = await step('⑤ 主维保拉取配合人候选', () => get(`/work-orders/${woId}/partner-candidates`, tech))
+    const cand = (candRes.data.list || [])[0]
+    assert(cand, '拿到配合人候选')
 
-    record('⑥ 错误动态码被拒', await post(`/work-orders/${woId}/checkin`, {
-      latitude: lat, longitude: lng, role: 'ASSISTANT', dynamicCode: '000000'
+    await step('⑥ 主维保指定配合人（自动登记签到）', () =>
+      post(`/work-orders/${woId}/assign-partner`, { employeeId: cand.id }, tech))
+
+    record('⑦ 配合人手动签到被拒', await post(`/work-orders/${woId}/checkin`, {
+      latitude: lat, longitude: lng, role: 'ASSISTANT'
     }, lqToken), 'biz')
-
-    await step('⑦ 配合人凭动态码签到', () =>
-      post(`/work-orders/${woId}/checkin`, {
-        latitude: lat, longitude: lng, role: 'ASSISTANT', dynamicCode: dyn
-      }, lqToken)
-    )
 
     // 清单
     const ck = await step('⑧ 读取检查清单', () => get(`/work-orders/${woId}/checklist`, tech))
@@ -243,14 +240,17 @@ async function runFlowCases(ctx) {
       http: 200, code: submitted > 0 ? 0 : 500, message: `已填 ${submitted} 项`, ms: 0
     }, 'ok')
 
-    // 双签：签名图必须是可解析的真实文件（app_file 里存在），否则签退会判「未签名」
-    const sigPrincipal = await uploadSignature(tech, 'sign-principal.png')
-    const sigAssistant = await uploadSignature(lqToken, 'sign-assistant.png')
-    await step('⑩ 主维保签字', () =>
-      post(`/work-orders/${woId}/signature`, { role: 'PRINCIPAL', signatureFileId: sigPrincipal }, tech)
+    // 电子签名随账号走：签退按平台人员 ID 套用员工档案签名。管理员先把签名图登记到主/配合人员工档案。
+    const usersRes = await step('⑩ 解析主维保员工档案', () => get('/users', admin))
+    const workerEmp = (usersRes.data || []).find((u) => u.phone === accounts.maintTech.phone)
+    assert(workerEmp, '主维保员工档案存在（' + accounts.maintTech.phone + '）')
+    const sigWorker = await uploadSignature(admin, 'emp-sign-principal.png')
+    const sigAssistant = await uploadSignature(admin, 'emp-sign-assistant.png')
+    await step('⑪ 登记主维保电子签名', () =>
+      post(`/users/${workerEmp.id}/signature`, { fileId: sigWorker }, admin)
     )
-    await step('⑪ 配合人签字', () =>
-      post(`/work-orders/${woId}/signature`, { role: 'ASSISTANT', signatureFileId: sigAssistant }, lqToken)
+    await step('⑪b 登记配合人电子签名', () =>
+      post(`/users/${cand.id}/signature`, { fileId: sigAssistant }, admin)
     )
 
     // 签退：先验证时长门禁，再回拨签到时间跑通

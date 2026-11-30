@@ -60,18 +60,12 @@ async function globalData(mp) {
   g = await globalData(mp)
   assert('TECH QA 无 filing/plan/scan', !g.qa.includes('filing') && !g.qa.includes('plan') && !g.qa.includes('scan'), JSON.stringify(g.qa))
 
-  // 3 签字态投影：wo_2 PROCESSING 单人，李振国 platformId 匹配主检；签字后文本/主按钮状态化
-  const signRes = await mp.evaluate(async () => {
+  // 3 签字已随账号走：逐单手写签字页 record-sign 与 signOrder 已移除，签名在签退时套用员工档案
+  const noLegacySign = await mp.evaluate(async () => {
     const order = require('services/order.js')
-    try { await order.signOrder('wo_2', { role: 'PRINCIPAL', signatureFileId: 'mock_sig_e2e', signatureUrl: 'https://mock/sig.png' }); return 'ok' }
-    catch (e) { return 'err:' + (e && e.message) }
+    return { signOrder: typeof order.signOrder, dynamicCode: typeof order.issueDynamicCode }
   })
-  assert('mock 签字写入', signRes === 'ok', signRes)
-  ;({ page, data: cd } = await goto(mp, '/pkg-maintenance/pages/record-sign/index?orderId=wo_2'))
-  assert('签字后 workerSignText=已签字', cd.workerSignText === '已签字', JSON.stringify({ t: cd.workerSignText, s: cd.workerSigned }))
-  assert('mySigned/bothSigned 成立', cd.mySigned === true && cd.bothSigned === true, JSON.stringify({ m: cd.mySigned, b: cd.bothSigned }))
-  assert('主按钮=查看记录单', cd.primaryText === '查看记录单', cd.primaryText)
-  await mp.screenshot({ path: path.join(__dirname, 'shots', 'fix-record-sign.png') })
+  assert('手写签字/动态码接口已移除', noLegacySign.signOrder === 'undefined' && noLegacySign.dynamicCode === 'undefined', JSON.stringify(noLegacySign))
 
   // 4 记录单异常结论：ur_1 含 ABNORMAL 项 → 结论不得为合格、left>0、分组非 G 码
   ;({ page, data: cd } = await goto(mp, '/pkg-maintenance/pages/record-detail/index?recordId=ur_1'))
