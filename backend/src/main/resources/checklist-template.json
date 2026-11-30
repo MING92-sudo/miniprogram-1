@@ -51,7 +51,7 @@
      "valueMax": null,
      "valueUnit": "",
      "isKey": false,
-     "photoRequired": false,
+     "photoRequired": true,
      "ageCondition": "",
      "execCycleMonth": null,
      "seasonWindow": ""
@@ -195,7 +195,7 @@
      "valueMax": null,
      "valueUnit": "",
      "isKey": false,
-     "photoRequired": false,
+     "photoRequired": true,
      "ageCondition": "",
      "execCycleMonth": null,
      "seasonWindow": ""
@@ -339,7 +339,7 @@
      "valueMax": null,
      "valueUnit": "",
      "isKey": false,
-     "photoRequired": false,
+     "photoRequired": true,
      "ageCondition": "",
      "execCycleMonth": null,
      "seasonWindow": ""
@@ -501,7 +501,7 @@
      "valueMax": null,
      "valueUnit": "",
      "isKey": false,
-     "photoRequired": false,
+     "photoRequired": true,
      "ageCondition": "",
      "execCycleMonth": null,
      "seasonWindow": ""
@@ -537,7 +537,7 @@
      "valueMax": null,
      "valueUnit": "",
      "isKey": false,
-     "photoRequired": false,
+     "photoRequired": true,
      "ageCondition": "",
      "execCycleMonth": null,
      "seasonWindow": ""
@@ -1519,7 +1519,7 @@
      "valueMax": null,
      "valueUnit": "",
      "isKey": false,
-     "photoRequired": false,
+     "photoRequired": true,
      "ageCondition": "",
      "execCycleMonth": null,
      "seasonWindow": ""
@@ -1663,7 +1663,7 @@
      "valueMax": null,
      "valueUnit": "",
      "isKey": false,
-     "photoRequired": false,
+     "photoRequired": true,
      "ageCondition": "",
      "execCycleMonth": null,
      "seasonWindow": ""
@@ -1825,7 +1825,7 @@
      "valueMax": null,
      "valueUnit": "",
      "isKey": false,
-     "photoRequired": false,
+     "photoRequired": true,
      "ageCondition": "",
      "execCycleMonth": null,
      "seasonWindow": ""
@@ -1861,7 +1861,7 @@
      "valueMax": null,
      "valueUnit": "",
      "isKey": false,
-     "photoRequired": false,
+     "photoRequired": true,
      "ageCondition": "",
      "execCycleMonth": null,
      "seasonWindow": ""
@@ -2627,7 +2627,7 @@
      "valueMax": null,
      "valueUnit": "",
      "isKey": false,
-     "photoRequired": false,
+     "photoRequired": true,
      "ageCondition": "",
      "execCycleMonth": null,
      "seasonWindow": ""
@@ -2699,7 +2699,7 @@
      "valueMax": null,
      "valueUnit": "",
      "isKey": false,
-     "photoRequired": false,
+     "photoRequired": true,
      "ageCondition": "",
      "execCycleMonth": null,
      "seasonWindow": ""
@@ -2861,7 +2861,7 @@
      "valueMax": null,
      "valueUnit": "",
      "isKey": false,
-     "photoRequired": false,
+     "photoRequired": true,
      "ageCondition": "",
      "execCycleMonth": null,
      "seasonWindow": ""
@@ -2915,7 +2915,7 @@
      "valueMax": null,
      "valueUnit": "",
      "isKey": false,
-     "photoRequired": false,
+     "photoRequired": true,
      "ageCondition": "",
      "execCycleMonth": null,
      "seasonWindow": ""

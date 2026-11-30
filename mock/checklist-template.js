@@ -2,6 +2,12 @@
 
 const KEY_WORDS = ['试验', '测试', '校验', '检测']
 
+// 必拍项：保存/签退时必须附现场照片（NA 除外），与后端 MandatoryPhoto 保持同名同口径
+const FORCE_PHOTO = ['轿顶', '驱动主机', '层门门锁电气触点', '底坑环境', '底坑']
+function forcePhoto(name) {
+  return FORCE_PHOTO.indexOf(name) > -1 || (name || '').indexOf('轿内显示、指令按钮') === 0
+}
+
 // 注A-2 判定范围：项目(内容)与基本要求两列均须检查（如 A-4-06 限速器安全钳联动试验、A-4-07/08 动作试验，试验字样在项目(内容)列）
 function autoKey(name, requirement) {
   const text = (name || '') + (requirement || '')
@@ -340,7 +346,7 @@ function buildRows(rows, appendix, freq) {
       valueMax: extra.valueMax != null ? extra.valueMax : null,
       valueUnit: extra.valueUnit || '',
       isKey: isKey,
-      photoRequired: isKey, // 注A-2：关键项（试验/测试/校验/检测）强制附照片留证
+      photoRequired: isKey || forcePhoto(r[1]), // 注A-2：关键项 + 必拍项强制附照片留证
       ageCondition: extra.ageCondition || '',
       execCycleMonth: extra.execCycleMonth || null,
       seasonWindow: extra.seasonWindow || ''

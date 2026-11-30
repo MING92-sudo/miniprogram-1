@@ -251,6 +251,24 @@ class WorkOrderCheckoutDuoTest {
     }
 
     @Test
+    void mandatoryPhotoItemWithoutPhotoRejected() {
+        WorkOrder o = pooledOrder();
+        o.assistantName = "王五";
+        o.assistantPlatformId = PID_WANG;
+        o.assistantCheckinExtraJson = ASSISTANT_CHECKIN;
+        // 存量工单 JSON 仍为 photoRequired=false，签退时按名称补打必拍标识
+        o.checklistJson = "[{\"id\":\"it_1\",\"name\":\"轿顶\",\"isKey\":false,\"photoRequired\":false,\"result\":\"NORMAL\"}]";
+        when(orderMapper.selectById(POOLED_ORDER)).thenReturn(o);
+
+        BizException e = assertThrows(BizException.class,
+                () -> service.checkout(POOLED_ORDER, Map.of(), EMP_LI));
+        assertEquals(422, e.getCode());
+        assertTrue(e.getMessage().contains("必拍项"), e.getMessage());
+        assertTrue(e.getMessage().contains("轿顶"), e.getMessage());
+        verify(recordMapper, never()).insert(any(MaintainRecord.class));
+    }
+
+    @Test
     void checkoutRejectsMissingPrincipalCheckin() {
         WorkOrder o = pooledOrder();
         o.checkinExtraJson = null;

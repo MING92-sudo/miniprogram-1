@@ -51,7 +51,7 @@
             <view class="ck-row" data-id="{{it.id}}" bindtap="goItemForm" aria-role="button" aria-label="{{it.name}}">
               <text class="tk-glyph {{it.glyphClass}}">{{it.glyph}}</text>
               <view class="grow">
-                <view class="fs22 {{it.result ? 'w6' : ''}}">{{it.name}}</view>
+                <view class="fs22 {{it.result ? 'w6' : ''}}">{{it.name}}<text wx:if="{{it.photoRequired}}" class="tag tag-amber tk-must-photo">必拍</text></view>
                 <view class="fs20 dim mt2 {{it.subClass}}">{{it.sub}}</view>
                 <view wx:if="{{it.result === 'ABNORMAL' && it.abnormalDesc}}" class="fs18 sig mt2">强制备注：{{it.abnormalDesc}}</view>
               </view>
@@ -101,7 +101,7 @@
 
               <view class="col gap6">
                 <view class="row between">
-                  <text class="fs20 muted">现场照片{{it.isKey ? '（关键项须留证）' : ''}}</text>
+                  <text class="fs20 muted">现场照片{{it.photoHint}}</text>
                   <text class="fs18 dim">{{editPhotos.length}}/4</text>
                 </view>
                 <view class="photo-row">

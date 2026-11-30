@@ -28,6 +28,7 @@ import com.cqwlw.maintenance.mapper.UseUnitMapper;
 import com.cqwlw.maintenance.mapper.WorkOrderMapper;
 import com.cqwlw.maintenance.util.GeoUtil;
 import com.cqwlw.maintenance.util.JsonUtil;
+import com.cqwlw.maintenance.util.MandatoryPhoto;
 import com.cqwlw.maintenance.util.TimeUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -791,6 +792,10 @@ public class WorkOrderService {
         List<Map<String, Object>> items = JsonUtil.readList(o.checklistJson);
         // 历史/演示数据的本地临时路径（wxfile://、http://tmp/）不入回显，否则照片只在拍照设备可见、其他设备/管理端乱图
         for (Map<String, Object> item : items) {
+            // 存量工单补打必拍标识：模板新增必拍项后，已派发工单也按名称即时生效
+            if (MandatoryPhoto.isMandatory(item.get("name"))) {
+                item.put("photoRequired", true);
+            }
             List<String> urls = asList(item.get("photoFileIds")).stream()
                     .map(id -> fileStorage.urlOf(String.valueOf(id)))
                     .filter(s -> !s.isEmpty())
@@ -859,10 +864,10 @@ public class WorkOrderService {
                 throw new BizException(422, "「" + name + "」隐患码非法：" + pc + "（取值范围 S0—S7）");
             }
         }
-        boolean isKey = Boolean.TRUE.equals(item.get("isKey"));
-        boolean photoRequired = Boolean.TRUE.equals(item.get("photoRequired"));
-        if (isKey && photoRequired && !"NA".equals(result) && !hasPhoto) {
-            throw new BizException(422, "关键项「" + name + "」为试验/测试/校验/检测类，必须至少附 1 张照片留证（TSG 注A-2）");
+        boolean photoRequired = Boolean.TRUE.equals(item.get("photoRequired"))
+                || MandatoryPhoto.isMandatory(item.get("name"));
+        if (photoRequired && !"NA".equals(result) && !hasPhoto) {
+            throw new BizException(422, "「" + name + "」为必拍项，必须至少附 1 张照片留证（TSG 注A-2）");
         }
         item.put("result", result);
         item.put("value", parseNumeric(body.get("value"))); // M14：数字/数字字符串放行，非法类型 422
@@ -938,14 +943,14 @@ public class WorkOrderService {
         if (unfinished > 0) {
             throw new BizException(1003, "还有 " + unfinished + " 项检查未填写");
         }
-        List<Map<String, Object>> keyNoPhoto = mustRun.stream().filter(i ->
-                Boolean.TRUE.equals(i.get("isKey")) && Boolean.TRUE.equals(i.get("photoRequired"))
+        List<Map<String, Object>> noPhotoRequired = mustRun.stream().filter(i ->
+                (Boolean.TRUE.equals(i.get("photoRequired")) || MandatoryPhoto.isMandatory(i.get("name")))
                         && i.get("result") != null && !"NA".equals(String.valueOf(i.get("result")))
                         && asList(i.get("photoFileIds")).isEmpty() && asList(i.get("photos")).isEmpty()
         ).collect(Collectors.toList());
-        if (!keyNoPhoto.isEmpty()) {
-            throw new BizException(422, "关键项「" + keyNoPhoto.get(0).get("name")
-                    + "」须至少附 1 张照片留证（TSG 注A-2），无法签退");
+        if (!noPhotoRequired.isEmpty()) {
+            throw new BizException(422, "「" + noPhotoRequired.get(0).get("name")
+                    + "」为必拍项，须至少附 1 张照片留证（TSG 注A-2），无法签退");
         }
         LocalDateTime checkoutTime = TimeUtil.now();
         int minMinutes = minWorkDurationMinutes();

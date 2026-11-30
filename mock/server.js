@@ -1019,9 +1019,9 @@ const routes = [
       }
     }
     // 结果为"不适用"（NA，如该电梯无此部件）时豁免——部件不存在无从拍照⚠ 必须用 body.result（本次选择），item.result 是旧状态：新填项为空串，恒 !== 'NA'，导致 BUG 复现
-    if (item.isKey && item.photoRequired && body.result !== 'NA' &&
+    if (item.photoRequired && body.result !== 'NA' &&
         !(body.photoFileIds || []).length && !(body.photoUrls || []).length) {
-      throw { code: 422, message: '关键项「' + item.name + '」为试验/测试/校验/检测类，必须至少附 1 张照片留证（TSG 注A-2）' }
+      throw { code: 422, message: '「' + item.name + '」为必拍项，必须至少附 1 张照片留证（TSG 注A-2）' }
     }
     const updated = d.updateChecklistItem(params.id, params.itemId, {
       result: body.result,
@@ -1074,12 +1074,12 @@ const routes = [
     const mustRun = o.checklist.filter((i) => !i.notInThisRun)
     const unfinished = mustRun.filter((i) => !i.result).length
     if (unfinished > 0) throw { code: 1003, message: '还有 ' + unfinished + ' 项检查未填写' }
-    const keyNoPhoto = mustRun.filter(
-      (i) => i.isKey && i.photoRequired && i.result && i.result !== 'NA' &&
+    const noPhotoRequired = mustRun.filter(
+      (i) => i.photoRequired && i.result && i.result !== 'NA' &&
         !((i.photoFileIds || []).length || (i.photos || []).length)
     )
-    if (keyNoPhoto.length) {
-      throw { code: 422, message: '关键项「' + keyNoPhoto[0].name + '」须至少附 1 张照片留证（TSG 注A-2），无法签退' }
+    if (noPhotoRequired.length) {
+      throw { code: 422, message: '「' + noPhotoRequired[0].name + '」为必拍项，须至少附 1 张照片留证（TSG 注A-2），无法签退' }
     }
     // 兜底防御：异常项缺隐患判定时拒绝签退，不得静默报 S0（与后端同一口径）
     const abnormalUncoded = mustRun.filter((i) => i.result === 'ABNORMAL' && !i.problemCode)

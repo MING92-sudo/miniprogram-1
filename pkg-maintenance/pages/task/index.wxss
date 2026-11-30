@@ -37,3 +37,4 @@ page{background:var(--ink);color:var(--text)}
 /** 覆盖 tokens 全局的 flex:1 拉伸（空态加号铺满整行、照片被拉变形） */
 .bw .photo-row{flex-wrap:wrap}
 .bw .photo-row .thumb{width:140rpx;height:104rpx;flex:none}
+.tk-must-photo{margin-left:8rpx;vertical-align:middle}

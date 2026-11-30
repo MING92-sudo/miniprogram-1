@@ -152,7 +152,7 @@ async function svc(fn, ...args) {
       const body = { result: 'NORMAL' }
       if (it.judgeType === 'NUMERIC') body.value = it.valueMin != null ? it.valueMin + 1 : 8
       if (it.judgeType === 'MANUFACTURER') body.valueText = '符合本机说明书要求'
-      if (it.isKey && it.photoRequired) body.photoUrls = ['https://mock.local/demo.jpg']
+      if (it.photoRequired) body.photoUrls = ['https://mock.local/demo.jpg']
       if (!abInjected) {
         body.result = 'ABNORMAL'; body.abnormalDesc = '走查注入异常：部件磨损，已现场处理'
         body.problemCode = 'S5'; body.photoUrls = ['https://mock.local/abn.jpg']
@@ -183,7 +183,7 @@ async function svc(fn, ...args) {
       const body = { result: 'NORMAL' }
       if (it.judgeType === 'NUMERIC') body.value = it.valueMin != null ? it.valueMin + 1 : 8
       if (it.judgeType === 'MANUFACTURER') body.valueText = '符合本机说明书要求'
-      if (it.isKey && it.photoRequired) body.photoUrls = ['https://mock.local/demo.jpg']
+      if (it.photoRequired) body.photoUrls = ['https://mock.local/demo.jpg']
       const r = await order.submitChecklistItem('wo_2', it.id, body)
       if (r && r.ok) ok++
     }

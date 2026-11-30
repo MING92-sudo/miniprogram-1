@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cqwlw.maintenance.entity.ChecklistTemplate;
 import com.cqwlw.maintenance.mapper.ChecklistTemplateMapper;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.cqwlw.maintenance.util.MandatoryPhoto;
 import com.cqwlw.maintenance.util.TimeUtil;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -101,7 +102,8 @@ public class ChecklistService {
                 it.put("valueMax", tpl.get("valueMax"));
                 it.put("valueUnit", tpl.get("valueUnit"));
                 it.put("isKey", Boolean.TRUE.equals(tpl.get("isKey")));
-                it.put("photoRequired", Boolean.TRUE.equals(tpl.get("photoRequired")));
+                it.put("photoRequired", Boolean.TRUE.equals(tpl.get("photoRequired"))
+                        || MandatoryPhoto.isMandatory(tpl.get("name")));
                 it.put("ageCondition", tpl.get("ageCondition"));
                 it.put("execCycleMonth", tpl.get("execCycleMonth"));
                 it.put("seasonWindow", tpl.get("seasonWindow"));
@@ -189,7 +191,8 @@ public class ChecklistService {
                 it.put("valueMax", tpl.get("valueMax"));
                 it.put("valueUnit", tpl.get("valueUnit"));
                 it.put("isKey", Boolean.TRUE.equals(row.isKey));
-                it.put("photoRequired", Boolean.TRUE.equals(row.photoRequired));
+                it.put("photoRequired", Boolean.TRUE.equals(row.photoRequired)
+                        || MandatoryPhoto.isMandatory(row.name));
                 it.put("ageCondition", "");
                 it.put("execCycleMonth", "");
                 it.put("seasonWindow", "");

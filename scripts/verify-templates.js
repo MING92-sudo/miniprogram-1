@@ -37,8 +37,9 @@ Object.keys(EXPECTED_ROWS).forEach(function (appendix) {
         console.error('编码错误:', row.itemCode, '应', code)
         failed = true
       }
-      if (row.isKey !== row.photoRequired) {
-        console.error('关键项/拍照要求不一致:', row.itemCode)
+      // 关键项必须拍照；必拍项可以不是关键项（轿顶/驱动主机等日常必拍项）
+      if (row.isKey && !row.photoRequired) {
+        console.error('关键项缺少拍照要求:', row.itemCode)
         failed = true
       }
       if (!row.name || !row.requirement || !row.judgeType) {

@@ -35,7 +35,8 @@ function decorate(i) {
   return Object.assign({}, i, {
     resultText: result ? RESULT_TEXT[result] : '', glyph: g.text, glyphClass: g.cls,
     resultClass: result === 'NORMAL' ? 'res-ok' : result === 'ABNORMAL' ? 'res-ng' : result === 'NA' ? 'res-na' : 'res-pending',
-    sub, subClass, photoCount: photos.length
+    sub, subClass, photoCount: photos.length,
+    photoHint: i.isKey ? '（关键项须留证）' : i.photoRequired ? '（必拍项须留证）' : ''
   })
 }
 
@@ -270,7 +271,7 @@ definePage(ROUTES['/pkg-maintenance/pages/task/index'], {
     }
     if (this.data.result !== 'NA' && this.data.editPhotos.length === 0) {
       if (this.data.result === 'ABNORMAL') return '异常项必须至少拍摄 1 张现场照片'
-      if (item.photoRequired) return '关键项为试验/测试/校验/检测类，必须拍摄照片留证（TSG 注A-2）'
+      if (item.photoRequired) return '该项为必拍项，必须至少拍摄 1 张现场照片留证'
     }
     if (this.data.result === 'NA' && !this.data.skipReason) return '不适用项请填写跳过原因（TSG 注 A-1）'
     return ''
