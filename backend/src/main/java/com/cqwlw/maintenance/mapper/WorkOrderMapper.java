@@ -13,13 +13,6 @@ import java.util.List;
 @Mapper
 public interface WorkOrderMapper extends BaseMapper<WorkOrder> {
 
-    /** 消费双人动态码的原子条件更新：仅当该工单尚未消费过动态码（NULL 或空串）时写入，命中 0 行即表示已被并发消费。 */
-    @Update("UPDATE work_order SET dynamic_code = #{code}, dynamic_code_expires_at = #{expiresAt} "
-            + "WHERE id = #{id} AND (dynamic_code IS NULL OR dynamic_code = '')")
-    int consumeDynamicCodeIfUnused(@Param("id") String id,
-                                   @Param("code") String code,
-                                   @Param("expiresAt") LocalDateTime expiresAt);
-
     /** 区域抢单池认领：主维保首次签到时原子认领工单。 */
     @Update("UPDATE work_order SET worker_name = #{name}, worker_platform_id = #{pid} "
             + "WHERE id = #{id} AND (worker_platform_id IS NULL OR worker_platform_id = '') "

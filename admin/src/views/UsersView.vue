@@ -13,6 +13,13 @@
         </template>
         <template #cell-name="{ row }"><b>{{ row.name }}</b></template>
         <template #cell-phone="{ row }"><span class="mono">{{ row.phone || '—' }}</span></template>
+        <template #cell-signature="{ row }">
+          <span v-if="row.signatureUrl" class="sig-cell" title="点击查看大图" @click.stop="previewSig = row">
+            <img class="sig-thumb" :src="row.signatureUrl" alt="电子签名" />
+            <span class="fs12 dim">{{ row.signatureUploadedAt || '' }}</span>
+          </span>
+          <span v-else class="tag tag-signal">未登记</span>
+        </template>
         <template #cell-roles="{ row }">
           <span v-for="r in roleArr(row)" :key="r" class="tag tag-ghost">{{ roleLabel(r) }}</span>
         </template>
@@ -21,6 +28,7 @@
         <template #row-actions="{ row }">
           <PermButton code="user:view" label="用户详情" variant="ghost" size="xs" icon="user" @click="openDetail(row)" />
           <PermButton code="user:create" label="修改用户" variant="ghost" size="xs" icon="edit" @click="openEdit(row)" />
+          <PermButton code="user:signature" :label="row.signatureUrl ? '替换签名' : '上传签名'" variant="ghost" size="xs" icon="edit" @click="pickSignature(row)" />
           <MoreMenu>
             <PermButton code="role:assign" label="分配角色" variant="ghost" size="xs" icon="shield" @click="openRoles(row)" />
             <PermButton code="user:reset_password" label="重置密码" variant="ghost" size="xs" icon="key" @click="openReset(row)" />
@@ -47,7 +55,18 @@
             <div class="kv"><span class="k">数据范围</span><span class="v mono">{{ detail.scope || defaultScope(roleArr(detail)[0]) || '—' }}</span></div>
             <div class="kv"><span class="k">状态</span><span class="v"><StatusTag :status="statusOf(detail)" /></span></div>
             <div class="kv"><span class="k">未闭环工单</span><span class="v">{{ detail.openOrders ?? '—' }}</span></div>
+            <div class="kv"><span class="k">电子签名</span>
+              <span class="v">
+                <template v-if="detail.signatureUrl">
+                  <img class="sig-thumb" :src="detail.signatureUrl" alt="电子签名" />
+                  <span class="fs12 dim">{{ detail.signatureUploadedAt || '' }}</span>
+                </template>
+                <span v-else class="tag tag-signal">未登记（维保签退将被阻断）</span>
+              </span>
+            </div>
           </div>
+          <PermButton class="mt8" code="user:signature" :label="detail.signatureUrl ? '替换电子签名' : '上传电子签名'" variant="ghost" icon="edit" @click="pickSignature(detail)" />
+          <div class="fhelp mt8">电子签名随账号走：维保签退时按平台人员 ID 自动套用到维保记录签字位；未登记将阻断签退。上传图片建议白底横版手写签名。</div>
         </div>
         <div class="sec">
           <div class="sec-t"><svg class="ic" aria-hidden="true"><use href="#i-shield" /></svg>角色（可多角色）</div>
@@ -191,6 +210,16 @@
       </div>
     </Modal>
 
+    <!-- 电子签名大图预览 -->
+    <Modal :open="!!previewSig" :title="'电子签名 · ' + (previewSig ? previewSig.name : '')"
+      :sub="previewSig ? '上传时间 ' + (previewSig.signatureUploadedAt || '—') : ''" icon="edit"
+      @close="previewSig = null">
+      <div v-if="previewSig && previewSig.signatureUrl" class="sig-preview"><img :src="previewSig.signatureUrl" alt="电子签名" /></div>
+    </Modal>
+
+    <!-- 电子签名图片选择（隐藏 input，行内/详情两处入口共用） -->
+    <input ref="sigInput" type="file" accept="image/*" style="display:none" @change="onSignatureFile" />
+
   </div>
 </template>
 <script setup>
@@ -210,8 +239,9 @@ import { useToast } from '../ui/stores/ui'
 import { usePerspectiveStore } from '../ui/stores/perspective'
 import { roleLabel, deptLabel, roleDept } from '../ui/labels'
 import { canonicalRoles, defaultScope } from '../ui/permission-v2'
-import { listUsers, disableUser, resignUser, assignRoles } from '../api/ledger'
+import { listUsers, disableUser, resignUser, assignRoles, uploadUserSignature } from '../api/ledger'
 import { employees, createEmployee, updateEmployee, resetEmployeePassword } from '../api/archive'
+import { uploadFile } from '../api/upload'
 import http from '../api/client'
 import MoreMenu from '../ui/MoreMenu.vue'
 const toast = useToast()
@@ -236,6 +266,34 @@ const rolesDraft = ref([])
 const regions = ref([])
 const resetTarget = ref(null)
 const resetPwd = ref('')
+// 电子签名上传/替换（user:signature，仅平台管理员）：选图 → /files/upload → /users/{id}/signature
+const sigInput = ref(null)
+const sigTarget = ref(null)
+const sigUploading = ref(false)
+const previewSig = ref(null)
+function pickSignature(row) {
+  if (!row) return
+  sigTarget.value = row
+  sigInput.value && sigInput.value.click()
+}
+async function onSignatureFile(e) {
+  const file = e.target.files && e.target.files[0]
+  e.target.value = ''
+  const target = sigTarget.value
+  if (!file || !target || sigUploading.value) return
+  if (!/^image\//.test(file.type)) { toast.error('请选择图片文件（PNG/JPG）'); return }
+  if (file.size > 5 * 1024 * 1024) { toast.error('签名图片请勿超过 5MB'); return }
+  sigUploading.value = true
+  try {
+    const up = await uploadFile(file)
+    await uploadUserSignature(target.id, up.fileId)
+    toast.success('电子签名已' + (target.signatureUrl ? '替换' : '上传'), target.name)
+    previewSig.value = null
+    detail.value = null
+    load()
+  } catch (err) { toast.error(err.message || '签名上传失败') }
+  finally { sigUploading.value = false }
+}
 // 「分配电梯」入口已下线
 function openReset(row) { if (row) { resetPwd.value = ''; resetTarget.value = row } }
 async function submitReset() {
@@ -271,6 +329,7 @@ const heirOptions = computed(() => rows.value.filter(u => resignTarget.value && 
 const cols = [
   { key: 'name', label: '员工姓名', sortable: true },
   { key: 'phone', label: '联系电话' },
+  { key: 'signature', label: '电子签名' },
   { key: 'roles', label: '角色名称' },
   { key: 'regionName', label: '区域' },
   { key: 'status', label: '状态', sortable: true }
@@ -372,3 +431,11 @@ async function submitRoles() {
 }
 onMounted(() => { load(); loadRegions() })
 </script>
+
+<style scoped>
+.sig-cell{display:inline-flex;align-items:center;gap:8px}
+.sig-thumb{height:26px;max-width:96px;object-fit:contain;background:#F7F9FA;border:1px solid var(--line-2);border-radius:4px;cursor:zoom-in}
+.sig-preview{display:flex;justify-content:center;background:#F7F9FA;border:1px solid var(--line-2);border-radius:8px;padding:16px}
+.sig-preview img{max-width:100%;max-height:240px;object-fit:contain}
+.mt8{margin-top:8px}
+</style>

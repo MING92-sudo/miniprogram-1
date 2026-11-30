@@ -26,11 +26,8 @@ definePage(ROUTES['/pkg-maintenance/pages/checkout/index'], {
       { key: 'power', label: '电梯电源已恢复', checked: false },
       { key: 'run', label: '电梯试运行正常', checked: false }
     ],
-    workerSigned: false, // 主维保已签字（各自手机签，docs/01 §3.7.5）
-    assistantSigned: false, // 配合人员已签字
-    hasAssistant: false, // 工单配有配合人员时需双人签字（docs/04 A.2 签退自检）
-    assistantCheckedIn: false, // 配合人员已签到（D8 前置提示）
-    pooled: false, // 池化新单（regionId 快照；D8 恒双人门禁，存量 M8 工单不触发）
+    hasAssistant: false, // 工单配有配合人员（维保记录上报需两名维保人员，D8）
+    pooled: false, // 池化新单（regionId 快照）
     checkDone: 0,
     checkTotal: 0,
     naCount: 0,
@@ -90,10 +87,7 @@ definePage(ROUTES['/pkg-maintenance/pages/checkout/index'], {
         elevatorName: (order.elevator && order.elevator.elevatorName) || '',
         checkinTime: order.checkinTime || '',
         hasAssistant: !!(order.assistantName && order.assistantName !== '无'),
-        assistantCheckedIn: !!order.assistantCheckedIn,
         pooled: !!order.regionId,
-        workerSigned: !!order.workerSigned,
-        assistantSigned: !!order.assistantSigned,
         rework: !!order.originalRecordId
       })
       this.startTicker()
@@ -154,16 +148,9 @@ definePage(ROUTES['/pkg-maintenance/pages/checkout/index'], {
   async onSubmit() {
     const allChecked = this.data.selfChecks.every((c) => c.checked)
     if (!allChecked) return wx.showToast({ title: '请完成全部自检项', icon: 'none' })
-    // 签字已在各自手机完成，此处仅做完整性预检，后端 422 双保险
-    if (!this.data.workerSigned) return wx.showToast({ title: '请完成主维保签字', icon: 'none' })
+    // 签字随账号自动套用（后端缺档案 422 双保险）；配合人签到由指定时自动登记
     if (this.data.pooled && !this.data.hasAssistant) {
       return wx.showToast({ title: TOAST_TEXT.PARTNER_REQUIRED, icon: 'none' })
-    }
-    if (this.data.pooled && this.data.hasAssistant && !this.data.assistantCheckedIn) {
-      return wx.showToast({ title: TOAST_TEXT.PARTNER_NOT_CHECKED_IN, icon: 'none' })
-    }
-    if (this.data.hasAssistant && !this.data.assistantSigned) {
-      return wx.showToast({ title: '请完成配合人员签字（双人签字）', icon: 'none' })
     }
     // 时长下限前端校验（后端 422 双保险）
     if (!this.data.durationOk) {

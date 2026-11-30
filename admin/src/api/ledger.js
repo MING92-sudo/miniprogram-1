@@ -29,6 +29,8 @@ export const createUser = (b) => http.post('/users', b)
 export const disableUser = (id) => http.post(`/users/${id}/disable`, {})
 export const resignUser = (id, heirId) => http.post(`/users/${id}/resign`, { heirId })
 export const assignRoles = (id, b) => http.post(`/users/${id}/roles`, b)
+// 员工电子签名上传/替换（fileId 来自 /files/upload；重复上传即替换）
+export const uploadUserSignature = (id, fileId) => http.post(`/users/${id}/signature`, { fileId })
 export const listUseUnits = () => http.get('/use-units')
 
 export const listContractsLedger = () => http.get('/contracts-ledger')

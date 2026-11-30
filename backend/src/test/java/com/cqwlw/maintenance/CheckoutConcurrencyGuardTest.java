@@ -57,6 +57,7 @@ class CheckoutConcurrencyGuardTest {
 
     @BeforeEach
     void setUp() {
+        TxTestSupport.initWorkOrderTableInfo();
         orderMapper = mock(WorkOrderMapper.class);
         recordMapper = mock(MaintainRecordMapper.class);
         reportService = mock(PlatformReportService.class);
@@ -73,7 +74,7 @@ class CheckoutConcurrencyGuardTest {
         when(useUnitMapper.selectById(any())).thenReturn(uu);
         AppProperties props = new AppProperties();
         FileStorageService fileStorage = mock(FileStorageService.class);
-        when(fileStorage.urlOf(any())).thenReturn("");
+        when(fileStorage.urlOf(any())).thenReturn("https://x/sign.png");
         service = new WorkOrderService(orderMapper, elevatorMapper, useUnitMapper,
                 employeeMapper, companyMapper, recordMapper, mock(FaultMapper.class), mock(InspectRecordMapper.class),
                 mock(HandoverOrderMapper.class), mock(MessageMapper.class), mock(ChecklistService.class), reportService,
@@ -86,6 +87,7 @@ class CheckoutConcurrencyGuardTest {
         employee.role = "WORKER";
         employee.platformId = "pid_1";
         employee.phone = "13800000001";
+        employee.signatureFileId = "sig_1";
         when(employeeMapper.selectById(EMP_ID)).thenReturn(employee);
         when(employeeMapper.selectList(any())).thenReturn(List.of(employee));
         Company company = new Company();

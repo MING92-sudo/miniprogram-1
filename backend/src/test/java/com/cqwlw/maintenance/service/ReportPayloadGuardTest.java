@@ -21,6 +21,7 @@ import com.cqwlw.maintenance.mapper.MessageMapper;
 import com.cqwlw.maintenance.mapper.SysParamMapper;
 import com.cqwlw.maintenance.mapper.UseUnitMapper;
 import com.cqwlw.maintenance.mapper.WorkOrderMapper;
+import com.cqwlw.maintenance.service.FileStorageService;
 import com.cqwlw.maintenance.util.TimeUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,10 +53,12 @@ class ReportPayloadGuardTest {
     private ElevatorMapper elevatorMapper;
     private PlatformReportService reportService;
     private WorkOrderService service;
+    private FileStorageService fileStorage;
     private TxTestSupport.CapturingTx tx;
 
     @BeforeEach
     void setUp() {
+        com.cqwlw.maintenance.TxTestSupport.initWorkOrderTableInfo();
         employeeMapper = mock(EmployeeMapper.class);
         companyMapper = mock(CompanyMapper.class);
         recordMapper = mock(MaintainRecordMapper.class);
@@ -65,8 +68,8 @@ class ReportPayloadGuardTest {
         when(orderMapper.completeCheckout(any(), any(), any(), any(), any(), any())).thenReturn(1);
         elevatorMapper = mock(ElevatorMapper.class);
         reportService = mock(PlatformReportService.class);
-        FileStorageService fileStorage = mock(FileStorageService.class);
-        when(fileStorage.urlOf(any())).thenReturn("");
+        fileStorage = mock(FileStorageService.class);
+        when(fileStorage.urlOf(any())).thenReturn("https://x/sign.png");
         tx = TxTestSupport.capturingTx();
         service = new WorkOrderService(orderMapper, elevatorMapper,
                 useUnitMapper, employeeMapper, companyMapper, recordMapper,
@@ -132,6 +135,7 @@ class ReportPayloadGuardTest {
         e.role = "WORKER";
         e.platformId = platformId;
         e.phone = phone;
+        e.signatureFileId = "sig_" + platformId;
         return e;
     }
 
@@ -224,9 +228,10 @@ class ReportPayloadGuardTest {
         el.factoryNumber = null;
         when(elevatorMapper.selectById("el_1")).thenReturn(el);
         when(employeeMapper.selectById(EMP_LI)).thenReturn(employee("李四", PID_LI, "13800000001"));
+        when(employeeMapper.selectList(any())).thenReturn(List.of(employee("李四", PID_LI, "13800000001")));
 
         BizException e = assertThrows(BizException.class,
-                () -> service.checkout("wo_1", Map.of("signatureUrl", "https://x/sign.png"), EMP_LI));
+                () -> service.checkout("wo_1", Map.of(), EMP_LI));
         assertEquals(422, e.getCode());
         assertTrue(e.getMessage().contains("设备代码"), e.getMessage());
         assertTrue(e.getMessage().contains("出厂编号"), e.getMessage());

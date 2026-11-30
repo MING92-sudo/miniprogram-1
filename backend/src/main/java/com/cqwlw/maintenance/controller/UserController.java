@@ -8,16 +8,19 @@ import com.cqwlw.maintenance.auth.RoleCatalog;
 import com.cqwlw.maintenance.common.ApiResponse;
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.common.Ids;
+import com.cqwlw.maintenance.entity.AppFile;
 import com.cqwlw.maintenance.entity.Employee;
 import com.cqwlw.maintenance.entity.Region;
 import com.cqwlw.maintenance.entity.SysAuditLog;
 import com.cqwlw.maintenance.entity.SysUserRole;
 import com.cqwlw.maintenance.entity.WorkOrder;
+import com.cqwlw.maintenance.mapper.AppFileMapper;
 import com.cqwlw.maintenance.mapper.EmployeeMapper;
 import com.cqwlw.maintenance.mapper.RegionMapper;
 import com.cqwlw.maintenance.mapper.SysUserRoleMapper;
 import com.cqwlw.maintenance.mapper.WorkOrderMapper;
 import com.cqwlw.maintenance.service.AuditLogService;
+import com.cqwlw.maintenance.service.FileStorageService;
 import com.cqwlw.maintenance.service.UserLifecycleService;
 import com.cqwlw.maintenance.util.TimeUtil;
 import jakarta.servlet.http.HttpServletRequest;
@@ -48,6 +51,8 @@ public class UserController {
     private RegionMapper regionMapper;
     private WorkOrderMapper workOrderMapper;
     private AuditLogService auditLogService;
+    private FileStorageService fileStorageService;
+    private AppFileMapper appFileMapper;
 
     public UserController(EmployeeMapper employeeMapper, SysUserRoleMapper userRoleMapper) {
         this.employeeMapper = employeeMapper;
@@ -74,6 +79,16 @@ public class UserController {
     @Autowired(required = false)
     public void setAuditLogService(AuditLogService auditLogService) {
         this.auditLogService = auditLogService;
+    }
+
+    @Autowired(required = false)
+    public void setFileStorageService(FileStorageService fileStorageService) {
+        this.fileStorageService = fileStorageService;
+    }
+
+    @Autowired(required = false)
+    public void setAppFileMapper(AppFileMapper appFileMapper) {
+        this.appFileMapper = appFileMapper;
     }
 
     private static String actor(HttpServletRequest req) {
@@ -149,6 +164,9 @@ public class UserController {
                     : openOrdersByPlatformId.getOrDefault(e.platformId, 0));
             row.put("status", Boolean.FALSE.equals(e.enabled) ? "DISABLED" : "NORMAL");
             row.put("roles", roles);
+            row.put("signatureFileId", e.signatureFileId == null ? "" : e.signatureFileId);
+            row.put("signatureUrl", signatureUrl(e.signatureFileId));
+            row.put("signatureUploadedAt", e.signatureUploadedAt == null ? "" : TimeUtil.format(e.signatureUploadedAt));
             out.add(row);
         }
         return ApiResponse.ok(out);
@@ -189,6 +207,62 @@ public class UserController {
         out.put("id", e.id);
         out.put("initialPassword", rawPwd);
         return ApiResponse.ok(out);
+    }
+
+    @PostMapping("/users/{id}/signature")
+    public ApiResponse<Map<String, Object>> uploadSignature(@PathVariable String id,
+                                                            @RequestBody Map<String, Object> body,
+                                                            HttpServletRequest req) {
+        MultiRoleGate.requireWrite(req, PermissionMatrix.USER_SIGNATURE);
+        Employee e = employeeMapper.selectById(id);
+        if (e == null) {
+            throw new BizException(404, "账号不存在");
+        }
+        String fileId = str(body, "fileId");
+        if (fileId == null || fileId.isBlank()) {
+            throw new BizException(422, "请先上传签名图片并携带 fileId");
+        }
+        if (fileId.startsWith("http://") || fileId.startsWith("https://")) {
+            throw new BizException(422, "签名请先经 /files/upload 上传，仅接受 fileId");
+        }
+        requireSignatureFile(fileId);
+        String url = signatureUrl(fileId);
+        if (url.isEmpty()) {
+            throw new BizException(422, "签名文件不存在或不可访问，请重新上传");
+        }
+        String before = nzOrNull(e.signatureFileId);
+        e.signatureFileId = fileId;
+        e.signatureUploadedAt = TimeUtil.now();
+        employeeMapper.updateById(e);
+        audit("USER_SIGNATURE_UPLOAD", req, id, before, fileId);
+        return ApiResponse.ok(Map.of("ok", true, "signatureFileId", fileId, "signatureUrl", url));
+    }
+
+    /** 签名档案仅接受图片且 ≤5MB（/files/upload 白名单另含 PDF，需在此收窄）。 */
+    private void requireSignatureFile(String fileId) {
+        if (appFileMapper == null) {
+            return;
+        }
+        AppFile f = appFileMapper.selectById(fileId);
+        if (f == null) {
+            throw new BizException(422, "签名文件不存在，请重新上传");
+        }
+        String ct = f.contentType == null ? "" : f.contentType;
+        if (!ct.startsWith("image/")) {
+            throw new BizException(422, "签名文件须为图片（PNG/JPG/WebP）");
+        }
+        if (f.sizeBytes != null && f.sizeBytes > 5L * 1024 * 1024) {
+            throw new BizException(422, "签名图片不得超过 5MB");
+        }
+    }
+
+    /** fileId → 带时效签名的访问 URL（文件缺失/未配置文件服务返回空串） */
+    private String signatureUrl(String fileId) {
+        return fileStorageService == null || fileId == null || fileId.isBlank() ? "" : fileStorageService.urlOf(fileId);
+    }
+
+    private static String nzOrNull(String v) {
+        return v == null ? "" : v;
     }
 
     @PostMapping("/users/{id}/disable")

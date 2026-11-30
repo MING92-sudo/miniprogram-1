@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.Map;
 
-/** 工单与现场作业：签到/双人动态码/清单/签退均带幂等键去重（AGENTS §3）； */
+/** 工单与现场作业：签到/清单/签退均带幂等键去重（AGENTS §3）； */
 @RestController
 public class WorkOrderController {
 
@@ -105,19 +105,6 @@ public class WorkOrderController {
                 () -> workOrderService.checkin(id, body, empId(request))));
     }
 
-    /** 主维保生成双人动态码（60 秒有效、绑定工单、一次性； */
-    @PostMapping("/work-orders/{id}/dynamic-code")
-    public ApiResponse<Map<String, Object>> issueDynamicCode(@PathVariable String id, HttpServletRequest request) {
-        return ApiResponse.ok(workOrderService.issueDynamicCode(id, empId(request)));
-    }
-
-    @PostMapping("/work-orders/{id}/dynamic-code/verify")
-    public ApiResponse<Map<String, Object>> verifyDynamicCode(@PathVariable String id,
-                                                              @RequestBody Map<String, Object> body,
-                                                              HttpServletRequest request) {
-        return ApiResponse.ok(workOrderService.verifyDynamicCode(id, body, empId(request)));
-    }
-
     /** 仅主维保本人） */
     @GetMapping("/work-orders/{id}/partner-candidates")
     public ApiResponse<Map<String, Object>> partnerCandidates(@PathVariable String id, HttpServletRequest request) {
@@ -151,15 +138,6 @@ public class WorkOrderController {
     public ApiResponse<Map<String, Object>> runThisTime(@PathVariable String id, @PathVariable String itemId,
                                                         HttpServletRequest request) {
         return ApiResponse.ok(workOrderService.runThisTime(id, itemId, empId(request)));
-    }
-
-    /** 主维保/配合人员各自手机签字：写操作带幂等键去重 */
-    @PostMapping("/work-orders/{id}/signature")
-    public ApiResponse<Object> signOrder(@PathVariable String id, @RequestBody Map<String, Object> body,
-                                         @RequestHeader(value = "X-Idempotency-Key", required = false) String idemKey,
-                                         HttpServletRequest request) {
-        return ApiResponse.ok(idempotencyService.executeDb(idemKey, body, request,
-                () -> workOrderService.signOrder(id, body, empId(request))));
     }
 
     @PostMapping("/work-orders/{id}/checkout")

@@ -34,9 +34,6 @@ public class WorkOrder {
     public String checkinExtraJson;
     @TableField("assistant_checkin_extra")
     public String assistantCheckinExtraJson;
-    /** 双人动态码（主维保生成，60 秒有效、一次性； */
-    public String dynamicCode;
-    public LocalDateTime dynamicCodeExpiresAt;
     public String checklistJson;
     /** 只存 fileId 不带签名 URL） */
     public String workerSignatureFileId;

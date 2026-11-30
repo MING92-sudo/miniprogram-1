@@ -1,36 +1,24 @@
 // 签到流程：定位（实时距离三态）→ 水印自拍 → 提交区域抢单池：主维保首次签到未认领工单即原子认领；
+// 配合人员不签到：主维保在作业页指定配合人后由后端自动登记签到留痕。
 const { definePage } = require('../../../utils/guard')
 const { ROUTES } = require('../../../config/routes')
-// 错误码约定：1001 定位超阈、1003 状态/动态码类拦截；
-const { checkin, getOrderDetail, issueDynamicCode } = require('../../../services/order')
+// 错误码约定：1001 定位超阈、1003 状态类拦截；
+const { checkin, getOrderDetail } = require('../../../services/order')
 const { uploadImage } = require('../../../services/upload')
 const { reverseGeocode } = require('../../services/location')
 const { formatTime, distanceMeters } = require('../../../utils/util')
-const { getUserInfo } = require('../../../utils/auth')
 const { POOL_TEXT } = require('../../../constants/index')
-
-const ROLES = [
-  { value: 'PRINCIPAL', label: '主维保人' },
-  { value: 'ASSISTANT', label: '配合人员' }
-]
 
 definePage(ROUTES['/pkg-maintenance/pages/checkin/index'], {
   data: {
     orderId: '',
     elevatorName: '',
-    roles: ROLES,
-    role: 'PRINCIPAL', // 双人作业：配合人员须携带主维保动态码
-    dynamicCode: '',
-    identityText: '',   // 按登录账号自动判定的签到身份（docs/03 §3.2 项5）
-    roleLocked: false,  // 身份与登录账号匹配时锁定，不允许手选
-    isDual: false,
-    issuedCode: '',
-    codeCountdown: 5,
+    identityText: '',   // 按登录账号展示的签到身份
     location: null,
     locationText: '',
     addressText: '',
     locateFailed: false, // 定位失败如实提示（合规：严禁伪造坐标兜底）
-    elevatorGeo: null,   // 电梯档案坐标与阈值（docs/02 §5.4）
+    elevatorGeo: null,   // 电梯档案坐标与阈值
     geoState: '',        // OK / NEAR / OVER / UNKNOWN
     geoText: '',
     photo: '',
@@ -38,13 +26,7 @@ definePage(ROUTES['/pkg-maintenance/pages/checkin/index'], {
   },
 
   onLoad(query) {
-    // 从双人动态码校验页跳转而来时，直接以配合人员身份进入
-    const role = query.role === 'ASSISTANT' ? 'ASSISTANT' : 'PRINCIPAL'
-    this.setData({
-      orderId: query.orderId || '',
-      role,
-      dynamicCode: query.dynamicCode || ''
-    })
+    this.setData({ orderId: query.orderId || '' })
     this.fetchOrder()
     this.getLocation()
   },
@@ -60,84 +42,13 @@ definePage(ROUTES['/pkg-maintenance/pages/checkin/index'], {
           lat: Number(el.lat) || null,
           lng: Number(el.lng) || null,
           threshold: Number(el.checkinThreshold) || 200
-        }
+        },
+        identityText: this._wasUnclaimed ? POOL_TEXT.CLAIM_IDENTITY : '主维保人'
       })
-      this.resolveIdentity(order)
       this.updateGeoState()
     } catch (e) {
       // 详情加载失败不阻断签到流程
     }
-  },
-
-  // 按登录账号自动判定签到身份：主维保 → 显示动态码供配合人员输入；配合人员 → 输入动态码
-  resolveIdentity(order) {
-    // 从双人动态码校验页携码进入时保持配合人员身份
-    if (this.data.role === 'ASSISTANT' && this.data.dynamicCode) {
-      this.setData({ roleLocked: true, isDual: true, identityText: '配合人员（已携主维保动态码）' })
-      return
-    }
-    const me = getUserInfo() || {}
-    const isDual = !!order.assistantName
-    const isPrincipal = !!order.workerName &&
-      (me.name === order.workerName ||
-        (!!order.workerPlatformId && me.platformId === order.workerPlatformId))
-    const isAssistant = !!order.assistantName &&
-      (me.name === order.assistantName ||
-        (!!order.assistantPlatformId && me.platformId === order.assistantPlatformId))
-    if (!isDual) {
-      const identity = this._wasUnclaimed ? POOL_TEXT.CLAIM_IDENTITY : '单人作业 · 主维保人'
-      this.setData({ role: 'PRINCIPAL', roleLocked: true, isDual: false, identityText: identity })
-    } else if (isPrincipal) {
-      this.setData({ role: 'PRINCIPAL', roleLocked: true, isDual: true, identityText: '主维保人（下方动态码供配合人员输入）' })
-      this.startCodeTimer()
-    } else if (isAssistant) {
-      this.setData({ role: 'ASSISTANT', roleLocked: true, isDual: true, identityText: '配合人员（请输入主维保动态码）' })
-    } else {
-      this.setData({ roleLocked: false, isDual: true, identityText: '当前账号不在该工单人员名单，请选择签到身份' })
-    }
-  },
-
-  // 主维保身份：内联生成动态码（5 秒步长轮换，与双人动态码页同口径）
-  startCodeTimer() {
-    this.stopCodeTimer()
-    this.refreshCode()
-    this._codeTimer = setInterval(() => {
-      const left = this.data.codeCountdown - 1
-      if (left <= 0) this.refreshCode()
-      else this.setData({ codeCountdown: left })
-    }, 1000)
-  },
-
-  stopCodeTimer() {
-    this._codeRequestSeq = (this._codeRequestSeq || 0) + 1
-    if (this._codeTimer) {
-      clearInterval(this._codeTimer)
-      this._codeTimer = null
-    }
-  },
-
-  async refreshCode() {
-    const seq = this._codeRequestSeq = (this._codeRequestSeq || 0) + 1
-    try {
-      const r = await issueDynamicCode(this.data.orderId)
-      if (seq !== this._codeRequestSeq) return
-      this.setData({ issuedCode: r.code, codeCountdown: r.stepSeconds || 5 })
-    } catch (e) {
-      if (seq === this._codeRequestSeq) this.stopCodeTimer()
-    }
-  },
-
-  onHide() {
-    this.stopCodeTimer()
-  },
-
-  onShow() {
-    // 水印相机返回后旧码可能已过 60 秒有效期：立即刷新并恢复轮换。
-    if (this.data.orderId && this.data.role === 'PRINCIPAL' && this.data.isDual) this.startCodeTimer()
-  },
-
-  onUnload() {
-    this.stopCodeTimer()
   },
 
   // 电梯坐标未登记 → UNKNOWN，只留痕不拦截。
@@ -163,14 +74,6 @@ definePage(ROUTES['/pkg-maintenance/pages/checkin/index'], {
     } else {
       this.setData({ geoState: 'OK', geoText: '距电梯 ' + d + ' 米（阈值 ' + th + ' 米），在允许范围内' })
     }
-  },
-
-  onRoleChange(e) {
-    this.setData({ role: e.currentTarget.dataset.value })
-  },
-
-  onCodeInput(e) {
-    this.setData({ dynamicCode: e.detail.value })
   },
 
   getLocation() {
@@ -240,13 +143,10 @@ definePage(ROUTES['/pkg-maintenance/pages/checkin/index'], {
     if (this.data.geoState === 'OVER') {
       return wx.showModal({
         title: '签到位置超出允许范围',
-        content: this.data.geoText + '。请移动到电梯现场后重新定位；严禁伪造坐标（docs/01 §10.1 合规底线）。',
+        content: this.data.geoText + '。请移动到电梯现场后重新定位；严禁伪造坐标。',
         showCancel: false,
         confirmText: '知道了'
       })
-    }
-    if (this.data.role === 'ASSISTANT' && !this.data.dynamicCode) {
-      return wx.showToast({ title: '配合人员须输入主维保动态码', icon: 'none' })
     }
     this.setData({ submitting: true })
     try {
@@ -256,12 +156,11 @@ definePage(ROUTES['/pkg-maintenance/pages/checkin/index'], {
         longitude: this.data.location.longitude,
         locationAccuracy: this.data.location.accuracy || 0,
         photoFileId: uploaded.fileId,
-        role: this.data.role,
+        role: 'PRINCIPAL',
         collectedAt: formatTime()
       }
-      if (this.data.role === 'ASSISTANT') payload.dynamicCode = this.data.dynamicCode
       await checkin(this.data.orderId, payload)
-      if (this.data.role === 'PRINCIPAL' && this._wasUnclaimed) {
+      if (this._wasUnclaimed) {
         wx.showModal({
           title: POOL_TEXT.CLAIMED_GUIDE_TITLE,
           content: POOL_TEXT.CLAIMED_GUIDE,

@@ -28,16 +28,6 @@ function assignPartner(orderId, employeeId) {
   return post(`/work-orders/${orderId}/assign-partner`, { employeeId })
 }
 
-// 主维保生成双人动态码（每 5 秒刷新、60 秒有效、绑定工单、一次性；
-function issueDynamicCode(orderId) {
-  return post(`/work-orders/${orderId}/dynamic-code`, {})
-}
-
-// 双人作业动态码校验（配合人员到场确认；
-function verifyDynamicCode(orderId, data) {
-  return post(`/work-orders/${orderId}/dynamic-code/verify`, data)
-}
-
 // 获取作业清单（含检查项）
 function getChecklist(orderId) {
   return get(`/work-orders/${orderId}/checklist`)
@@ -50,10 +40,6 @@ function submitChecklistItem(orderId, itemId, data) {
 
 function runItemThisTime(orderId, itemId) {
   return post(`/work-orders/${orderId}/checklist/${itemId}/run-this-time`, {})
-}
-
-function signOrder(orderId, data) {
-  return post(`/work-orders/${orderId}/signature`, data)
 }
 
 // 签退提交（后端自动转发平台 2.6，失败不自动重试）
@@ -98,12 +84,9 @@ module.exports = {
   checkin,
   partnerCandidates,
   assignPartner,
-  issueDynamicCode,
-  verifyDynamicCode,
   getChecklist,
   submitChecklistItem,
   runItemThisTime,
-  signOrder,
   checkout,
   retryRecordUpload,
   signatureRefuse,

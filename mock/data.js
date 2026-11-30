@@ -122,11 +122,11 @@ const db = {
   // platformId 取自平台同步，派工只接受 workStat=normal。
   employees: {
     WORKER: { id: 'emp_1', name: '张伟', phone: '13800000001', account: '13800000001', password: '123456', role: 'WORKER', roleText: '维保人员', groupName: '维保一班', platformId: '6901282369105174537', regionId: 'rg_yubei',
-      certificate: 'CQ3601030001', workStartDate: '2024-03-01', workEndDate: addDays(400), workStat: 'normal', syncStatus: 'ACTIVE' },
+      certificate: 'CQ3601030001', workStartDate: '2024-03-01', workEndDate: addDays(400), workStat: 'normal', syncStatus: 'ACTIVE', signatureFileId: 'mock_sig_emp1' },
     LEADER: { id: 'emp_2', name: '陈刚', phone: '13800000002', account: '13800000002', password: '123456', role: 'LEADER', roles: ['LEADER'], roleText: '班组长', groupName: '维保一班', platformId: '990002', regionId: 'rg_yubei',
-      certificate: 'CQ3601030002', workStartDate: '2023-06-01', workEndDate: addDays(250), workStat: 'normal', syncStatus: 'ACTIVE' },
+      certificate: 'CQ3601030002', workStartDate: '2023-06-01', workEndDate: addDays(250), workStat: 'normal', syncStatus: 'ACTIVE', signatureFileId: 'mock_sig_emp2' },
     WORKER2: { id: 'emp_3', name: '李强', phone: '13800000004', account: '13800000004', password: '123456', role: 'WORKER', roleText: '维保人员', groupName: '维保一班', platformId: '6901284774286860288', regionId: 'rg_jiangbei',
-      certificate: 'CQ3601030003', workStartDate: '2024-08-01', workEndDate: addDays(500), workStat: 'normal', syncStatus: 'ACTIVE' },
+      certificate: 'CQ3601030003', workStartDate: '2024-08-01', workEndDate: addDays(500), workStat: 'normal', syncStatus: 'ACTIVE', signatureFileId: 'mock_sig_emp3' },
     // 旧账号保留兼容） ──
     MAINT_TECH: { id: 'emp_lzg', name: '李振国', phone: '13800000011', account: '13800000011', password: '123456', role: 'MAINT_TECH', roles: ['MAINT_TECH'], roleText: '维保人员', groupName: '维保一组', jobNo: 'T3101', platformId: '6901282369105174537', regionId: 'rg_jiangbei',
       certificate: 'CQ3601030011', workStartDate: '2023-03-01', workEndDate: addDays(400), workStat: 'normal', syncStatus: 'ACTIVE' },
@@ -681,68 +681,24 @@ function listOrders(query) {
 function markCheckin(orderId, body, geo) {
   const o = db.orders.find((x) => x.id === orderId)
   if (!o) return null
-  const assistant = (body && body.role) === 'ASSISTANT'
   o.status = 'PROCESSING'
   // 作业时长只信服务器时钟；客户端采集时间仅留痕（与后端 WorkOrderService.checkin 同口径）
   const serverAt = formatTime()
   if (!o.checkinTime) o.checkinTime = serverAt
   const checkedAt = (body && body.collectedAt) || serverAt
-  const extra = {
+  // 配合人不签到：主维保 assign-partner 时已写入自动登记留痕
+  o.checkinExtra = {
     latitude: body && body.latitude,
     longitude: body && body.longitude,
     locationAccuracy: (body && body.locationAccuracy) || 0,
-    role: assistant ? 'ASSISTANT' : 'PRINCIPAL',
-    dynamicCode: (body && body.dynamicCode) || '',
+    role: 'PRINCIPAL',
     selfPhotoFileId: (body && body.photoFileId) || '',
     distance: geo && geo.distance != null && geo.distance >= 0 ? String(geo.distance) : '',
     threshold: geo && geo.distance != null && geo.distance >= 0 ? String(geo.threshold) : '',
     geoStatus: (geo && geo.geoStatus) || 'UNKNOWN',
     checkedAt: checkedAt
   }
-  if (assistant) o.assistantCheckinExtra = extra
-  else o.checkinExtra = extra
   return o
-}
-
-// ── 双人动态码──
-const DYNAMIC_CODE_STEP_SECONDS = 5
-const DYNAMIC_CODE_TTL_SECONDS = 60
-
-function issueDynamicCode(orderId) {
-  const o = db.orders.find((x) => x.id === orderId)
-  if (!o) return null
-  const code = String(Math.floor(Math.random() * 1000000)).padStart(6, '0')
-  const now = Date.now()
-  o.dynamicCodes = (o.dynamicCodes || []).filter((c) => c.expiresAt > now)
-  o.dynamicCodes.push({ code: code, expiresAt: now + DYNAMIC_CODE_TTL_SECONDS * 1000 })
-  // 只保留最近 12 个（60 秒 / 5 秒步长），与后端校验窗口一致
-  if (o.dynamicCodes.length > 12) o.dynamicCodes = o.dynamicCodes.slice(-12)
-  return {
-    code: code,
-    stepSeconds: DYNAMIC_CODE_STEP_SECONDS,
-    ttlSeconds: DYNAMIC_CODE_TTL_SECONDS,
-    expiresAt: formatTime(new Date(now + DYNAMIC_CODE_TTL_SECONDS * 1000))
-  }
-}
-
-function requireDynamicCode(o, code) {
-  if (!code) throw { code: 422, message: '配合人员签到必须携带双人动态码' }
-  if (o.dynamicCodeUsed === code) {
-    throw { code: 1003, message: '动态码已使用，请主维保人员刷新后重新取码' }
-  }
-  const now = Date.now()
-  const hit = (o.dynamicCodes || []).some((c) => c.code === code && c.expiresAt > now)
-  if (!hit) {
-    throw {
-      code: 1003,
-      message: '动态码不正确或已过期（有效期 ' + DYNAMIC_CODE_TTL_SECONDS + ' 秒），请主维保人员刷新后重试'
-    }
-  }
-}
-
-function consumeDynamicCode(o, code) {
-  requireDynamicCode(o, code)
-  o.dynamicCodeUsed = code
 }
 
 // 预览上下文用的手机号（按姓名反查演示账号档案）
@@ -1113,9 +1069,6 @@ module.exports = {
   getOrder,
   listOrders,
   markCheckin,
-  issueDynamicCode,
-  requireDynamicCode,
-  consumeDynamicCode,
   markCheckout,
   reuploadRecord,
   reconcileRecord,

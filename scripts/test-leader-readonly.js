@@ -41,7 +41,7 @@ test('LEADER retains only read page eligibility', () => {
   const writePages = [
     '/pages/order/report/index', '/pkg-maintenance/pages/task/index',
     '/pkg-maintenance/pages/checkin/index', '/pkg-maintenance/pages/checkout/index',
-    '/pkg-maintenance/pages/record-sign/index', '/pkg-handover/pages/sign/index'
+    '/pkg-handover/pages/sign/index'
   ]
   writePages.forEach((page) => assert.ok(!ROUTES[page].roles.includes('LEADER'), page))
 })

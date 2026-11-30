@@ -46,7 +46,6 @@ const LIST = [
   R('/pkg-maintenance/pages/checkout/index', '签退', { roles: ['MAINT_TECH'], batch: 'M3' }),
   R('/pkg-maintenance/pages/record-detail/index', '记录单详情', { roles: MAINT_EXT.concat(['LEADER']), perm: 'record:view', batch: 'M3' }),
   R('/pkg-maintenance/pages/plan/index', '维保计划', { roles: ['MAINT_SUP', 'MAINT_MGR', 'LEADER'], perm: 'plan:view', batch: 'M3' }),
-  R('/pkg-maintenance/pages/record-sign/index', '维保双人签字', { roles: ['MAINT_TECH'], perm: 'record:sign_tech', batch: 'M3' }),
   R('/pkg-client/pages/todo/index', '待办签字', { roles: CLIENT, perm: 'client:sign', tab: true, batch: 'M5' }),
   R('/pkg-client/pages/sign/index', '签署确认', { auth: false, roles: CLIENT, perm: 'client:sign', batch: 'M5' }),
   R('/pkg-client/pages/orders/index', '本单位工单', { roles: [], perm: 'order:view_own', batch: 'M5' }),

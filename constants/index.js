@@ -103,8 +103,7 @@ const TOAST_TEXT = {
   OPERATE_FAILED: '操作失败',
   LOGIN_FAILED: '登录失败',
   // 服务端 422 同文案兜底）
-  PARTNER_REQUIRED: '请选择配合人员',
-  PARTNER_NOT_CHECKED_IN: '配合人员未签到'
+  PARTNER_REQUIRED: '请选择配合人员（维保记录上报需两名维保人员）'
 }
 
 const POOL_TEXT = {
@@ -115,10 +114,10 @@ const POOL_TEXT = {
   CLAIM_BTN: '签到接单',
   CLAIM_IDENTITY: '主检人（本单到场签到即认领）',
   CLAIMED_GUIDE_TITLE: '认领成功',
-  CLAIMED_GUIDE: '你已成为本单主检人。双人作业：请先选择配合人员，配合人凭你签到页的动态码到场签到。',
+  CLAIMED_GUIDE: '你已成为本单主检人。请在作业页选择配合人员（维保记录上报需两名维保人员），指定后自动登记其签到，签退前可改选。',
   CLAIMED_GUIDE_CONFIRM: '去选择配合人',
   PARTNER_TITLE: '选择配合人员',
-  PARTNER_TIP: '候选为本区域已完成平台人员登记的维保员；配合人未签到前可改选',
+  PARTNER_TIP: '候选为本区域已完成平台人员登记的维保员；签退前可改选，指定后自动登记其签到',
   PARTNER_PH: '请选择配合人员',
   PARTNER_EMPTY: '本区域暂无可选配合人（需持平台ID）',
   PARTNER_BTN: '确认配合人',

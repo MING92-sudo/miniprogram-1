@@ -60,6 +60,7 @@ class HandoverIssueClosureTest {
 
     @BeforeEach
     void setUp() {
+        TxTestSupport.initWorkOrderTableInfo();
         orderMapper = mock(WorkOrderMapper.class);
         when(orderMapper.completeCheckout(any(), any(), any(), any(), any(), any())).thenReturn(1);
         handoverMapper = mock(HandoverOrderMapper.class);
@@ -79,7 +80,7 @@ class HandoverIssueClosureTest {
         props.setJwtSecret("unit-test-secret-key-0123456789-abcdefghijk");
         props.setWorkDurationMinutes(30);
         FileStorageService fileStorage = mock(FileStorageService.class);
-        when(fileStorage.urlOf(any())).thenReturn("");
+        when(fileStorage.urlOf(any())).thenReturn("https://x/sign.png");
         service = new WorkOrderService(orderMapper, elevatorMapper, useUnitMapper,
                 employeeMapper, companyMapper, mock(MaintainRecordMapper.class),
                 mock(FaultMapper.class), mock(InspectRecordMapper.class),
@@ -94,6 +95,7 @@ class HandoverIssueClosureTest {
         li.role = "WORKER";
         li.platformId = PID_LI;
         li.phone = "13800000000";
+        li.signatureFileId = "sig_li";
         when(employeeMapper.selectById(EMP_LI)).thenReturn(li);
         when(employeeMapper.selectList(any())).thenReturn(List.of(li));
         when(orderMapper.selectById(ORDER)).thenReturn(order(true));

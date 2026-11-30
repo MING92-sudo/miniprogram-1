@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import lombok.Data;
 import com.baomidou.mybatisplus.annotation.TableName;
+import java.time.LocalDateTime;
 @Data
 
 
@@ -37,6 +38,9 @@ public class Employee {
     public String sessionAdmin;
     /** 平台绑定状态（2.4 changState：0 建立/正常，1 中止） */
     public Integer bindStatus;
+    /** 员工电子签名 fileId（管理端上传，签退按平台人员 ID 自动套用；只存 fileId，读路径经 FileStorageService 重签） */
+    public String signatureFileId;
+    public LocalDateTime signatureUploadedAt;
     /** 账号启用（SYS_ADMIN 管理，停用后无法登录） */
     public Boolean enabled;
 

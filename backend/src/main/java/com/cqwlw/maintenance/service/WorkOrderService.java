@@ -55,9 +55,6 @@ public class WorkOrderService {
             "S0", "S1", "S2", "S3", "S4", "S5", "S6", "S7");
     private static final Map<String, Integer> WORK_TYPE_INTERVAL_DAYS =
             Map.of("FM", 30, "HM", 15, "TM", 90, "SM", 180, "OY", 365);
-    private static final int DYNAMIC_CODE_STEP_SECONDS = 5;
-    /** 绑定工单，60 秒内可校验且一次性使用。 */
-    private static final int DYNAMIC_CODE_TTL_SECONDS = 60;
 
     private final WorkOrderMapper orderMapper;
     private final ElevatorMapper elevatorMapper;
@@ -471,8 +468,12 @@ public class WorkOrderService {
             throw new BizException(1003, "当前状态不允许签到");
         }
         boolean assistant = "ASSISTANT".equals(body.get("role"));
-        if (hasCheckin(assistant ? o.assistantCheckinExtraJson : o.checkinExtraJson)) {
-            throw new BizException(1003, (assistant ? "配合人员" : "主检人") + "已签到，不可重复签到");
+        if (assistant) {
+            // 配合人指定即自动登记签到（assignPartner 合成留痕），不再受理配合人手动签到
+            throw new BizException(422, "配合人员无需签到：主维保指定后已自动登记");
+        }
+        if (hasCheckin(o.checkinExtraJson)) {
+            throw new BizException(1003, "主检人已签到，不可重复签到");
         }
         Double lat = dbl(body.get("latitude"));
         Double lng = dbl(body.get("longitude"));
@@ -485,12 +486,7 @@ public class WorkOrderService {
         }
         Elevator el = elevatorMapper.selectById(o.elevatorId);
         requirePhoneMutexForOrder(o, el);
-        // 角色由服务端登录身份复核，不能信任请求体 role；未认领池单仍在围栏通过后原子认领。
-        if (assistant) {
-            // 身份比对必须先于动态码消费——顺序反了错误人选会吞掉正确人选的码
-            requireAssignedAssistant(o, empId);
-            consumeDynamicCode(o, str(body.get("dynamicCode")));
-        } else if (!isBlank(o.workerPlatformId)) {
+        if (!isBlank(o.workerPlatformId)) {
             requirePrincipal(o, empId == null ? null : scopeService.require(empId));
         }
         // 定位校验：电梯坐标缺失 → UNKNOWN，只留痕不拦截
@@ -499,18 +495,14 @@ public class WorkOrderService {
         int threshold = thresholdService.resolve(el);
         if (el != null && el.lat != null && el.lng != null) {
             distance = GeoUtil.distanceMeters(lat, lng, el.lat.doubleValue(), el.lng.doubleValue());
-            if (assistant) {
-                geoStatus = "ASSISTANT_EXEMPT";
-            } else {
-                geoStatus = el.geoStatus == null || el.geoStatus.isEmpty() ? "PROVIDED" : el.geoStatus;
-                if (distance > threshold) {
-                    throw new BizException(1001, "签到位置超出允许范围：距电梯 " + round1(distance)
-                            + " 米，阈值 " + threshold + " 米；请到现场后重试");
-                }
+            geoStatus = el.geoStatus == null || el.geoStatus.isEmpty() ? "PROVIDED" : el.geoStatus;
+            if (distance > threshold) {
+                throw new BizException(1001, "签到位置超出允许范围：距电梯 " + round1(distance)
+                        + " 米，阈值 " + threshold + " 米；请到现场后重试");
             }
         }
         // 区域抢单池「签到即认领」：主维保签到未认领工单即原子认领。
-        boolean claimedNow = !assistant && isBlank(o.workerPlatformId);
+        boolean claimedNow = isBlank(o.workerPlatformId);
         if (claimedNow) {
             claimOrderAsPrincipal(o, empId);
         }
@@ -522,11 +514,10 @@ public class WorkOrderService {
         extra.put("longitude", body.get("longitude"));
         extra.put("locationAccuracy", body.get("locationAccuracy") == null ? 0 : body.get("locationAccuracy"));
         extra.put("clientCollectedAt", strOrEmpty(collectedAt));
-        extra.put("role", assistant ? "ASSISTANT" : "PRINCIPAL");
+        extra.put("role", "PRINCIPAL");
         if (claimedNow) {
             extra.put("claimedViaPool", true);
         }
-        extra.put("dynamicCode", strOrEmpty(body.get("dynamicCode")));
         extra.put("selfPhotoFileId", strOrEmpty(body.get("photoFileId")));
         extra.put("distance", distance < 0 ? "" : String.valueOf(round1(distance)));
         extra.put("threshold", distance < 0 ? "" : String.valueOf(threshold));
@@ -536,32 +527,20 @@ public class WorkOrderService {
         LambdaUpdateWrapper<WorkOrder> checkinUpdate = new LambdaUpdateWrapper<>();
         checkinUpdate.eq(WorkOrder::getId, o.id)
                 .in(WorkOrder::getStatus, "PENDING", "PROCESSING")
-                .set(WorkOrder::getStatus, "PROCESSING");
-        if (assistant) {
-            checkinUpdate.and(w -> w.isNull(WorkOrder::getAssistantCheckinExtraJson)
-                            .or().eq(WorkOrder::getAssistantCheckinExtraJson, ""))
-                    .set(WorkOrder::getAssistantCheckinExtraJson, checkinJson);
-            matchAssistant(checkinUpdate, o.assistantPlatformId);
-        } else {
-            checkinUpdate.and(w -> w.isNull(WorkOrder::getCheckinExtraJson)
-                            .or().eq(WorkOrder::getCheckinExtraJson, ""))
-                    .eq(WorkOrder::getWorkerPlatformId, o.workerPlatformId)
-                    .set(WorkOrder::getCheckinExtraJson, checkinJson)
-                    .set(WorkOrder::getCheckinTime, checkinTime);
-        }
+                .set(WorkOrder::getStatus, "PROCESSING")
+                .and(w -> w.isNull(WorkOrder::getCheckinExtraJson)
+                        .or().eq(WorkOrder::getCheckinExtraJson, ""))
+                .eq(WorkOrder::getWorkerPlatformId, o.workerPlatformId)
+                .set(WorkOrder::getCheckinExtraJson, checkinJson)
+                .set(WorkOrder::getCheckinTime, checkinTime);
         if (orderMapper.update(null, checkinUpdate) != 1) {
-            throw new BizException(1003, assistant ? "配合人员已变更或已签到，请刷新后重试"
-                    : "主维保签到状态已变更，请刷新后重试");
+            throw new BizException(1003, "主维保签到状态已变更，请刷新后重试");
         }
-        if (assistant) {
-            o.assistantCheckinExtraJson = checkinJson;
-        } else {
-            o.checkinExtraJson = checkinJson;
-            o.checkinTime = checkinTime;
-        }
+        o.checkinExtraJson = checkinJson;
+        o.checkinTime = checkinTime;
         o.status = "PROCESSING";
         boolean geoBackfilled = false;
-        if (!assistant && el != null && (el.lng == null || el.lat == null)) {
+        if (el != null && (el.lng == null || el.lat == null)) {
             java.math.BigDecimal backfillLng = java.math.BigDecimal.valueOf(lng);
             java.math.BigDecimal backfillLat = java.math.BigDecimal.valueOf(lat);
             int updated = elevatorMapper.backfillGeoIfMissing(el.id, backfillLng, backfillLat);
@@ -574,7 +553,7 @@ public class WorkOrderService {
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("checkinId", Ids.next("chk"));
-        out.put("role", assistant ? "ASSISTANT" : "PRINCIPAL");
+        out.put("role", "PRINCIPAL");
         // geoStatus 表示本次校验使用的电梯坐标来源：UNKNOWN=未登记（本次未做超阈校验，只留痕）
         out.put("distance", distance < 0 ? null : round1(distance));
         out.put("threshold", distance < 0 ? null : threshold);
@@ -599,20 +578,6 @@ public class WorkOrderService {
         o.workerPlatformId = login.platformId;
     }
 
-
-    private void requireAssignedAssistant(WorkOrder o, String empId) {
-        if (isBlank(o.assistantPlatformId)) {
-            boolean pooledOrder = Boolean.TRUE.equals(o.duoRequired) || !isBlank(o.regionId) || claimedViaPool(o.checkinExtraJson);
-            if (pooledOrder) {
-                throw new BizException(1003, "主维保尚未指定配合人，请由主维保指定后再签到");
-            }
-            return;
-        }
-        Employee login = scopeService.require(empId);
-        if (isBlank(login.platformId) || !login.platformId.equals(o.assistantPlatformId)) {
-            throw new BizException(1003, "你未被指定为配合人（本工单配合人已由主维保指定）");
-        }
-    }
 
     /** 仅主维保本人可调用（1403）。 */
     public Map<String, Object> partnerCandidates(String orderId, String empId) {
@@ -641,34 +606,43 @@ public class WorkOrderService {
         if (!"PENDING".equals(o.status) && !"PROCESSING".equals(o.status)) {
             throw new BizException(1003, "当前状态不允许指定配合人");
         }
-        if (hasCheckin(o.assistantCheckinExtraJson)) {
-            throw new BizException(1003, "配合人员已签到，不可改选");
-        }
         String employeeId = str(body.get("employeeId"));
         Employee cand = isBlank(employeeId) ? null : employeeMapper.selectById(employeeId);
         if (cand == null || !partnerEligible(o, cand)) {
             throw new BizException(422, "该员工不在配合人候选范围（需与本工单同区域且已完成平台人员登记）");
         }
+        String autoCheckin = autoAssistantCheckinJson();
         LambdaUpdateWrapper<WorkOrder> assignment = new LambdaUpdateWrapper<>();
         assignment.eq(WorkOrder::getId, o.id)
                 .in(WorkOrder::getStatus, "PENDING", "PROCESSING")
-                .and(w -> w.isNull(WorkOrder::getAssistantCheckinExtraJson)
-                        .or().eq(WorkOrder::getAssistantCheckinExtraJson, ""))
                 .set(WorkOrder::getAssistantName, cand.name)
-                .set(WorkOrder::getAssistantPlatformId, cand.platformId);
+                .set(WorkOrder::getAssistantPlatformId, cand.platformId)
+                .set(WorkOrder::getAssistantCheckinExtraJson, autoCheckin);
         matchAssistant(assignment, o.assistantPlatformId);
         transactionTemplate.executeWithoutResult(tx -> {
             int updated = orderMapper.update(null, assignment);
             if (updated != 1) {
-                throw new BizException(1003, "配合人员已变更或已签到，请刷新后重新指定");
+                throw new BizException(1003, "配合人员已变更，请刷新后重新指定");
             }
             orderMapper.clearAssistantSignature(o.id);
         });
         o.assistantName = cand.name;
         o.assistantPlatformId = cand.platformId;
+        o.assistantCheckinExtraJson = autoCheckin;
         o.assistantSignatureFileId = null;
         o.assistantSignatureAt = null;
         return JsonUtil.map("ok", true, "assistantName", nz(cand.name), "assistantPlatformId", cand.platformId);
+    }
+
+    /** 指定即登记签到：合成自动签到留痕（无 GPS/自拍/动态码），签退门禁据此放行，预览页按自动登记渲染。 */
+    private static String autoAssistantCheckinJson() {
+        String now = TimeUtil.format(TimeUtil.now());
+        return JsonUtil.write(JsonUtil.map(
+                "role", "ASSISTANT",
+                "autoAssigned", true,
+                "assignedAt", now,
+                "checkedAt", now,
+                "geoStatus", "ASSISTANT_AUTO_ASSIGNED"));
     }
 
     /** 仅主维保本人：登录人 platformId == 工单 workerPlatformId（认领后 worker* 指向认领人） */
@@ -773,86 +747,9 @@ public class WorkOrderService {
                 .set(WorkOrder::getWorkerSignatureAt, null)
                 .set(WorkOrder::getAssistantSignatureFileId, null)
                 .set(WorkOrder::getAssistantSignatureAt, null)
-                .set(WorkOrder::getDynamicCode, null)
-                .set(WorkOrder::getDynamicCodeExpiresAt, null)
                 .set(WorkOrder::getStatus, "PENDING");
     }
 
-
-    /** 主维保生成/刷新动态码。 */
-    public Map<String, Object> issueDynamicCode(String orderId, String empId) {
-        WorkOrder o = findOr404(orderId);
-        requireOrderScope(o, empId);
-        requirePrincipal(o, scopeService.require(empId));
-        if (!"PENDING".equals(o.status) && !"PROCESSING".equals(o.status)) {
-            throw new BizException(1003, "当前状态不允许生成动态码");
-        }
-        long step = currentStep();
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("code", dynamicCode(o.id, step));
-        out.put("stepSeconds", DYNAMIC_CODE_STEP_SECONDS);
-        out.put("ttlSeconds", DYNAMIC_CODE_TTL_SECONDS);
-        out.put("expiresAt", TimeUtil.format(TimeUtil.fromMillis(
-                (step + 1 + DYNAMIC_CODE_TTL_SECONDS / DYNAMIC_CODE_STEP_SECONDS)
-                        * DYNAMIC_CODE_STEP_SECONDS * 1000L)));
-        return out;
-    }
-
-    /** 配合人员到场校验（不消费动态码；消费发生在配合人员签到成功时） */
-    public Map<String, Object> verifyDynamicCode(String orderId, Map<String, Object> body, String empId) {
-        WorkOrder o = findOr404(orderId);
-        requireOrderScope(o, empId);
-        requireAssignedAssistant(o, empId);
-        requireDynamicCode(o, str(body.get("code")));
-        return JsonUtil.map("ok", true);
-    }
-
-    private void requireDynamicCode(WorkOrder o, String code) {
-        if (code == null || code.isEmpty()) {
-            throw new BizException(422, "配合人员签到必须携带双人动态码");
-        }
-        if (code.equals(o.dynamicCode)) {
-            throw new BizException(1003, "动态码已使用，请主检人刷新后重新取码");
-        }
-        long step = currentStep();
-        for (long s = step; s > step - DYNAMIC_CODE_TTL_SECONDS / DYNAMIC_CODE_STEP_SECONDS; s--) {
-            if (dynamicCode(o.id, s).equals(code)) {
-                return;
-            }
-        }
-        throw new BizException(1003, "动态码不正确或已过期（有效期 " + DYNAMIC_CODE_TTL_SECONDS
-                + " 秒），请主检人刷新后重试");
-    }
-
-    /** 先校验动态码，再以原子条件更新保证一次性消费。 */
-    private void consumeDynamicCode(WorkOrder o, String code) {
-        requireDynamicCode(o, code);
-        LocalDateTime expiresAt = TimeUtil.now().plusSeconds(DYNAMIC_CODE_TTL_SECONDS);
-        int updated = orderMapper.consumeDynamicCodeIfUnused(o.id, code, expiresAt);
-        if (updated == 0) {
-            throw new BizException(1003, "动态码已使用，请主检人刷新后重新取码");
-        }
-        o.dynamicCode = code;
-        o.dynamicCodeExpiresAt = expiresAt;
-    }
-
-    long currentStep() {
-        return System.currentTimeMillis() / 1000L / DYNAMIC_CODE_STEP_SECONDS;
-    }
-
-    /** 6 位数字码 = HMAC-SHA256(app.jwt-secret, 工单ID|步长) 截断取模（包内可见供单测校验时效窗口） */
-    String dynamicCode(String orderId, long step) {
-        try {
-            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
-            mac.init(new javax.crypto.spec.SecretKeySpec(
-                    props.getJwtSecret().getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-            byte[] sig = mac.doFinal((orderId + "|" + step).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            int n = (((sig[0] & 0xff) << 16) | ((sig[1] & 0xff) << 8) | (sig[2] & 0xff)) % 1000000;
-            return String.format("%06d", n);
-        } catch (java.security.GeneralSecurityException e) {
-            throw new BizException(500, "动态码生成失败，请重试");
-        }
-    }
 
     private static boolean hasCheckin(String json) {
         return json != null && !json.isEmpty();
@@ -1001,78 +898,6 @@ public class WorkOrderService {
         return JsonUtil.map("ok", true);
     }
 
-    // ── 签字 ──
-
-    /** 普通作业人员仅可签本人对应角色；LEADER 无代签特权（{@link #requireSignRole}）； */
-    public Map<String, Object> signOrder(String orderId, Map<String, Object> body, String empId) {
-        WorkOrder o = findOr404(orderId);
-        requireOrderScope(o, empId);
-        if (!"PROCESSING".equals(o.status)) {
-            throw new BizException(1003, "当前状态不允许签字（请先完成签到）");
-        }
-        String role = str(body.get("role"));
-        boolean assistant = "ASSISTANT".equals(role);
-        if (!assistant && !"PRINCIPAL".equals(role)) {
-            throw new BizException(422, "签字角色非法：须为 PRINCIPAL 或 ASSISTANT");
-        }
-        requireSignRole(o, role, empId);
-        boolean checkedIn = assistant ? hasCheckin(o.assistantCheckinExtraJson) : hasCheckin(o.checkinExtraJson);
-        if (!checkedIn) {
-            throw new BizException(422, assistant ? "配合人员未签到，不能签字" : "主维保未签到，不能签字");
-        }
-        String fileId = str(body.get("signatureFileId")).trim();
-        if (fileId.isEmpty()) {
-            throw new BizException(422, "签字图未上传，请重试");
-        }
-        LocalDateTime now = TimeUtil.now();
-        LambdaUpdateWrapper<WorkOrder> signatureUpdate = new LambdaUpdateWrapper<>();
-        signatureUpdate.eq(WorkOrder::getId, o.id).eq(WorkOrder::getStatus, "PROCESSING");
-        if (assistant) {
-            signatureUpdate.and(w -> w.isNotNull(WorkOrder::getAssistantCheckinExtraJson)
-                            .ne(WorkOrder::getAssistantCheckinExtraJson, ""))
-                    .set(WorkOrder::getAssistantSignatureFileId, fileId)
-                    .set(WorkOrder::getAssistantSignatureAt, now);
-            matchAssistant(signatureUpdate, o.assistantPlatformId);
-        } else {
-            signatureUpdate.and(w -> w.isNotNull(WorkOrder::getCheckinExtraJson)
-                            .ne(WorkOrder::getCheckinExtraJson, ""))
-                    .eq(WorkOrder::getWorkerPlatformId, o.workerPlatformId)
-                    .set(WorkOrder::getWorkerSignatureFileId, fileId)
-                    .set(WorkOrder::getWorkerSignatureAt, now);
-        }
-        if (orderMapper.update(null, signatureUpdate) != 1) {
-            throw new BizException(1003, assistant ? "配合人员已变更，请刷新后重新签字"
-                    : "主维保签字状态已变更，请刷新后重试");
-        }
-        if (assistant) {
-            o.assistantSignatureFileId = fileId;
-            o.assistantSignatureAt = now;
-        } else {
-            o.workerSignatureFileId = fileId;
-            o.workerSignatureAt = now;
-        }
-        return JsonUtil.map("ok", true, "role", assistant ? "ASSISTANT" : "PRINCIPAL");
-    }
-
-    /** 签字身份校验（严格各签各的，防代签）：普通作业人员仅可签本人对应角色； */
-    private void requireSignRole(WorkOrder o, String role, String empId) {
-        Employee login = scopeService.require(empId);
-        String r = login.role == null ? "" : login.role;
-        if ("ADMIN".equals(r) || "SYS_ADMIN".equals(r)) {
-            return;
-        }
-        String pid = login.platformId;
-        if ("ASSISTANT".equals(role)) {
-            if (pid == null || pid.isBlank() || !pid.equals(o.assistantPlatformId)) {
-                throw new BizException(1403, "仅配合人员本人可签配合人员签字");
-            }
-        } else {
-            if (pid == null || pid.isBlank() || !pid.equals(o.workerPlatformId)) {
-                throw new BizException(1403, "仅主维保本人可签主维保签字");
-            }
-        }
-    }
-
     // ── 签退 ──
     @SuppressWarnings("unchecked")
     public Map<String, Object> checkout(String orderId, Map<String, Object> body, String empId) {
@@ -1131,19 +956,20 @@ public class WorkOrderService {
                     + " 分钟），请继续作业后再签退");
         }
 
-        String workerSignature = resolveSignatureUrl(
-                nz(o.workerSignatureFileId).isEmpty() ? body.get("signatureFileId") : o.workerSignatureFileId,
-                body.get("signatureUrl"));
-        String assistantSignature = resolveSignatureUrl(
-                nz(o.assistantSignatureFileId).isEmpty() ? body.get("assistantSignatureFileId") : o.assistantSignatureFileId,
-                body.get("assistantSignatureUrl"));
+        // 电子签名随账号走：按平台人员 ID 套用员工档案签名，未登记/文件缺失一律阻断签退
+        Employee worker = requireSignatureEmployee(o.workerPlatformId, "主维保");
+        String workerSignature = signatureUrlOf(worker, "主维保");
+        o.workerSignatureFileId = worker.signatureFileId;
+        o.workerSignatureAt = checkoutTime;
         boolean hasAssistant = o.assistantName != null && !o.assistantName.isBlank()
                 && !"无".equals(o.assistantName.trim());
-        if (workerSignature.isEmpty()) {
-            throw new BizException(422, "请完成主检人签名");
-        }
-        if ((pooledOrder || hasAssistant) && assistantSignature.isEmpty()) {
-            throw new BizException(422, "请完成配合人员签名（双人签字）");
+        Employee assistant = null;
+        String assistantSignature = "";
+        if (pooledOrder || hasAssistant) {
+            assistant = requireSignatureEmployee(o.assistantPlatformId, "配合人员");
+            assistantSignature = signatureUrlOf(assistant, "配合人员");
+            o.assistantSignatureFileId = assistant.signatureFileId;
+            o.assistantSignatureAt = checkoutTime;
         }
 
         // 设备信息档案门禁：电梯编码/设备代码/注册代码/单位内编号/出厂编号为上传维保记录（平台 2.6）的必传项，缺任一项不得生成记录、不得上报
@@ -1262,12 +1088,14 @@ public class WorkOrderService {
         r.reportPayloadJson = rework ? null : JsonUtil.write(buildReportPayload(r, el, uu));
         r.previewContextJson = JsonUtil.write(buildPreviewContext(o, el, uu, items.size(), mustRun.size()));
         // 本地落库原子化（工单 DONE + 维保记录 + 电梯滚动）——任一失败全部回滚，completeCheckout 同时以状态和本次原记录 ID 抢占，防止不同请求重复签退/重复上报。
+        boolean withAssistant = assistant != null;
         transactionTemplate.executeWithoutResult(tx -> {
             int completed = orderMapper.completeCheckout(o.id, o.checkoutTime, o.originalRecordId,
                     o.reportStatus, o.duration, expectedOriginalRecordId);
             if (completed != 1) {
                 throw new BizException(1003, "工单已被其他请求签退，请刷新后查看");
             }
+            persistOrderSignatures(o, withAssistant);
             recordMapper.insert(r);
             if (el != null) {
                 el.nextMaintenanceDate = r.nextMaintenanceDate;
@@ -1431,7 +1259,7 @@ public class WorkOrderService {
         m.put("workerPlatformId", o.workerPlatformId);
         m.put("assistantPlatformId", o.assistantPlatformId);
         m.put("checkinTime", TimeUtil.format(o.checkinTime));
-        // 双人分别签到：前端据此决定"签到/已签到"入口与动态码模式
+        // 签到留痕：主维保到场签到；配合人由指定环节自动登记
         m.put("principalCheckedIn", hasCheckin(o.checkinExtraJson));
         m.put("assistantCheckedIn", hasCheckin(o.assistantCheckinExtraJson));
         m.put("workerSigned", o.workerSignatureFileId != null && !o.workerSignatureFileId.isBlank());
@@ -1545,14 +1373,41 @@ public class WorkOrderService {
         return s == null ? "" : s;
     }
 
-    /** 签名 URL：优先 fileId 解析；客户端直传的 URL 仅接受 http(s)，本地临时路径（wxfile://、http://tmp/）丢弃 */
-    private String resolveSignatureUrl(Object fileId, Object legacyUrl) {
-        String url = fileStorage.urlOf(strOrEmpty(fileId));
-        if (!url.isEmpty()) {
-            return url;
+    /** 签退签名快照回写工单（仅主维保，双人时含配合人），与 completeCheckout 同事务。 */
+    private void persistOrderSignatures(WorkOrder o, boolean withAssistant) {
+        LambdaUpdateWrapper<WorkOrder> sigUpdate = new LambdaUpdateWrapper<WorkOrder>()
+                .eq(WorkOrder::getId, o.id)
+                .set(WorkOrder::getWorkerSignatureFileId, o.workerSignatureFileId)
+                .set(WorkOrder::getWorkerSignatureAt, o.workerSignatureAt);
+        if (withAssistant) {
+            sigUpdate.set(WorkOrder::getAssistantSignatureFileId, o.assistantSignatureFileId)
+                    .set(WorkOrder::getAssistantSignatureAt, o.assistantSignatureAt);
         }
-        String legacy = strOrEmpty(legacyUrl);
-        return isHttpUrl(legacy) ? legacy : "";
+        orderMapper.update(null, sigUpdate);
+    }
+
+    /** 电子签名随账号走：平台人员 ID 必须唯一关联员工且已登记签名档案，否则阻断签退。 */
+    private Employee requireSignatureEmployee(String platformId, String roleLabel) {
+        if (isBlank(platformId)) {
+            throw new BizException(422, roleLabel + "未关联平台人员ID，无法套用电子签名");
+        }
+        List<Employee> matches = employeeMapper.selectList(new LambdaQueryWrapper<Employee>()
+                .eq(Employee::getPlatformId, platformId));
+        if (matches.size() != 1) {
+            throw new BizException(422, roleLabel + "平台人员ID未唯一关联员工，无法套用电子签名");
+        }
+        return matches.get(0);
+    }
+
+    private String signatureUrlOf(Employee e, String roleLabel) {
+        if (isBlank(e.signatureFileId)) {
+            throw new BizException(422, roleLabel + "「" + nz(e.name) + "」未登记电子签名，请先在管理端上传后再签退");
+        }
+        String url = fileStorage.urlOf(e.signatureFileId);
+        if (url.isEmpty()) {
+            throw new BizException(422, roleLabel + "「" + nz(e.name) + "」的电子签名文件不存在，请管理端重新上传");
+        }
+        return url;
     }
 
     static boolean isHttpUrl(String s) {

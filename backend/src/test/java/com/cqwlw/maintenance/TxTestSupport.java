@@ -1,5 +1,9 @@
 package com.cqwlw.maintenance;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.cqwlw.maintenance.entity.WorkOrder;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
@@ -10,6 +14,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 public final class TxTestSupport {
 
     private TxTestSupport() {
+    }
+
+    /** LambdaUpdateWrapper 依赖列缓存；未初始化的测试类先调本方法（重复调用幂等）。 */
+    public static void initWorkOrderTableInfo() {
+        if (TableInfoHelper.getTableInfo(WorkOrder.class) == null) {
+            TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), WorkOrder.class);
+        }
     }
 
     public static TransactionTemplate noopTx() {

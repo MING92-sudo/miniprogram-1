@@ -91,14 +91,13 @@ async function check(name, fn) {
     assert.strictEqual(o.status, 'PENDING')
   })
 
-  await check('B5 池单未指定配合人：ASSISTANT 签到 1003「尚未指定配合人」，不吞码不留痕（I2 fail-closed）', async () => {
+  await check('B5 配合人不签到：ASSISTANT 签到 422「无需签到」，零副作用', async () => {
     await login(ACC_CHEN)
-    const e = await expectCode(1003, 'POST', '/work-orders/' + POOL_ORDER + '/checkin',
-      Object.assign({ role: 'ASSISTANT', dynamicCode: '999999' }, GEO))
-    assert((e.message || '').indexOf('尚未指定配合人') > -1, '文案不符: ' + e.message)
+    const e = await expectCode(422, 'POST', '/work-orders/' + POOL_ORDER + '/checkin',
+      Object.assign({ role: 'ASSISTANT' }, GEO))
+    assert((e.message || '').indexOf('无需签到') > -1, '文案不符: ' + e.message)
     const o = d.db.orders.find((x) => x.id === POOL_ORDER)
-    assert(!o.assistantCheckinExtra, '守卫拦截不得写配合人签到留痕')
-    assert(!o.dynamicCode, '守卫拦截不得吞动态码')
+    assert(!o.assistantCheckinExtra, '配合人手动签到不得写留痕')
   })
 
   await check('C1 候选=同区域+持平台ID+排除本人（含 陈刚；不含 张伟/李强/李振国）', async () => {
@@ -126,17 +125,14 @@ async function check(name, fn) {
     assert.strictEqual(o.assistantName, '陈刚')
     assert.strictEqual(o.assistantPlatformId, '990002')
   })
-  await check('C4 配合人未签到前可改选；签到留痕后改选 1003', async () => {
+  await check('C4 签退前可改选：改选覆盖自动签到留痕并清旧签名', async () => {
     await login(ACC_ZHANG)
-    const again = await req('POST', '/work-orders/' + POOL_ORDER + '/assign-partner', { employeeId: 'emp_2' })
-    assert.strictEqual(again.ok, true, '未签到前改选被拦')
     const o = d.db.orders.find((x) => x.id === POOL_ORDER)
-    o.assistantCheckinExtra = { role: 'ASSISTANT', checkedAt: '2026-11-21 09:30:00' } // 模拟配合人已签到
-    try {
-      await expectCode(1003, 'POST', '/work-orders/' + POOL_ORDER + '/assign-partner', { employeeId: 'emp_2' })
-    } finally {
-      o.assistantCheckinExtra = null
-    }
+    o.assistantSignatureFileId = 'file_old_signature'
+    const again = await req('POST', '/work-orders/' + POOL_ORDER + '/assign-partner', { employeeId: 'emp_2' })
+    assert.strictEqual(again.ok, true, '签退前改选被拦')
+    assert(o.assistantCheckinExtra && o.assistantCheckinExtra.autoAssigned === true, '改选后须重写自动签到留痕')
+    assert.strictEqual(o.assistantSignatureFileId, '', '改选后须清旧签名')
   })
 
   await check('D1 未选配合人签退 → 422「请选择配合人员」', async () => {
@@ -154,19 +150,12 @@ async function check(name, fn) {
     assert.strictEqual(o.status, 'PROCESSING', '422 后状态被改写')
     assert(!o.originalRecordId, '422 后生成了记录（有副作用）')
   })
-  await check('D2 已选配合人但配合人未签到 → 422「配合人员未签到」；签到后门禁放行进入后续校验', async () => {
+  await check('D2 配合人已指定（自动签到）→ 签退门禁放行，进入清单完整性校验', async () => {
     await login(ACC_ZHANG)
-    const e = await expectCode(422, 'POST', '/work-orders/' + POOL_ORDER + '/checkout', {})
-    assert((e.message || '').indexOf('配合人员未签到') > -1, '文案不符: ' + e.message)
-    const o = d.db.orders.find((x) => x.id === POOL_ORDER)
-    o.assistantCheckinExtra = { role: 'ASSISTANT', checkedAt: '2026-11-21 09:30:00' } // 模拟配合人已签到
-    try {
-      const e2 = await expectCode(422, 'POST', '/work-orders/' + POOL_ORDER + '/checkout', {})
-      assert((e2.message || '').indexOf('配合人员未签到') < 0, '配合人已签到仍被 D8 门禁拦截')
-      assert((e2.message || '').indexOf('主维保签字') > -1, '应进入签字校验环节: ' + e2.message)
-    } finally {
-      o.assistantCheckinExtra = null
-    }
+    const e = await expectCode(1003, 'POST', '/work-orders/' + POOL_ORDER + '/checkout', {})
+    assert((e.message || '').indexOf('配合人员未签到') < 0, '自动签到留痕未放行签退门禁')
+    assert((e.message || '').indexOf('电子签名') < 0, '签名随账号套用不应拦截: ' + e.message)
+    assert((e.message || '').indexOf('检查未填写') > -1, '应进入清单校验环节: ' + e.message)
   })
 
   const failed = results.filter((r) => !r.ok)

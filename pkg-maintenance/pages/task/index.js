@@ -104,8 +104,9 @@ definePage(ROUTES['/pkg-maintenance/pages/task/index'], {
   refreshPartnerGate(order) {
     const me = getUserInfo() || {}
     const isPrincipal = !!(order && order.workerPlatformId && me.platformId && order.workerPlatformId === me.platformId)
-    const noPartner = !order.assistantName || order.assistantName === '无'
-    const needPartner = isPrincipal && noPartner && order.status !== 'DONE'
+    // 签退前可改选：已指定配合人后仍保留入口，改选会重写自动签到留痕并清旧签名
+    const assignable = !!order && (order.status === 'PENDING' || order.status === 'PROCESSING')
+    const needPartner = isPrincipal && assignable
     this.setData({ needPartner, partnerName: '' })
     if (!needPartner) return
     partnerCandidates(this.data.orderId).then((r) => {
@@ -325,6 +326,5 @@ definePage(ROUTES['/pkg-maintenance/pages/task/index'], {
     nav.open('/pkg-maintenance/pages/checkout/index?orderId=' + this.data.orderId)
   },
   goCheckin() { nav.open('/pkg-maintenance/pages/checkin/index?orderId=' + this.data.orderId) },
-  goSign() { nav.open('/pkg-maintenance/pages/record-sign/index?orderId=' + this.data.orderId) },
   goRecord() { nav.open('/pkg-maintenance/pages/record-detail/index?orderId=' + this.data.orderId) }
 })

@@ -97,6 +97,8 @@ y('client:download', CA, CS)
 y('user:view', PA); c('user:view', IM, MS, LD, MM)
 y('user:create', IM, MS, MM, PA)
 y('user:disable', IM, MS, MM, PA)
+// 员工电子签名上传/替换：仅平台管理员（LEADER 等其余角色只读查看）
+y('user:signature', PA)
 y('role:assign', PA)
 y('invite:manage', IM, MS, MM, PA)
 y('stats:view', IM, MS, LD, MM, PA)

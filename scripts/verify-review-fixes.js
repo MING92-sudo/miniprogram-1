@@ -18,7 +18,7 @@ check('P0-1 HANDOVER_DOCS 导出且结构完整', () => {
 let rv
 try { rv = require(path.join(ROOT, 'pkg-maintenance/utils/record-view.js')) } catch (e) { rv = null }
 check('P0-4 pkg-maintenance/utils/record-view 模块存在', () => assert(rv, 'pkg-maintenance/utils/record-view.js 缺失'))
-if (!rv) rv = { buildRecordSummary: () => assert(false, '模块缺失'), buildSignState: () => assert(false, '模块缺失') }
+if (!rv) rv = { buildRecordSummary: () => assert(false, "模块缺失") }
 check('P0-4 全合格 → 结论合格、遗留 0', () => {
   const s = rv.buildRecordSummary([{ result: 'NORMAL', name: 'A', freqLabel: '半月保' }])
   assert.strictEqual(s.conclusion, C.RECORD_TEXT.CONCLUSION_OK)
@@ -42,34 +42,7 @@ check('P0-4 维保项按周期分组（不套用移交 G01—G13）', () => {
   assert(s.groups.every((g) => !/^G\d\d$/.test(g.label)), '分组标签不得为移交项类码')
 })
 
-check('P1-2 未签 → 未签字文本 + 本机签字按钮', () => {
-  const st = rv.buildSignState({ workerName: '张三', assistantName: '李四' }, { name: '张三' })
-  assert.strictEqual(st.workerSignText, C.RECORD_TEXT.UNSIGNED)
-  assert.strictEqual(st.mySigned, false)
-  assert.strictEqual(st.bothSigned, false)
-  assert.strictEqual(st.primaryText, C.RECORD_TEXT.SIGN_SELF)
-})
-check('P1-2 主检已签+配合已签 → 已签字文本 + 查看记录单', () => {
-  const st = rv.buildSignState(
-    { workerName: '张三', assistantName: '李四', workerSigned: true, assistantSigned: true },
-    { name: '张三' })
-  assert.strictEqual(st.workerSignText, C.RECORD_TEXT.SIGNED)
-  assert.strictEqual(st.assistantSignText, C.RECORD_TEXT.SIGNED)
-  assert.strictEqual(st.mySigned, true)
-  assert.strictEqual(st.bothSigned, true)
-  assert.strictEqual(st.primaryText, C.RECORD_TEXT.VIEW_RECORD)
-})
-check('P1-2 单人作业主检已签 → bothSigned 成立', () => {
-  const st = rv.buildSignState({ workerName: '张三', workerSigned: true }, { name: '张三' })
-  assert.strictEqual(st.isDual, false)
-  assert.strictEqual(st.bothSigned, true)
-})
-check('P1-2 不在签字名单 → 主按钮禁用', () => {
-  const st = rv.buildSignState({ workerName: '张三' }, { name: '王五' })
-  assert.strictEqual(st.primaryDisabled, true)
-})
-check('P1-2 页面已接线纯函数', () => {
-  assert(read('pkg-maintenance/pages/record-sign/index.js').indexOf('buildSignState') > -1)
+check('P1-2 记录单摘要纯函数已接线', () => {
   assert(read('pkg-maintenance/pages/record-detail/index.js').indexOf('buildRecordSummary') > -1)
 })
 

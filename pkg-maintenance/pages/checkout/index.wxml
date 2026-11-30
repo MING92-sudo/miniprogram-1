@@ -32,10 +32,8 @@
     </view>
 
     <view class="card col gap6">
-      <view class="panel-title">签字状态（各自手机签）</view>
-      <view class="kv"><span>主维保签字</span><b class="{{workerSigned ? 'ok' : 'sig'}}">{{workerSigned ? '已签字' : '未签字'}}</b></view>
-      <view wx:if="{{hasAssistant}}" class="kv"><span>配合人员签字</span><b class="{{assistantSigned ? 'ok' : 'sig'}}">{{assistantSigned ? '已签字' : '未签字'}}</b></view>
-      <view class="fs20 dim">主维保/配合人员在各自手机签字，未签字请在工单详情完成</view>
+      <view class="panel-title">电子签名</view>
+      <view class="fs20 dim">主维保/配合人员电子签名随账号自动套用（管理端统一上传维护），无需现场手写</view>
     </view>
 
     <view class="hint">提交后生成维保记录（含 2.6 上报快照），并上报监管平台</view>

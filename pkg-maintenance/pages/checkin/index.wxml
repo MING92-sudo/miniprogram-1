@@ -15,17 +15,7 @@
     <view class="card col gap8">
       <view class="row gap8"><text class="ci-step">步骤二</text><text class="fs24 w7">签到身份</text></view>
       <view class="fs20 muted">{{identityText}}</view>
-      <view wx:if="{{role === 'PRINCIPAL' && isDual}}" class="ci-code-box">
-        <view class="mono ci-code">{{issuedCode || '生成中...'}}</view>
-        <view class="fs20 dim">{{codeCountdown}} 秒后刷新 · 配合人员输入后即可完成其签到</view>
-      </view>
-      <view wx:if="{{!roleLocked}}" class="row gap8">
-        <view wx:for="{{roles}}" wx:key="value" class="ci-role {{role === item.value ? 'on' : ''}}" data-value="{{item.value}}" bindtap="onRoleChange">{{item.label}}</view>
-      </view>
-      <view wx:if="{{role === 'ASSISTANT' && !roleLocked || role === 'ASSISTANT' && isDual}}" class="col gap6">
-        <input class="ci-input mono" type="number" maxlength="6" placeholder="请输入主维保的 6 位动态码" placeholder-class="ci-ph" value="{{dynamicCode}}" bindinput="onCodeInput" />
-        <view class="fs20 dim">双人作业：配合人员须携带主维保生成的动态码（60 秒有效）</view>
-      </view>
+      <view class="fs20 dim">配合人员无需签到：主维保在作业页指定后自动登记</view>
     </view>
 
     <view class="card col gap8">

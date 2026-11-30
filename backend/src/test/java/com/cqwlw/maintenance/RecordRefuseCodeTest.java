@@ -195,6 +195,7 @@ class RecordRefuseCodeTest {
         employee.role = "WORKER";
         employee.platformId = "pid_1";
         employee.phone = "13800000001";
+        employee.signatureFileId = "sig_1";
         when(employees.selectById("emp_1")).thenReturn(employee);
         when(employees.selectList(any())).thenReturn(List.of(employee));
 
@@ -223,7 +224,7 @@ class RecordRefuseCodeTest {
         company.workMenegerPhone = "13800000004";
         when(companies.selectList(any())).thenReturn(List.of(company));
         FileStorageService files = mock(FileStorageService.class);
-        when(files.urlOf(any())).thenReturn("");
+        when(files.urlOf(any())).thenReturn("https://x/sign.png");
         AppProperties props = new AppProperties();
         WorkOrderService checkout = new WorkOrderService(orderMapper, elevators, units, employees, companies, recordMapper,
                 mock(FaultMapper.class), mock(InspectRecordMapper.class), mock(HandoverOrderMapper.class),

@@ -899,33 +899,25 @@ const routes = [
   ['POST', '/work-orders/:id/checkin', ({ params, body }) => {
     const o = findOr404(d.db.orders, params.id, '工单')
     if (o.status === 'DONE') throw { code: 1003, message: '当前状态不允许签到' }
-    const assistant = body.role === 'ASSISTANT'
+    if (body.role === 'ASSISTANT') {
+      // 配合人指定即自动登记签到（assign-partner 合成留痕），不再受理配合人手动签到
+      throw { code: 422, message: '配合人员无需签到：主维保指定后已自动登记' }
+    }
     const me = currentEmployee()
-    if (!assistant && o.workerPlatformId && me.platformId && o.workerPlatformId !== me.platformId) {
+    if (o.workerPlatformId && me.platformId && o.workerPlatformId !== me.platformId) {
       throw { code: 1003, message: '该工单已被 ' + (o.workerName || '其他维保人员') + ' 认领' }
     }
-    if (assistant ? o.assistantCheckinExtra : o.checkinExtra) {
-      throw { code: 1003, message: (assistant ? '配合人员' : '主维保人员') + '已签到，不可重复签到' }
+    if (o.checkinExtra) {
+      throw { code: 1003, message: '主维保人员已签到，不可重复签到' }
     }
     const lat = Number(body.latitude)
     const lng = Number(body.longitude)
     if (!isFinite(lat) || !isFinite(lng)) {
       throw { code: 422, message: '签到必须携带定位坐标；定位失败请重试（严禁伪造坐标）' }
     }
-    if (assistant) {
-      if (o.assistantPlatformId) {
-        if (!me.platformId || me.platformId !== o.assistantPlatformId) {
-          throw { code: 1003, message: '你未被指定为配合人（本工单配合人已由主维保指定）' }
-        }
-      } else if (o.regionId || (o.checkinExtra && o.checkinExtra.claimedViaPool)) {
-        throw { code: 1003, message: '主维保尚未指定配合人，请由主维保指定后再签到' }
-      }
-    }
-    // 配合人员须携带主维保生成、未过期且未使用的动态码（一次性消费）
-    if (assistant) d.consumeDynamicCode(o, body.dynamicCode)
     // 认领写库在任何校验通过之后、签到留痕之前（与后端顺序一致：校验失败零副作用）；
     let claimedNow = false
-    if (!assistant && !o.workerPlatformId) {
+    if (!o.workerPlatformId) {
       if (!me.platformId) throw { code: 422, message: '请先在管理端完成平台人员登记' }
       o.workerName = me.name
       o.workerPlatformId = me.platformId
@@ -941,24 +933,13 @@ const routes = [
     if (claimedNow && o.checkinExtra) o.checkinExtra.claimedViaPool = true
     return {
       checkinId: 'chk_' + Date.now(),
-      role: assistant ? 'ASSISTANT' : 'PRINCIPAL',
+      role: 'PRINCIPAL',
       distance: distance < 0 ? null : distance,
       threshold: distance < 0 ? null : threshold,
       passed: true,
       geoStatus: geoStatus,
       geoBackfilled: false
     }
-  }],
-  // 主维保生成双人动态码
-  ['POST', '/work-orders/:id/dynamic-code', ({ params }) => {
-    const o = findOr404(d.db.orders, params.id, '工单')
-    if (o.status === 'DONE') throw { code: 1003, message: '当前状态不允许生成动态码' }
-    return d.issueDynamicCode(o.id)
-  }],
-  ['POST', '/work-orders/:id/dynamic-code/verify', ({ params, body }) => {
-    const o = findOr404(d.db.orders, params.id, '工单')
-    d.requireDynamicCode(o, body.code)
-    return { ok: true }
   }],
   // ── 配合人候选与指派──配合人候选：仅主维保本人（1403）；
   ['GET', '/work-orders/:id/partner-candidates', ({ params }) => {
@@ -982,14 +963,24 @@ const routes = [
     if (o.status !== 'PENDING' && o.status !== 'PROCESSING') {
       throw { code: 1003, message: '当前状态不允许指定配合人' }
     }
-    if (o.assistantCheckinExtra) throw { code: 1003, message: '配合人员已签到，不可改选' }
     const cand = Object.keys(d.db.employees).map((k) => d.db.employees[k])
       .find((e) => e.id === String((body && body.employeeId) || ''))
     if (!partnerEligible(o, cand)) {
       throw { code: 422, message: '该员工不在配合人候选范围（需与本工单同区域且已完成平台人员登记）' }
     }
+    // 指定即登记签到：自动留痕（无 GPS/自拍/动态码），改选清旧签名（与后端 assignPartner 同口径）
+    const now = formatTime()
     o.assistantName = cand.name
     o.assistantPlatformId = cand.platformId
+    o.assistantCheckinExtra = {
+      role: 'ASSISTANT',
+      autoAssigned: true,
+      assignedAt: now,
+      checkedAt: now,
+      geoStatus: 'ASSISTANT_AUTO_ASSIGNED'
+    }
+    o.assistantSignatureFileId = ''
+    o.assistantSignatureUrl = ''
     return { ok: true, assistantName: cand.name, assistantPlatformId: cand.platformId }
   }],
   ['GET', '/work-orders/:id/checklist', ({ params }) => {
@@ -1053,19 +1044,6 @@ const routes = [
     item.notInThisRun = false
     return { ok: true }
   }],
-  ['POST', '/work-orders/:id/signature', ({ params, body }) => {
-    const o = findOr404(d.db.orders, params.id, '工单')
-    if (o.status !== 'PROCESSING') throw { code: 1003, message: '当前状态不允许签字（请先完成签到）' }
-    const role = body.role === 'ASSISTANT' ? 'ASSISTANT' : 'PRINCIPAL'
-    if (role === 'ASSISTANT') {
-      o.assistantSignatureFileId = body.signatureFileId || ''
-      o.assistantSignatureUrl = body.signatureUrl || ''
-    } else {
-      o.workerSignatureFileId = body.signatureFileId || ''
-      o.workerSignatureUrl = body.signatureUrl || ''
-    }
-    return { ok: true, role }
-  }],
   ['POST', '/work-orders/:id/checkout', ({ params, body }) => {
     const o = findOr404(d.db.orders, params.id, '工单')
     if (o.status !== 'PROCESSING') throw { code: 1003, message: '请先完成签到' }
@@ -1078,10 +1056,20 @@ const routes = [
         throw { code: 422, message: '配合人员未签到，无法签退（双人作业须双人签到留痕）' }
       }
     }
-    // 签字已在各自手机完成：签退前校验双签名齐全（后端同口径）
-    if (!o.workerSignatureFileId) throw { code: 422, message: '请完成主维保签字' }
-    if (o.assistantName && o.assistantName !== '无' && !o.assistantSignatureFileId) {
-      throw { code: 422, message: '请完成配合人员签字（双人签字）' }
+    // 电子签名随账号走：按平台人员 ID 套用员工档案签名（与后端 checkout 同口径）
+    const byPid = (pid) => Object.keys(d.db.employees).map((k) => d.db.employees[k])
+      .find((e) => e.platformId && e.platformId === pid)
+    const workerEmp = byPid(o.workerPlatformId)
+    if (!workerEmp || !workerEmp.signatureFileId) {
+      throw { code: 422, message: '主维保「' + (o.workerName || '') + '」未登记电子签名，请先在管理端上传后再签退' }
+    }
+    o.workerSignatureFileId = workerEmp.signatureFileId
+    if (o.assistantName && o.assistantName !== '无') {
+      const aEmp = byPid(o.assistantPlatformId)
+      if (!aEmp || !aEmp.signatureFileId) {
+        throw { code: 422, message: '配合人员「' + o.assistantName + '」未登记电子签名，请先在管理端上传后再签退' }
+      }
+      o.assistantSignatureFileId = aEmp.signatureFileId
     }
     const mustRun = o.checklist.filter((i) => !i.notInThisRun)
     const unfinished = mustRun.filter((i) => !i.result).length

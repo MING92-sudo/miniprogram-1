@@ -28,15 +28,12 @@ import com.cqwlw.maintenance.service.WorkOrderService;
 import com.cqwlw.maintenance.util.TimeUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -62,6 +59,9 @@ class WorkOrderCheckoutDuoTest {
     private FileStorageService fileStorage;
     private AppProperties props;
     private WorkOrderService service;
+    private EmployeeMapper employeeMapper;
+    private Employee li;
+    private Employee wang;
 
     @BeforeEach
     void setUp() {
@@ -70,10 +70,9 @@ class WorkOrderCheckoutDuoTest {
                         new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""), WorkOrder.class);
         orderMapper = mock(WorkOrderMapper.class);
         when(orderMapper.completeCheckout(any(), any(), any(), any(), any(), any())).thenReturn(1);
-        when(orderMapper.consumeDynamicCodeIfUnused(any(), any(), any())).thenReturn(1);
         when(orderMapper.update(any(), any())).thenReturn(1);
         recordMapper = mock(MaintainRecordMapper.class);
-        EmployeeMapper employeeMapper = mock(EmployeeMapper.class);
+        employeeMapper = mock(EmployeeMapper.class);
         ElevatorMapper elevatorMapper = mock(ElevatorMapper.class);
         CompanyMapper companyMapper = mock(CompanyMapper.class);
         UseUnitMapper useUnitMapper = mock(UseUnitMapper.class);
@@ -88,7 +87,8 @@ class WorkOrderCheckoutDuoTest {
         props.setWorkDurationMinutes(30);
         props.setJwtSecret("unit-test-secret-key-0123456789-abcdefghijk");
         fileStorage = mock(FileStorageService.class);
-        when(fileStorage.urlOf(any())).thenReturn("");
+        when(fileStorage.urlOf("sig_li")).thenReturn("https://x/sign.png");
+        when(fileStorage.urlOf("sig_wang")).thenReturn("https://x/sign2.png");
         reportService = mock(PlatformReportService.class);
         service = new WorkOrderService(orderMapper, elevatorMapper, useUnitMapper,
                 employeeMapper, companyMapper, recordMapper,
@@ -104,6 +104,7 @@ class WorkOrderCheckoutDuoTest {
         li.role = "WORKER";
         li.platformId = PID_LI;
         li.phone = "13800000000";
+        li.signatureFileId = "sig_li";
         when(employeeMapper.selectById(EMP_LI)).thenReturn(li);
         Employee wang = new Employee();
         wang.id = "emp_wang";
@@ -111,13 +112,22 @@ class WorkOrderCheckoutDuoTest {
         wang.role = "WORKER";
         wang.platformId = PID_WANG;
         wang.phone = "13800000001";
+        wang.signatureFileId = "sig_wang";
         when(employeeMapper.selectById("emp_wang")).thenReturn(wang);
-        when(employeeMapper.selectList(any())).thenReturn(List.of(li));
+        EmployeeStubs.byWrapperMatch(employeeMapper, li, wang);
+        this.li = li;
+        this.wang = wang;
         Company company = new Company();
         company.workMenegerName = "维保经理";
         company.workMenegerPhone = "13800000004";
         when(companyMapper.selectList(any())).thenReturn(List.of(company));
         when(elevatorMapper.selectById("el_1")).thenReturn(completeElevator());
+    }
+
+    /** 重桩：配合人未登记电子签名（其余档案不变），验证缺签名阻断签退。 */
+    private void stubAssistantWithoutSignature() {
+        wang.signatureFileId = null;
+        EmployeeStubs.byWrapperMatch(employeeMapper, li, wang);
     }
 
     @Test
@@ -128,7 +138,7 @@ class WorkOrderCheckoutDuoTest {
         when(orderMapper.selectById(POOLED_ORDER)).thenReturn(o);
 
         BizException e = assertThrows(BizException.class,
-                () -> service.checkout(POOLED_ORDER, Map.of("signatureUrl", "https://x/sign.png"), EMP_LI));
+                () -> service.checkout(POOLED_ORDER, Map.of(), EMP_LI));
         assertEquals(422, e.getCode());
         assertTrue(e.getMessage().contains("请选择配合人员"), e.getMessage());
         verify(orderMapper, never()).updateById(any(WorkOrder.class));
@@ -143,7 +153,7 @@ class WorkOrderCheckoutDuoTest {
         when(orderMapper.selectById(POOLED_ORDER)).thenReturn(o);
 
         BizException e = assertThrows(BizException.class,
-                () -> service.checkout(POOLED_ORDER, Map.of("signatureUrl", "https://x/sign.png"), EMP_LI));
+                () -> service.checkout(POOLED_ORDER, Map.of(), EMP_LI));
         assertEquals(422, e.getCode());
         assertTrue(e.getMessage().contains("请选择配合人员"), e.getMessage());
         verify(orderMapper, never()).updateById(any(WorkOrder.class));
@@ -159,7 +169,7 @@ class WorkOrderCheckoutDuoTest {
         when(orderMapper.selectById(POOLED_ORDER)).thenReturn(o);
 
         BizException e = assertThrows(BizException.class,
-                () -> service.checkout(POOLED_ORDER, Map.of("signatureUrl", "https://x/sign.png"), EMP_LI));
+                () -> service.checkout(POOLED_ORDER, Map.of(), EMP_LI));
         assertEquals(422, e.getCode());
         assertTrue(e.getMessage().contains("配合人员未签到"), e.getMessage());
         verify(orderMapper, never()).updateById(any(WorkOrder.class));
@@ -167,18 +177,60 @@ class WorkOrderCheckoutDuoTest {
     }
 
     @Test
-    void pooledOrderMissingAssistantSignatureRejected() {
+    void pooledOrderAssistantWithoutSignatureRejected() {
         WorkOrder o = pooledOrder();
         o.assistantName = "王五";
         o.assistantPlatformId = PID_WANG;
         o.assistantCheckinExtraJson = ASSISTANT_CHECKIN;
         when(orderMapper.selectById(POOLED_ORDER)).thenReturn(o);
+        stubAssistantWithoutSignature();
 
         BizException e = assertThrows(BizException.class,
-                () -> service.checkout(POOLED_ORDER, Map.of("signatureUrl", "https://x/sign.png"), EMP_LI));
+                () -> service.checkout(POOLED_ORDER, Map.of(), EMP_LI));
         assertEquals(422, e.getCode());
-        assertTrue(e.getMessage().contains("配合人员签名"), e.getMessage());
+        assertTrue(e.getMessage().contains("配合人员"), e.getMessage());
+        assertTrue(e.getMessage().contains("未登记电子签名"), e.getMessage());
         verify(orderMapper, never()).updateById(any(WorkOrder.class));
+        verify(recordMapper, never()).insert(any(MaintainRecord.class));
+    }
+
+    @Test
+    void principalWithoutSignatureRejected() {
+        WorkOrder o = pooledOrder();
+        o.assistantName = "王五";
+        o.assistantPlatformId = PID_WANG;
+        o.assistantCheckinExtraJson = ASSISTANT_CHECKIN;
+        when(orderMapper.selectById(POOLED_ORDER)).thenReturn(o);
+        li.signatureFileId = null;
+        EmployeeStubs.byWrapperMatch(employeeMapper, li, wang);
+
+        BizException e = assertThrows(BizException.class,
+                () -> service.checkout(POOLED_ORDER, Map.of(), EMP_LI));
+        assertEquals(422, e.getCode());
+        assertTrue(e.getMessage().contains("主维保"), e.getMessage());
+        assertTrue(e.getMessage().contains("未登记电子签名"), e.getMessage());
+        verify(recordMapper, never()).insert(any(MaintainRecord.class));
+    }
+
+    @Test
+    void principalPlatformIdNotUniqueRejected() {
+        WorkOrder o = pooledOrder();
+        o.assistantName = "王五";
+        o.assistantPlatformId = PID_WANG;
+        o.assistantCheckinExtraJson = ASSISTANT_CHECKIN;
+        when(orderMapper.selectById(POOLED_ORDER)).thenReturn(o);
+        Employee duplicate = new Employee();
+        duplicate.id = "emp_li_dup";
+        duplicate.name = "李四重复";
+        duplicate.platformId = PID_LI;
+        duplicate.signatureFileId = "sig_dup";
+        when(employeeMapper.selectList(any())).thenReturn(List.of(li, duplicate));
+
+        BizException e = assertThrows(BizException.class,
+                () -> service.checkout(POOLED_ORDER, Map.of(), EMP_LI));
+        assertEquals(422, e.getCode());
+        assertTrue(e.getMessage().contains("主维保"), e.getMessage());
+        assertTrue(e.getMessage().contains("未唯一关联"), e.getMessage());
         verify(recordMapper, never()).insert(any(MaintainRecord.class));
     }
 
@@ -192,8 +244,7 @@ class WorkOrderCheckoutDuoTest {
         when(orderMapper.selectById(POOLED_ORDER)).thenReturn(o);
 
         Map<String, Object> result = assertDoesNotThrow(() -> service.checkout(POOLED_ORDER,
-                Map.of("signatureUrl", "https://x/sign.png",
-                        "assistantSignatureUrl", "https://x/sign2.png"), EMP_LI));
+                Map.of(), EMP_LI));
         assertEquals(POOLED_ORDER, result.get("workOrderId"));
         assertEquals("DONE", o.status);
         verify(recordMapper).insert(any(MaintainRecord.class));
@@ -209,7 +260,7 @@ class WorkOrderCheckoutDuoTest {
         when(orderMapper.selectById(POOLED_ORDER)).thenReturn(o);
 
         BizException e = assertThrows(BizException.class,
-                () -> service.checkout(POOLED_ORDER, Map.of("signatureUrl", "https://x/sign.png"), EMP_LI));
+                () -> service.checkout(POOLED_ORDER, Map.of(), EMP_LI));
 
         assertEquals(422, e.getCode());
         assertTrue(e.getMessage().contains("主维保"), e.getMessage());
@@ -229,48 +280,13 @@ class WorkOrderCheckoutDuoTest {
         when(orderMapper.selectById(LEGACY_ORDER)).thenReturn(o);
 
         BizException e = assertThrows(BizException.class, () -> service.checkout(LEGACY_ORDER,
-                Map.of("signatureUrl", "https://x/sign.png",
-                        "assistantSignatureUrl", "https://x/sign2.png"), EMP_LI));
+                Map.of(), EMP_LI));
 
         assertEquals(422, e.getCode());
         assertTrue(e.getMessage().contains("主维保未签到"), e.getMessage());
         verify(orderMapper, never()).completeCheckout(any(), any(), any(), any(), any(), any());
         verify(recordMapper, never()).insert(any(MaintainRecord.class));
         verify(reportService, never()).attemptUpload(any());
-    }
-
-    @Test
-    void assistantFirstThenPrincipalCheckoutUsesPrincipalStart() {
-        props.setWorkDurationMinutes(0);
-        WorkOrder o = pooledOrder();
-        o.checkinTime = null;
-        o.checkinExtraJson = null;
-        o.assistantName = "王五";
-        o.assistantPlatformId = PID_WANG;
-        when(orderMapper.selectById(POOLED_ORDER)).thenReturn(o);
-        String code = String.valueOf(service.issueDynamicCode(POOLED_ORDER, EMP_LI).get("code"));
-
-        service.checkin(POOLED_ORDER, Map.of("role", "ASSISTANT", "latitude", "29.61",
-                "longitude", "106.51", "dynamicCode", code), "emp_wang");
-        assertNull(o.checkinTime, "配合人先签到不得初始化主维保作业开始时间");
-        assertNotNull(o.assistantCheckinExtraJson);
-
-        service.checkin(POOLED_ORDER, Map.of("role", "PRINCIPAL", "latitude", "29.61",
-                "longitude", "106.51"), EMP_LI);
-        o.checkinTime = TimeUtil.now().minusSeconds(2);
-        java.time.LocalDateTime principalStart = o.checkinTime;
-        assertNotNull(principalStart);
-        assertDoesNotThrow(() -> service.checkout(POOLED_ORDER,
-                Map.of("signatureUrl", "https://x/sign.png",
-                        "assistantSignatureUrl", "https://x/sign2.png"), EMP_LI));
-
-        ArgumentCaptor<MaintainRecord> captor = ArgumentCaptor.forClass(MaintainRecord.class);
-        verify(recordMapper).insert(captor.capture());
-        MaintainRecord record = captor.getValue();
-        assertEquals(principalStart, record.checkinTime);
-        String expectedDuration = TimeUtil.formatDuration(
-                TimeUtil.toMillis(record.checkoutTime) - TimeUtil.toMillis(principalStart));
-        assertEquals(expectedDuration, record.duration);
     }
 
     @Test
@@ -282,7 +298,7 @@ class WorkOrderCheckoutDuoTest {
         when(orderMapper.selectById(LEGACY_ORDER)).thenReturn(o);
 
         BizException e = assertThrows(BizException.class,
-                () -> service.checkout(LEGACY_ORDER, Map.of("signatureUrl", "https://x/sign.png"), EMP_LI));
+                () -> service.checkout(LEGACY_ORDER, Map.of(), EMP_LI));
         assertEquals(422, e.getCode());
         assertTrue(e.getMessage().contains("请选择配合人员"), e.getMessage());
         verify(orderMapper, never()).updateById(any(WorkOrder.class));
@@ -298,7 +314,7 @@ class WorkOrderCheckoutDuoTest {
         when(orderMapper.selectById(LEGACY_ORDER)).thenReturn(o);
 
         BizException e = assertThrows(BizException.class,
-                () -> service.checkout(LEGACY_ORDER, Map.of("signatureUrl", "https://x/sign.png"), EMP_LI));
+                () -> service.checkout(LEGACY_ORDER, Map.of(), EMP_LI));
 
         assertEquals(422, e.getCode());
         assertTrue(e.getMessage().contains("workMan2Id"), e.getMessage());
@@ -311,11 +327,12 @@ class WorkOrderCheckoutDuoTest {
         o.assistantName = "王五";
         o.assistantPlatformId = PID_WANG;
         when(orderMapper.selectById(LEGACY_ORDER)).thenReturn(o);
+        stubAssistantWithoutSignature();
 
         BizException e = assertThrows(BizException.class,
-                () -> service.checkout(LEGACY_ORDER, Map.of("signatureUrl", "https://x/sign.png"), EMP_LI));
+                () -> service.checkout(LEGACY_ORDER, Map.of(), EMP_LI));
         assertEquals(422, e.getCode());
-        assertTrue(e.getMessage().contains("配合人员签名"), e.getMessage());
+        assertTrue(e.getMessage().contains("未登记电子签名"), e.getMessage());
         verify(orderMapper, never()).updateById(any(WorkOrder.class));
         verify(recordMapper, never()).insert(any(MaintainRecord.class));
     }
@@ -329,7 +346,7 @@ class WorkOrderCheckoutDuoTest {
         when(orderMapper.selectById(LEGACY_ORDER)).thenReturn(o);
 
         BizException e = assertThrows(BizException.class,
-                () -> service.checkout(LEGACY_ORDER, Map.of("signatureUrl", "https://x/sign.png"), EMP_LI));
+                () -> service.checkout(LEGACY_ORDER, Map.of(), EMP_LI));
         assertEquals(422, e.getCode());
         assertTrue(e.getMessage().contains("请选择配合人员"), e.getMessage());
         verify(orderMapper, never()).updateById(any(WorkOrder.class));

@@ -123,6 +123,7 @@ const PERM = {
   'client:invite': '邀请使用单位', 'client:user_manage': '使用单位账号管理', 'client:elevator_view': '查看本单位电梯',
   'client:report': '报修', 'client:sign': '签字', 'client:evaluate': '评价', 'client:download': '下载', 'client:edit': '编辑使用单位',
   'user:view': '查看账号', 'user:create': '开通账号', 'user:disable': '停用账号', 'user:reset_password': '重置口令',
+  'user:signature': '管理电子签名',
   'role:assign': '分配角色', 'invite:manage': '邀请管理',
   'org:create': '新建组织', 'org:edit': '编辑组织',
   'stats:view': '查看统计', 'stats:export': '导出统计', 'audit:view': '查看审计', 'config:manage': '系统配置', 'data:export_sensitive': '敏感数据导出',

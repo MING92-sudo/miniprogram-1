@@ -10,12 +10,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PermissionMatrixV2Test {
 
     @Test
-    void canonicalCapabilitiesAreEightyFour() {
-        assertEquals(84, PermissionMatrix.canonicalCapabilities().size());
+    void canonicalCapabilitiesCount() {
+        assertEquals(85, PermissionMatrix.canonicalCapabilities().size());
         assertTrue(PermissionMatrix.canonicalCapabilities().contains("handover:view"));
         assertTrue(PermissionMatrix.canonicalCapabilities().contains("contract:view"));
         assertTrue(PermissionMatrix.canonicalCapabilities().contains("record:spotcheck"));
         assertTrue(PermissionMatrix.canonicalCapabilities().contains("user:reset_password"));
+        assertTrue(PermissionMatrix.canonicalCapabilities().contains("user:signature"));
+    }
+
+    @Test
+    void userSignaturePermission() {
+        assertEquals(PermissionMatrix.TriState.Y, PermissionMatrix.state("PLATFORM_ADMIN", "user:signature"));
+        assertEquals(PermissionMatrix.TriState.DENY, PermissionMatrix.state("LEADER", "user:signature"));
+        assertEquals(PermissionMatrix.TriState.DENY, PermissionMatrix.state("WORKER", "user:signature"));
     }
 
     @Test
@@ -80,7 +88,7 @@ class PermissionMatrixV2Test {
             assertEquals(PermissionMatrix.TriState.DENY, PermissionMatrix.state("CLIENT_ADMIN", code), code);
             assertEquals(PermissionMatrix.TriState.DENY, PermissionMatrix.state("CLIENT_SIGNER", code), code);
         }
-        assertEquals(84, PermissionMatrix.canonicalCapabilities().size()); // 外接建档两码移除，其他码不变
+        assertEquals(85, PermissionMatrix.canonicalCapabilities().size()); // 新增 user:signature，其他码不变
         assertEquals(PermissionMatrix.TriState.Y, PermissionMatrix.state("SYS_ADMIN", "client:user_manage")); // SA 全 Y 保留
     }
 

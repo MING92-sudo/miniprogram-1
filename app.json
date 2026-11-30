@@ -88,8 +88,7 @@
         "pages/checkin/index",
         "pages/checkout/index",
         "pages/record-detail/index",
-        "pages/plan/index",
-        "pages/record-sign/index"
+        "pages/plan/index"
       ]
     }
   ],
