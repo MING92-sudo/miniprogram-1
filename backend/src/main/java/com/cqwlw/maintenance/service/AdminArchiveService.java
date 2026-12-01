@@ -54,7 +54,6 @@ public class AdminArchiveService {
     private final EmployeeMapper employeeMapper;
     private final SysUserRoleMapper userRoleMapper;
     private final ElevatorMapper elevatorMapper;
-    private final PhoneMutexService phoneMutexService;
     private final WorkOrderMapper workOrderMapper;
     private final PlatformClient platformClient;
     /** 组织树（调人校验：目标班组必须等于某个 status≠DISABLED 的 TEAM 节点名） */
@@ -94,7 +93,6 @@ public class AdminArchiveService {
     public AdminArchiveService(CompanyMapper companyMapper, UseUnitMapper useUnitMapper,
                                EmployeeMapper employeeMapper, SysUserRoleMapper userRoleMapper,
                                ElevatorMapper elevatorMapper,
-                               PhoneMutexService phoneMutexService,
                                WorkOrderMapper workOrderMapper, PlatformClient platformClient,
                                SysOrgMapper sysOrgMapper, AuditLogService auditLogService) {
         this.companyMapper = companyMapper;
@@ -102,7 +100,6 @@ public class AdminArchiveService {
         this.employeeMapper = employeeMapper;
         this.userRoleMapper = userRoleMapper;
         this.elevatorMapper = elevatorMapper;
-        this.phoneMutexService = phoneMutexService;
         this.workOrderMapper = workOrderMapper;
         this.platformClient = platformClient;
         this.sysOrgMapper = sysOrgMapper;
@@ -137,7 +134,6 @@ public class AdminArchiveService {
         if (body.get("workMenegerPhone") != null) {
             c.workMenegerPhone = str(body, "workMenegerPhone");
         }
-        requireNoConflict(phoneMutexService.checkCompany(c.workMenegerPhone));
         requireCompanyForReport(c);
         // 先查平台再落库：避免 2.2 失败时留下「新信用代码 + 旧主体ID」的中间态
         boolean organizationCodeChanged = !create
@@ -210,7 +206,6 @@ public class AdminArchiveService {
         UseUnit u = new UseUnit();
         u.id = Ids.next("uu");
         applyUseUnit(u, body);
-        requireNoConflict(phoneMutexService.checkUseUnit(u.id, u.unitPrincipalPhone, u.elevatorAdministerPhone));
         requireUseUnitForReport(u);
         useUnitMapper.insert(u);
         String platformSync = syncUseUnitAfterWrite(u);
@@ -225,7 +220,6 @@ public class AdminArchiveService {
             throw new BizException(1404, "使用单位不存在");
         }
         applyUseUnit(u, body);
-        requireNoConflict(phoneMutexService.checkUseUnit(u.id, u.unitPrincipalPhone, u.elevatorAdministerPhone));
         requireUseUnitForReport(u);
         useUnitMapper.updateById(u);
         String platformSync = syncUseUnitAfterWrite(u);
@@ -329,7 +323,6 @@ public class AdminArchiveService {
         if (dup != null && dup > 0) {
             throw new BizException(422, "账号已存在：" + account);
         }
-        requireNoConflict(phoneMutexService.checkEmployee(null, role, phone));
         Employee e = new Employee();
         e.id = Ids.next("emp");
         e.name = name;
@@ -581,7 +574,6 @@ public class AdminArchiveService {
         if (!str(body, "password").isBlank()) {
             e.passwordHash = encoder.encode(str(body, "password"));
         }
-        requireNoConflict(phoneMutexService.checkEmployee(e.id, e.role, e.phone));
         requirePlatformIdAvailable(e.platformId, e.id);
         employeeMapper.updateById(e);
         // 空平台 ID 统一存 NULL：updateById 跳过 null，必须显式清除；唯一索引只约束非空 ID。
@@ -1286,13 +1278,6 @@ public class AdminArchiveService {
             return out.toByteArray();
         } catch (Exception e) {
             throw new BizException(500, "二维码生成失败：" + e.getMessage());
-        }
-    }
-
-    private static void requireNoConflict(List<Map<String, Object>> conflicts) {
-        if (conflicts != null && !conflicts.isEmpty()) {
-            throw new BizException(1002, "手机号互斥冲突，请核对角色分配（docs/01 §3.2.4）",
-                    Map.of("conflicts", conflicts));
         }
     }
 

@@ -7,8 +7,7 @@
       <div class="card-head"><h3><svg class="ic" aria-hidden="true"><use href="#i-building" /></svg>维保单位档案</h3></div>
       <div class="card-body">
         <RuleNote icon="alert" class="mb8">
-          维保经理姓名 / 手机 = 监管平台 2.6 上报必传项（workMenegerName / workMenegerPhone，规范原文拼写如此）。
-          手机与使用单位负责人、安全管理员、维保人员 1/2 五类互斥（冲突 1002）。应急电话按电梯档案逐台维护，不在此处。
+          维保经理姓名 / 手机 = 监管平台 2.6 上报必传项（workMenegerName / workMenegerPhone，规范原文拼写如此）。应急电话按电梯档案逐台维护，不在此处。
         </RuleNote>
         <div class="form-grid">
           <FormField label="维保单位名称" required :error="errors.name">
@@ -21,7 +20,7 @@
             <input v-model="form.workMenegerName" class="ctl" :disabled="!editing" placeholder="2.6 上报 workMenegerName" />
           </FormField>
           <FormField label="维保经理手机" required :error="errors.workMenegerPhone">
-            <input v-model="form.workMenegerPhone" class="ctl mono" :disabled="!editing" placeholder="11 位手机号，与其他四类人员互斥" />
+            <input v-model="form.workMenegerPhone" class="ctl mono" :disabled="!editing" placeholder="11 位手机号" />
           </FormField>
           <FormField label="平台主体 ID（只读）">
             <input :value="form.entityId || '—'" class="ctl mono" disabled />

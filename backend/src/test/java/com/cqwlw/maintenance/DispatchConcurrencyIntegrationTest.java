@@ -454,7 +454,7 @@ class DispatchConcurrencyIntegrationTest {
                 new com.cqwlw.maintenance.service.AdminArchiveService(
                         mock(com.cqwlw.maintenance.mapper.CompanyMapper.class), mock(UseUnitMapper.class),
                         mock(EmployeeMapper.class), mock(com.cqwlw.maintenance.mapper.SysUserRoleMapper.class),
-                        elevators, mock(com.cqwlw.maintenance.service.PhoneMutexService.class), orders,
+                        elevators, orders,
                         mock(com.cqwlw.maintenance.service.PlatformClient.class),
                         mock(com.cqwlw.maintenance.mapper.SysOrgMapper.class),
                         mock(com.cqwlw.maintenance.service.AuditLogService.class));

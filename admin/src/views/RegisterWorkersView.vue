@@ -33,12 +33,12 @@
       </DataTable>
     </div>
 
-    <!-- 平台登记成功但本地未建号（如手机号互斥）：警示而非绿色成功，避免误以为账号已开通 -->
+    <!-- 平台登记成功但本地未建号：警示而非绿色成功，避免误以为账号已开通 -->
     <div class="alert-strip as-sig mt16" v-if="registerResult && registerResult.employeeCreated === false">
       <svg class="ic" aria-hidden="true"><use href="#i-alert" /></svg>
       <div>
         <b>平台登记成功 · 本地账号未开通</b>
-        <span>{{ registerResult.employeeCreateReason || '本地建档未完成' }} · 可在「账号管理 → 新增用户」补开（同一手机号不能同时担任互斥角色）</span>
+        <span>{{ registerResult.employeeCreateReason || '本地建档未完成' }} · 可在「账号管理 → 新增用户」补开</span>
         <span v-if="registerResult.platformBackfill"> · 2.5 全量回填：平台 {{ registerResult.platformBackfill.platformWorkers ?? '—' }} 人 / 本地回填 {{ registerResult.platformBackfill.synced ?? '—' }} 人 / 冲突 {{ registerResult.platformBackfill.ambiguous ?? '—' }} 人（{{ registerResult.platformBackfill.status || '' }}）</span>
       </div>
       <span class="as-link" @click="registerResult = null">关闭</span>
@@ -90,7 +90,7 @@
             <span v-if="registerModel.certificateFileName" class="fhelp">已选择：{{ registerModel.certificateFileName }}</span>
           </FormField>
         </div>
-        <div class="fhelp mt8">证书文件为平台 2.4 必传项（PDF，≤20M）。确认建档后，平台 2.4 登记成功即自动生成本地维保账号（仅「建立」；「终止」只解除绑定，不建号），并调 2.5 查询整个单位所有绑定人员回填平台ID（手机号与维保经理等互斥角色重复时不会建号，结果会明确提示）。</div>
+        <div class="fhelp mt8">证书文件为平台 2.4 必传项（PDF，≤20M）。确认建档后，平台 2.4 登记成功即自动生成本地维保账号（仅「建立」；「终止」只解除绑定，不建号），并调 2.5 查询整个单位所有绑定人员回填平台ID。</div>
       </Form>
     </Modal>
 

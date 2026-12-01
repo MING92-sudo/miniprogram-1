@@ -156,8 +156,8 @@ describe('RegisterWorkersView 平台建档幂等（Task 20）', () => {
     expect(postedKey(http.post.mock.calls[1])).not.toBe(postedKey(http.post.mock.calls[0]))
   })
 
-  it('平台登记成功但本地未建号（手机号互斥）时显示警示而非已开通账号', async () => {
-    http.post.mockResolvedValue({ employeeCreated: false, account: '13800000001', employeeCreateReason: '手机号互斥（1002）：该手机号已是 维保经理' })
+  it('平台登记成功但本地未建号时显示警示而非已开通账号', async () => {
+    http.post.mockResolvedValue({ employeeCreated: false, account: '13800000001', employeeCreateReason: '本地建档失败：手机号格式不正确' })
     const { wrapper, modal } = await mountModal()
     await fillForm(modal)
     modal.vm.$emit('confirm')
@@ -166,7 +166,7 @@ describe('RegisterWorkersView 平台建档幂等（Task 20）', () => {
     expect(http.post).toHaveBeenCalledTimes(1)
     const text = wrapper.text()
     expect(text).toContain('本地账号未开通')
-    expect(text).toContain('维保经理')
+    expect(text).toContain('手机号格式不正确')
     expect(text).toContain('账号管理 → 新增用户')
     expect(text).not.toContain('已开通维保账号')
     expect(wrapper.findAll('.alert-strip.as-sig').some(w => w.text().includes('本地账号未开通'))).toBe(true)

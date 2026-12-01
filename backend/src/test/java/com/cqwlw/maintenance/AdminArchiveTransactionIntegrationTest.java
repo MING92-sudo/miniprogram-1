@@ -13,7 +13,6 @@ import com.cqwlw.maintenance.mapper.UseUnitMapper;
 import com.cqwlw.maintenance.mapper.WorkOrderMapper;
 import com.cqwlw.maintenance.service.AdminArchiveService;
 import com.cqwlw.maintenance.service.AuditLogService;
-import com.cqwlw.maintenance.service.PhoneMutexService;
 import com.cqwlw.maintenance.service.PlatformClient;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
@@ -237,7 +236,7 @@ class AdminArchiveTransactionIntegrationTest {
         UseUnitMapper units = sqlSession.getMapper(UseUnitMapper.class);
         EmployeeMapper employees = sqlSession.getMapper(EmployeeMapper.class);
         AdminArchiveService service = new AdminArchiveService(companies, units, employees, roles, elevators,
-                new PhoneMutexService(companies, units, employees), sqlSession.getMapper(WorkOrderMapper.class),
+                sqlSession.getMapper(WorkOrderMapper.class),
                 mock(PlatformClient.class), sqlSession.getMapper(SysOrgMapper.class), mock(AuditLogService.class));
         service.setClientAccountMapper(accounts);
         service.setMaintainRecordMapper(records);

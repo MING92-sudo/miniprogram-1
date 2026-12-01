@@ -72,7 +72,7 @@ class AdminScheduleServiceTest {
         ChecklistService checklistService = new ChecklistService();
         checklistService.load();
         service = new AdminScheduleService(planMapper, delayMapper, orderMapper, elevatorMapper,
-                employeeMapper, useUnitMapper, companyMapper, recordMapper, messageMapper,
+                employeeMapper, useUnitMapper, recordMapper, messageMapper,
                 checklistService, new OrderNoIssuer(orderMapper), snapshots);
 
         Company c = new Company();
@@ -217,23 +217,6 @@ class AdminScheduleServiceTest {
         BizException e = assertThrows(BizException.class,
                 () -> service.assign("pl_1", "emp_w", "", ""));
         assertEquals(1004, e.getCode());
-    }
-
-    @Test
-    void assignRejectsMutexWithAssistantAndManager1007() {
-        stubPlanAndElevator();
-        when(employeeMapper.selectById("emp_w")).thenReturn(
-                employee("emp_w", "张伟", "13800000001", "WORKER", "990001", "2027-11-05"));
-        // 同手机号
-        when(employeeMapper.selectById("emp_a")).thenReturn(
-                employee("emp_a", "李强", "13800000001", "WORKER", "990003", "2028-02-13"));
-        assertEquals(1007, assertThrows(BizException.class,
-                () -> service.assign("pl_1", "emp_w", "emp_a", "")).getCode());
-        // 与维保经理同号
-        when(employeeMapper.selectById("emp_a")).thenReturn(
-                employee("emp_a", "李强", "13700000000", "WORKER", "990003", "2028-02-13"));
-        assertEquals(1007, assertThrows(BizException.class,
-                () -> service.assign("pl_1", "emp_w", "emp_a", "")).getCode());
     }
 
     @Test

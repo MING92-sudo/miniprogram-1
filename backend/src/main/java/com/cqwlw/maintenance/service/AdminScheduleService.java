@@ -37,7 +37,6 @@ public class AdminScheduleService {
     private final ElevatorMapper elevatorMapper;
     private final EmployeeMapper employeeMapper;
     private final UseUnitMapper useUnitMapper;
-    private final com.cqwlw.maintenance.mapper.CompanyMapper companyMapper;
     private final com.cqwlw.maintenance.mapper.MaintainRecordMapper recordMapper;
     private final com.cqwlw.maintenance.mapper.MessageMapper messageMapper;
     private final ChecklistService checklistService;
@@ -47,7 +46,6 @@ public class AdminScheduleService {
     public AdminScheduleService(MaintainPlanMapper planMapper, PlanDelayMapper delayMapper,
                                 WorkOrderMapper orderMapper, ElevatorMapper elevatorMapper,
                                 EmployeeMapper employeeMapper, UseUnitMapper useUnitMapper,
-                                com.cqwlw.maintenance.mapper.CompanyMapper companyMapper,
                                 com.cqwlw.maintenance.mapper.MaintainRecordMapper recordMapper,
                                 com.cqwlw.maintenance.mapper.MessageMapper messageMapper,
                                 ChecklistService checklistService, OrderNoIssuer orderNoIssuer,
@@ -58,7 +56,6 @@ public class AdminScheduleService {
         this.elevatorMapper = elevatorMapper;
         this.employeeMapper = employeeMapper;
         this.useUnitMapper = useUnitMapper;
-        this.companyMapper = companyMapper;
         this.recordMapper = recordMapper;
         this.messageMapper = messageMapper;
         this.checklistService = checklistService;
@@ -188,7 +185,6 @@ public class AdminScheduleService {
         Employee assistant = assistantId == null || assistantId.isBlank()
                 ? null : assignable(assistantId, "配合人员");
 
-        checkDispatchMutex(principal, assistant);
         checkCert(principal, date);
         if (assistant != null) {
             checkCert(assistant, date);
@@ -364,11 +360,6 @@ public class AdminScheduleService {
                         e.name + " 当日已有 " + sameDay + " 单待执行"));
             }
         }
-        if (principal != null && assistant != null
-                && notBlank(principal.phone) && principal.phone.equals(assistant.phone)) {
-            conflicts.add(Map.of("type", "PHONE_MUTEX", "code", 1007,
-                    "message", "主检人与配合人员手机号相同（docs/01 §3.2.4 ④）"));
-        }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("conflicts", conflicts);
         out.put("blocking", conflicts.stream().anyMatch(c -> ((Number) c.getOrDefault("code", 0)).intValue() != 0));
@@ -431,25 +422,6 @@ public class AdminScheduleService {
                 && TimeUtil.parseDate(e.workEndDate).isBefore(planDate)) {
             throw new BizException(1007, "配置冲突：" + e.name + " 证件有效期至 " + e.workEndDate
                     + "，早于计划日期 " + TimeUtil.formatDate(planDate));
-        }
-    }
-
-    private void checkDispatchMutex(Employee principal, Employee assistant) {
-        if (assistant != null && notBlank(principal.phone) && principal.phone.equals(assistant.phone)) {
-            throw new BizException(1007, "配置冲突：主检人（" + principal.name + "）与配合人员（"
-                    + assistant.name + "）手机号相同，请改派");
-        }
-        var company = companyMapper.selectList(null).stream().findFirst().orElse(null);
-        String managerPhone = company == null ? null : company.workMenegerPhone;
-        if (managerPhone != null && !managerPhone.isBlank()) {
-            if (managerPhone.equals(principal.phone)) {
-                throw new BizException(1007, "配置冲突：主检人（" + principal.name
-                        + "）手机号与维保经理相同，请改派");
-            }
-            if (assistant != null && managerPhone.equals(assistant.phone)) {
-                throw new BizException(1007, "配置冲突：配合人员（" + assistant.name
-                        + "）手机号与维保经理相同，请改派");
-            }
         }
     }
 

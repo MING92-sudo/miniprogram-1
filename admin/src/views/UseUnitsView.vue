@@ -24,7 +24,7 @@
       </DataTable>
     </div>
 
-    <RuleNote class="mt12">使用单位负责人与安全管理员手机不可相同（平台 V1.5 2.6 互斥口径）。平台 2.7 回填的手机号若为脱敏值，请在此补录真实号码。单位主体ID 通过「监管平台同步」拉取，本页不手工维护。</RuleNote>
+    <RuleNote class="mt12">平台 2.7 回填的手机号若为脱敏值，请在此补录真实号码。单位主体ID 通过「监管平台同步」拉取，本页不手工维护。</RuleNote>
 
     <!-- 详情抽屉 -->
     <Drawer :open="!!detail" :title="detail?.unitName || ''" sub="使用单位档案" note="client:edit" @close="detail = null">
@@ -304,9 +304,6 @@ function openEdit(row) {
   showForm.value = true
 }
 function conflictMessage(e) {
-  if (e && e.code === 1002 && Array.isArray(e.data && e.data.conflicts) && e.data.conflicts.length) {
-    return '手机号互斥：' + e.data.conflicts.join('；')
-  }
   return (e && e.message) || '保存失败'
 }
 function syncHint(s) {

@@ -9,7 +9,6 @@ import com.cqwlw.maintenance.mapper.EmployeeMapper;
 import com.cqwlw.maintenance.mapper.UseUnitMapper;
 import com.cqwlw.maintenance.mapper.WorkOrderMapper;
 import com.cqwlw.maintenance.service.AdminArchiveService;
-import com.cqwlw.maintenance.service.PhoneMutexService;
 import com.cqwlw.maintenance.service.PlatformClient;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -33,12 +32,10 @@ class EmployeeRoleAssignmentTest {
     private final EmployeeMapper employeeMapper = mock(EmployeeMapper.class);
 
     private AdminArchiveService service() {
-        PhoneMutexService phoneMutex = mock(PhoneMutexService.class);
-        when(phoneMutex.checkEmployee(any(), anyString(), anyString())).thenReturn(List.of());
         when(employeeMapper.selectCount(any())).thenReturn(0L);
         return new AdminArchiveService(mock(CompanyMapper.class), mock(UseUnitMapper.class),
                 employeeMapper, mock(com.cqwlw.maintenance.mapper.SysUserRoleMapper.class),
-                mock(ElevatorMapper.class), phoneMutex,
+                mock(ElevatorMapper.class),
                 mock(WorkOrderMapper.class), mock(PlatformClient.class),
                 mock(com.cqwlw.maintenance.mapper.SysOrgMapper.class),
                 mock(com.cqwlw.maintenance.service.AuditLogService.class));
@@ -127,11 +124,9 @@ class EmployeeRoleAssignmentTest {
     void createEmployeeWritesPrimaryRoleRow() {
         com.cqwlw.maintenance.mapper.SysUserRoleMapper roleMapper =
                 mock(com.cqwlw.maintenance.mapper.SysUserRoleMapper.class);
-        PhoneMutexService phoneMutex = mock(PhoneMutexService.class);
-        when(phoneMutex.checkEmployee(any(), anyString(), anyString())).thenReturn(List.of());
         when(employeeMapper.selectCount(any())).thenReturn(0L);
         AdminArchiveService svc = new AdminArchiveService(mock(CompanyMapper.class), mock(UseUnitMapper.class),
-                employeeMapper, roleMapper, mock(ElevatorMapper.class), phoneMutex,
+                employeeMapper, roleMapper, mock(ElevatorMapper.class),
                 mock(WorkOrderMapper.class), mock(PlatformClient.class),
                 mock(com.cqwlw.maintenance.mapper.SysOrgMapper.class),
                 mock(com.cqwlw.maintenance.service.AuditLogService.class));

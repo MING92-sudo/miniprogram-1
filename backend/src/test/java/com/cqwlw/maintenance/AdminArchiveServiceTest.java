@@ -12,7 +12,6 @@ import com.cqwlw.maintenance.mapper.UseUnitMapper;
 import com.cqwlw.maintenance.mapper.WorkOrderMapper;
 import com.cqwlw.maintenance.entity.Elevator;
 import com.cqwlw.maintenance.service.AdminArchiveService;
-import com.cqwlw.maintenance.service.PhoneMutexService;
 import com.cqwlw.maintenance.service.PlatformClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,7 +45,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** 档案维护：1002 互斥冲突必须携带 data.conflicts[] 且不落库； */
+/** 档案维护：建档/编辑的字段落库与平台同步；号码互斥已移除（平台不校验），账号唯一性仍由 ClientAccountService 拦截。 */
 class AdminArchiveServiceTest {
 
     private CompanyMapper companyMapper;
@@ -99,7 +98,6 @@ class AdminArchiveServiceTest {
         platformClient = mock(PlatformClient.class);
         service = new AdminArchiveService(companyMapper, useUnitMapper,
                 employeeMapper, userRoleMapper, elevatorMapper,
-                new PhoneMutexService(companyMapper, useUnitMapper, employeeMapper),
                 workOrderMapper, platformClient, sysOrgMapper, auditLogService);
         service.setClientAccountMapper(clientAccountMapper);
         service.setMaintainRecordMapper(maintainRecordMapper);
@@ -206,21 +204,6 @@ class AdminArchiveServiceTest {
         assertEquals("", rows.get(0).get("regionName"));
         verify(useUnitMapper, never()).selectById(anyString());
         verify(useUnitMapper, never()).selectList(any());
-    }
-
-    @Test
-    void createUseUnitRejectsMutexConflictWithConflictsPayload() {
-        Map<String, Object> result = null;
-        BizException e = assertThrows(BizException.class, () -> service.createUseUnit(Map.of(
-                "unitName", "新物业",
-                "organizationCode", "91500000TEST0001X",
-                "unitPrincipalPhone", "13930003002",   // 与既有使用单位负责人同号
-                "elevatorAdministerPhone", "13800000001" // 与维保人员同号
-        )));
-        assertEquals(1002, e.getCode());
-        // 负责人与其他单位负责人同号=同角色不算冲突；安全管理员撞维保人员 → 1 组冲突
-        assertEquals(1, ((List<?>) e.getData().get("conflicts")).size());
-        verify(useUnitMapper, never()).insert(any(UseUnit.class));
     }
 
     @Test
@@ -876,18 +859,6 @@ class AdminArchiveServiceTest {
         assertEquals(422, e.getCode());
         assertTrue(e.getMessage().contains("注册代码"), e.getMessage());
         verify(elevatorMapper, never()).updateById(any(Elevator.class));
-    }
-
-    @Test
-    void updateCompanyRunsMutexCheckOnManagerPhone() {
-        when(companyMapper.updateById(any(Company.class))).thenReturn(1);
-        Map<String, Object> row = service.updateCompany(Map.of(
-                "workMenegerName", "赵敏", "workMenegerPhone", "13700000099"));
-        assertEquals("13700000099", row.get("workMenegerPhone"));
-        // 与维保人员同号 → 1002
-        BizException e = assertThrows(BizException.class, () -> service.updateCompany(
-                Map.of("workMenegerPhone", "13800000001")));
-        assertEquals(1002, e.getCode());
     }
 
     /** 维保单位保存后自动查平台主体ID（2.2），平台名称覆盖本地并标注同步结果 */
