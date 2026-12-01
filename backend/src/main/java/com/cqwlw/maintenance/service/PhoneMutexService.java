@@ -2,14 +2,11 @@ package com.cqwlw.maintenance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cqwlw.maintenance.auth.AdminRoles;
-import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.entity.Company;
-import com.cqwlw.maintenance.entity.Elevator;
 import com.cqwlw.maintenance.entity.Employee;
 import com.cqwlw.maintenance.entity.UseUnit;
 import com.cqwlw.maintenance.mapper.CompanyMapper;
 import com.cqwlw.maintenance.mapper.EmployeeMapper;
-import com.cqwlw.maintenance.mapper.ElevatorMapper;
 import com.cqwlw.maintenance.mapper.UseUnitMapper;
 import org.springframework.stereotype.Service;
 
@@ -133,44 +130,6 @@ public class PhoneMutexService {
         return findConflicts(parties);
     }
 
-    public List<Map<String, Object>> checkWorkOrder(String workerPlatformId, String assistantPlatformId,
-                                                    Elevator el) {
-        List<Party> parties = new ArrayList<>();
-        if (el != null) {
-            UseUnit uu = el.useUnitId == null ? null : useUnitMapper.selectById(el.useUnitId);
-            if (uu != null && nz(uu.unitPrincipalPhone) != null) {
-                parties.add(new Party("使用单位负责人", uu.unitName, uu.unitPrincipalPhone));
-            }
-            String adminPhone = nz(el.elevatorAdministerPhone) != null
-                    ? el.elevatorAdministerPhone : (uu == null ? null : uu.elevatorAdministerPhone);
-            if (nz(adminPhone) != null) {
-                parties.add(new Party("使用单位安全管理员", uu == null ? "" : uu.unitName, adminPhone));
-            }
-        }
-        Company c = companyMapper.selectList(null).stream().findFirst().orElse(null);
-        if (c != null && nz(c.workMenegerPhone) != null) {
-            parties.add(new Party("维保经理", c.name, c.workMenegerPhone));
-        }
-        addWorkerParty(parties, "维保人员1", workerPlatformId);
-        addWorkerParty(parties, "维保人员2", assistantPlatformId);
-        return findConflicts(parties);
-    }
-
-    /** 按平台人员ID强关联本人手机号（与 2.6 recorderPhone 取数同口径）；解析不到则跳过，不误报 */
-    private void addWorkerParty(List<Party> parties, String role, String platformId) {
-        if (nz(platformId) == null) {
-            return;
-        }
-        List<Employee> matches = employeeMapper.selectList(new LambdaQueryWrapper<Employee>()
-                .eq(Employee::getPlatformId, platformId));
-        if (matches.size() != 1) {
-            throw new BizException(422, "平台人员ID必须唯一关联一名员工: " + role);
-        }
-        Employee e = matches.get(0);
-        if (e != null && nz(e.phone) != null) {
-            parties.add(new Party(role, e.name, e.phone));
-        }
-    }
 
     private static String roleOf(String role) {
         if (role == null) {

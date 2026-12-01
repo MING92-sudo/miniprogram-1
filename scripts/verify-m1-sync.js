@@ -3,8 +3,7 @@ const path = require('path')
 const ROOT = path.join(__dirname, '..')
 const ENDPOINTS = [
   ['GET', '/me/menus'],
-  ['POST', '/work-orders/:id/signature-refuse'],
-  ['POST', '/work-orders/:id/review'],
+  // signature-refuse / review 端点已于 bb7a8ca「清理死代码与孤儿权限」从 services 移除，同步收缩门禁清单
   ['POST', '/work-orders/:id/sign-request'],
   ['GET', '/work-orders/:id/archive'],
   ['GET', '/work-orders/:id/partner-candidates'],

@@ -89,13 +89,6 @@ public class WorkOrderService {
         this.tenantSnapshotService = tenantSnapshotService;
     }
 
-    private PhoneMutexService phoneMutexService;
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setPhoneMutexService(PhoneMutexService phoneMutexService) {
-        this.phoneMutexService = phoneMutexService;
-    }
-
     /** 与其它审计点「失败吞异常」口径不同：退回池审计是清库前唯一留证，属合规关键证据——未注入时退回池 fail-closed（500），绝不静默清库丢审计。 */
     private AuditLogService auditLogService;
 
@@ -118,19 +111,6 @@ public class WorkOrderService {
         }
         com.cqwlw.maintenance.entity.Region r = regionMapper.selectById(regionId);
         return r == null ? "" : nz(r.name);
-    }
-
-    /** 未注入校验服务时跳过（兼容旧测试）。 */
-    private void requirePhoneMutexForOrder(WorkOrder o, Elevator el) {
-        if (phoneMutexService == null) {
-            return;
-        }
-        List<Map<String, Object>> conflicts = phoneMutexService.checkWorkOrder(
-                o.workerPlatformId, o.assistantPlatformId, el);
-        if (!conflicts.isEmpty()) {
-            throw new BizException(1002, "手机号互斥冲突：本次维保作业的五个角色手机号存在重复，请核对档案后再作业（docs/01 §3.2.4）",
-                    Map.of("conflicts", conflicts));
-        }
     }
 
     public WorkOrderService(WorkOrderMapper orderMapper, ElevatorMapper elevatorMapper,
@@ -486,7 +466,6 @@ public class WorkOrderService {
             throw new BizException(422, "签到定位坐标非法，请重新获取真实位置");
         }
         Elevator el = elevatorMapper.selectById(o.elevatorId);
-        requirePhoneMutexForOrder(o, el);
         if (!isBlank(o.workerPlatformId)) {
             requirePrincipal(o, empId == null ? null : scopeService.require(empId));
         }
@@ -983,7 +962,6 @@ public class WorkOrderService {
             throw new BizException(1404, "电梯档案不存在，无法上传维保记录");
         }
         DeviceProfileValidator.requireForRecord(el);
-        requirePhoneMutexForOrder(o, el);
 
         String expectedOriginalRecordId = isBlank(o.originalRecordId) ? null : o.originalRecordId;
         boolean rework = expectedOriginalRecordId != null;
