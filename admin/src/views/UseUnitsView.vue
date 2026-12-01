@@ -311,9 +311,6 @@ function syncHint(s) {
 }
 async function submit() {
   if (!formRef.value.validate()) return
-  if (model.value.unitPrincipalPhone.trim() === model.value.elevatorAdministerPhone.trim()) {
-    toast.error('负责人手机与安全管理员手机不可相同'); return
-  }
   const body = {
     unitName: model.value.unitName.trim(), organizationCode: model.value.organizationCode.trim(),
     unitPrincipal: model.value.unitPrincipal.trim(), unitPrincipalPhone: model.value.unitPrincipalPhone.trim(),
