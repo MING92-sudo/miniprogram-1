@@ -39,9 +39,9 @@
 - 照片/签名统一走 `services/upload.js` 与 `pages/common/watermark-camera|signature`；不引入新 UI 框架。
 
 ### 5.2 后端
-- Java 17 / Spring Boot 3.3.4；统一 `ApiResponse`；配置经环境变量注入；容器端口 80。
-- Flyway 只追加新版本，不得修改已执行过的迁移；写操作先校验（归属/状态/参数）后落库，失败不留半成品。
-- 平台 token 缓存 TTL = `expires_in − 60s`，401 清缓存重登重试 1 次；改业务规则必须补同包单测（尤其签到/签退/动态码/派单/上报）。
+- Java 17 / Spring Boot 3.5.16（以 `backend/pom.xml` 为准）；统一 `ApiResponse`；配置经环境变量注入；容器端口 80。
+- Flyway 只追加新版本，不得修改已执行过的迁移；写操作先校验（归属/状态/参数）后落库，失败不留半成品；打包前 `mvn clean`，避免 `target/classes` 迁移副本触发 `MigrationIntegrityTest`。
+- 平台 token 缓存 TTL = `expires_in − 60s`；401 清缓存重登重试一次仅限查询类，2.3/2.4/2.6/2.8 写请求绝不重放（见 `docs/00-项目摘要.md` §4）；动态码链路已移除，改业务规则仍须补同包单测（签到/签退/派单/上报）。
 
 ### 5.3 管理端
 - Vue3 + Vite + 自建组件库（`admin/src/ui/`）；不引新 UI 框架；权限以后端强校验为准，前端隐藏只是体验优化。
@@ -58,12 +58,12 @@
 |---|---|
 | 小程序根目录 | `npm run lint` |
 | `admin/` | `npm run lint && npm test && npm run build`（Windows esbuild `Access is denied` → `TMP/TEMP` 指向 `admin/.tmp-build`） |
-| `backend/` | `mvn test` |
+| `backend/` | `mvn clean test`（先 clean 避免 `target/classes` 旧迁移副本） |
 | 签到/派单/模板链路 | 另跑 `node scripts/verify-dispatch.js`、`node scripts/verify-templates.js`；改移交查验模板（mock `HANDOVER_TEMPLATE` 或后端 `HandoverChecklistTemplate`）另跑 `node scripts/verify-handover-template.js` |
 
 - 小程序链路人工走查：登录 → 签到（主/配合分别）→ 清单 → 签退 → 记录预览；改离线队列补飞行模式断网补传。
 - 平台写接口（2.3/2.4/2.6/2.8）会产生**真实监管数据**，跑 `scripts/*.ps1` 前必须确认。
-- CI（`.github/workflows/backend-build.yml`）四道门禁全跑：后端 `mvn test`、`verify-dispatch/templates/handover-template`、根 lint、admin lint/test/build。
+- CI（`.github/workflows/backend-build.yml`）四道门禁全跑：后端 `mvn clean test`、全部 `node scripts/verify-*.js` 回归脚本、根 lint、admin lint/test/build。
 
 ## 7. Git
 

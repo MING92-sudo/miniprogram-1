@@ -41,62 +41,57 @@ function canCallContainer() {
     typeof wx !== 'undefined' && wx.cloud && typeof wx.cloud.callContainer === 'function')
 }
 
-function request(options) {
-  // Mock 模式：前端独立开发，全部请求走本地数据（config.useMock 开关）
-  if (config.useMock) {
-    const { mockRequest } = require('../mock/server')
-    return mockRequest(options)
-  }
-
+// 统一传输骨架：鉴权、幂等头、看门狗与响应信封只在这里处理一次。
+// 看门狗用于 callContainer 真机调试通道可能永不回调的场景，避免按钮永久 loading。
+function createTransport(options, send) {
   const {
-    url,
-    method = 'GET',
-    data,
-    header = {},
-    timeout,
-    needAuth = true,
-    idempotencyKey
+    header = {}, needAuth = true, method = 'GET', timeout, idempotencyKey,
+    token, json = true, idempotent = true
   } = options
+  const h = Object.assign(json ? { 'Content-Type': 'application/json' } : {}, header)
+  const authToken = token || (needAuth ? getToken() : '')
+  if (needAuth && authToken) {
+    h.Authorization = `Bearer ${authToken}`
+  }
+  const m = String(method).toUpperCase()
+  if (idempotent && ['POST', 'PUT', 'PATCH'].indexOf(m) > -1 && !h['X-Idempotency-Key']) {
+    h['X-Idempotency-Key'] = idempotencyKey || uuid()
+  }
+  const timeoutMs = timeout || config.requestTimeout
 
   return new Promise((resolve, reject) => {
-    const h = Object.assign({ 'Content-Type': 'application/json' }, header)
-    const token = getToken()
-    if (needAuth && token) {
-      h.Authorization = `Bearer ${token}`
-    }
-
-    const m = String(method).toUpperCase()
-    if (['POST', 'PUT', 'PATCH'].indexOf(m) > -1 && !h['X-Idempotency-Key']) {
-      h['X-Idempotency-Key'] = idempotencyKey || uuid()
-    }
-
-    const timeoutMs = timeout || config.requestTimeout
-    // 看门狗：真机调试通道下 callContainer 可能永不回调（平台限制），请求层必须自行 settle——否则登录页 logging 恒 true、按钮禁用且无任何提示。
     let settled = false
-    const timer = setTimeout(() => {
+    let timer = null
+    const settle = (fn) => {
       if (settled) return
       settled = true
-      reject({ code: -1, message: '请求超时，请检查网络后重试' })
+      if (timer) clearTimeout(timer)
+      fn()
+    }
+    timer = setTimeout(() => {
+      settle(() => reject({ code: -1, message: '请求超时，请检查网络后重试' }))
     }, timeoutMs + 2000)
-    const onSuccess = (res) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      handleResponse(res, resolve, reject, needAuth)
-    }
-    const onFail = (err) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      reject({ code: -1, message: (err && err.errMsg) || '网络异常' })
-    }
+    const onSuccess = (res) => settle(() => handleResponse(res, resolve, reject, needAuth))
+    const onFail = (err) => settle(() => reject({ code: -1, message: (err && err.errMsg) || '网络异常' }))
+    send({ h, method: m, timeoutMs, onSuccess, onFail })
+  })
+}
 
+function request(options) {
+  // Mock 模式：用与生产相同的信封解包，services 看到的成功数据形状一致
+  if (config.useMock) {
+    const { mockRequestEnveloped } = require('../mock/server')
+    return mockRequestEnveloped(options)
+  }
+
+  const { url, data } = options
+  return createTransport(options, ({ h, method, timeoutMs, onSuccess, onFail }) => {
     if (canCallContainer()) {
       h['X-WX-SERVICE'] = config.cloud.service
       wx.cloud.callContainer({
         config: { env: config.cloud.env },
         path: url,
-        method: m,
+        method,
         data,
         header: h,
         timeout: timeoutMs,
@@ -105,11 +100,10 @@ function request(options) {
       })
       return
     }
-
     // 本地/自建后端：普通 https（或开发者工具关闭域名校验的 localhost）
     wx.request({
       url: config.apiBaseUrl + url,
-      method: m,
+      method,
       data,
       header: h,
       timeout: timeoutMs,
@@ -131,4 +125,12 @@ function put(url, data, options) {
   return request(Object.assign({ url, method: 'PUT', data }, options))
 }
 
-module.exports = { request, get, post, put }
+function del(url, data, options) {
+  return request(Object.assign({ url, method: 'DELETE', data }, options))
+}
+
+function patch(url, data, options) {
+  return request(Object.assign({ url, method: 'PATCH', data }, options))
+}
+
+module.exports = { request, get, post, put, del, patch, createTransport }

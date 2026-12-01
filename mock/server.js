@@ -838,6 +838,13 @@ const routes = [
     r.serverNow = formatTime()
     return r
   }],
+  ['GET', '/work-orders/resolve-by-elevator', ({ query }) => {
+    const el = d.getElevatorByCode(query.elevatorCode)
+    if (!el) throw { code: 1404, message: '未识别的电梯二维码' }
+    const order = d.db.orders.find((o) => o.elevatorId === el.id && o.status !== 'DONE')
+    if (!order) throw { code: 1404, message: '该电梯暂无进行中的工单' }
+    return d.getOrder(order.id)
+  }],
   ['GET', '/work-orders/:id', ({ params }) => {
     const order = d.getOrder(params.id)
     if (!order) throw { code: 1404, message: '工单不存在' }
@@ -888,13 +895,6 @@ const routes = [
     }
     if (!any) throw { code: 422, message: '无可更新的设备信息' }
     return { ok: true }
-  }],
-  ['GET', '/work-orders/resolve-by-elevator', ({ query }) => {
-    const el = d.getElevatorByCode(query.elevatorCode)
-    if (!el) throw { code: 1404, message: '未识别的电梯二维码' }
-    const order = d.db.orders.find((o) => o.elevatorId === el.id && o.status !== 'DONE')
-    if (!order) throw { code: 1404, message: '该电梯暂无进行中的工单' }
-    return d.getOrder(order.id)
   }],
   ['POST', '/work-orders/:id/checkin', ({ params, body }) => {
     const o = findOr404(d.db.orders, params.id, '工单')
@@ -1762,4 +1762,18 @@ function mockRequest(options) {
   })
 }
 
-module.exports = { mockRequest }
+// 供 utils/request.js 在 mock 模式使用：把裸路由返回值包成生产信封，再按 handleResponse 同口径解包。
+// 直接调用 mockRequest 的验证脚本仍拿裸数据，避免改动既有脚本契约。
+function mockRequestEnveloped(options) {
+  return mockRequest(options).then(
+    (data) => ({ statusCode: 200, data: { code: 0, message: 'ok', data } }),
+    (err) => ({ statusCode: 200, data: { code: (err && err.code) || 500, message: (err && err.message) || 'Mock 错误' } })
+  ).then((res) => {
+    if (res.statusCode >= 200 && res.statusCode < 300 && res.data.code === 0) {
+      return res.data.data
+    }
+    throw { code: res.data.code, message: res.data.message }
+  })
+}
+
+module.exports = { mockRequest, mockRequestEnveloped, routes }

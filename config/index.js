@@ -13,9 +13,9 @@ const CLOUD = {
   service: 'springboot-l1ws'
 }
 
-const config = {
+const BASE = {
   env: ENV,
-  // ★ 前端独立开发开关：true = 全部接口走 mock/ 本地数据（无需后端）后端就绪联调时改为 false，services 层接口签名不变
+  // ★ 前端独立开发开关：true = 全部接口走 mock/ 本地数据（无需后端），services 层接口签名不变
   useMock: false,
   apiBaseUrl: API_BASE_URL[ENV],
   cloud: CLOUD,
@@ -23,6 +23,23 @@ const config = {
   uploadTimeout: 120000, // 文件上传 120s
   pageSize: 20, // 分页默认 size
   minWorkDurationMinutes: 30
+}
+
+// 非 release 包可从本地 storage 覆盖环境配置，避免为切 mock/本地后端改源码；生产忽略覆盖。
+function localOverride() {
+  try {
+    const version = wx.getAccountInfoSync().miniProgram.envVersion
+    if (version === 'release') return {}
+    return wx.getStorageSync('em_config_override') || {}
+  } catch (e) {
+    return {}
+  }
+}
+
+const override = localOverride()
+const config = Object.assign({}, BASE, override)
+if (override.cloud) {
+  config.cloud = Object.assign({}, BASE.cloud, override.cloud)
 }
 
 module.exports = config
