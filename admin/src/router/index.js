@@ -20,6 +20,7 @@ const RecordsView = () => import('../views/RecordsView.vue')
 const DispatchView = () => import('../views/DispatchView.vue')
 const OrderDetailView = () => import('../views/OrderDetailView.vue')
 const StatsView = () => import('../views/StatsView.vue')
+const ContractBillingView = () => import('../views/ContractBillingView.vue')
 const AuditView = () => import('../views/AuditView.vue')
 const MigrationIssuesView = () => import('../views/MigrationIssuesView.vue')
 const SettingsView = () => import('../views/SettingsView.vue')
@@ -42,6 +43,7 @@ export const routes = [
     { path: 'grants', redirect: '/roles?tab=grants' },
     { path: 'projects', component: ProjectsView, meta: { title: '项目管理', group: '项目管理', perm: 'project:view', permByTab: { contracts: 'contract:view' } } },
     { path: 'contracts', redirect: '/projects?tab=contracts' },
+    { path: 'billing', component: ContractBillingView, meta: { title: '收费账本', group: '项目管理', perm: 'contract:billing_view' } },
     { path: 'use-units', component: UseUnitsView, meta: { title: '使用单位档案', group: '公司管理', perm: 'client:edit' } },
     { path: 'elevators', component: ElevatorsView, meta: { title: '电梯台账', group: '电梯管理', perm: 'elevator:view' } },
     { path: 'elevator/:id', component: ElevatorDetailView, meta: { title: '电梯档案', group: '电梯管理', perm: 'elevator:view' } },

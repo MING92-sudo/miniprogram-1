@@ -11,9 +11,11 @@ class PermissionMatrixV2Test {
 
     @Test
     void canonicalCapabilitiesCount() {
-        assertEquals(84, PermissionMatrix.canonicalCapabilities().size());
+        assertEquals(86, PermissionMatrix.canonicalCapabilities().size());
         assertTrue(PermissionMatrix.canonicalCapabilities().contains("handover:view"));
         assertTrue(PermissionMatrix.canonicalCapabilities().contains("contract:view"));
+        assertTrue(PermissionMatrix.canonicalCapabilities().contains("contract:billing_view"));
+        assertTrue(PermissionMatrix.canonicalCapabilities().contains("contract:billing_edit"));
         assertTrue(PermissionMatrix.canonicalCapabilities().contains("record:spotcheck"));
         assertTrue(PermissionMatrix.canonicalCapabilities().contains("user:reset_password"));
         assertTrue(PermissionMatrix.canonicalCapabilities().contains("user:signature"));
@@ -40,6 +42,22 @@ class PermissionMatrixV2Test {
         // SYS_ADMIN 镜像 PLATFORM_ADMIN
         assertEquals(PermissionMatrix.state("PLATFORM_ADMIN", "config:manage"),
                 PermissionMatrix.state("SYS_ADMIN", "config:manage"));
+    }
+
+    @Test
+    void contractBillingPermissions() {
+        assertEquals(PermissionMatrix.TriState.Y,
+                PermissionMatrix.state("MAINT_BIZ", PermissionMatrix.CONTRACT_BILLING_VIEW));
+        assertEquals(PermissionMatrix.TriState.Y,
+                PermissionMatrix.state("MAINT_BIZ", PermissionMatrix.CONTRACT_BILLING_EDIT));
+        assertEquals(PermissionMatrix.TriState.C,
+                PermissionMatrix.state("MAINT_SUP", PermissionMatrix.CONTRACT_BILLING_VIEW));
+        assertEquals(PermissionMatrix.TriState.DENY,
+                PermissionMatrix.state("MAINT_SUP", PermissionMatrix.CONTRACT_BILLING_EDIT));
+        assertEquals(PermissionMatrix.TriState.C,
+                PermissionMatrix.state("LEADER", PermissionMatrix.CONTRACT_BILLING_VIEW));
+        assertEquals(PermissionMatrix.TriState.DENY,
+                PermissionMatrix.state("WORKER", PermissionMatrix.CONTRACT_BILLING_VIEW));
     }
 
     @Test
@@ -84,11 +102,12 @@ class PermissionMatrixV2Test {
         for (String code : new String[]{"user:view", "user:create", "user:disable", "stats:view", "stats:export",
                 "audit:view", "role:assign", "invite:manage", "order:create", "order:view_own", "order:confirm",
                 "record:view", "record:sign", "record:refuse", "record:export", "handover:view", "handover:export",
-                "project:view", "contract:view", "elevator:view", "elevator:qr", "elevator:export", "plan:view"}) {
+                "project:view", "contract:view", "contract:billing_view", "contract:billing_edit",
+                "elevator:view", "elevator:qr", "elevator:export", "plan:view"}) {
             assertEquals(PermissionMatrix.TriState.DENY, PermissionMatrix.state("CLIENT_ADMIN", code), code);
             assertEquals(PermissionMatrix.TriState.DENY, PermissionMatrix.state("CLIENT_SIGNER", code), code);
         }
-        assertEquals(84, PermissionMatrix.canonicalCapabilities().size()); // 新增 user:signature、移除 record:sign_tech
+        assertEquals(86, PermissionMatrix.canonicalCapabilities().size()); // 新增收费账本读写码
         assertEquals(PermissionMatrix.TriState.Y, PermissionMatrix.state("SYS_ADMIN", "client:user_manage")); // SA 全 Y 保留
     }
 

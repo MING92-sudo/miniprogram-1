@@ -677,6 +677,7 @@ public class DirectoryService {
             v.put("stationsDoors", el == null || el.stationsDoors == null ? "" : el.stationsDoors);
             v.put("ratedSpec", el == null ? "" : ratedSpec(el));
             v.put("insideNumber", el == null || el.insideNumber == null ? "" : el.insideNumber);
+            v.put("projectId", el == null || el.projectId == null ? "" : el.projectId);
             v.put("projectName", el == null || el.projectName == null ? "" : el.projectName);
             v.put("category", el == null || el.category == null ? "" : el.category);
             v.put("specialType", el == null || el.specialType == null ? "" : el.specialType);

@@ -1,7 +1,9 @@
 package com.cqwlw.maintenance.controller;
 
 import com.cqwlw.maintenance.auth.AuthInterceptor;
+import com.cqwlw.maintenance.entity.BizProject;
 import com.cqwlw.maintenance.entity.MaintenanceContract;
+import com.cqwlw.maintenance.mapper.BizProjectMapper;
 import com.cqwlw.maintenance.mapper.MaintenanceContractMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeAll;
@@ -43,6 +45,7 @@ class ContractLedgerAmountMaskTest {
         MaintenanceContract c = new MaintenanceContract();
         c.id = "ct_1";
         c.contractNo = "HT-2026-01";
+        c.projectId = "pj_1";
         c.amount = new BigDecimal("120000");
         c.startDate = LocalDate.of(2026, 1, 1);
         c.endDate = LocalDate.of(2027, 1, 1);
@@ -87,5 +90,21 @@ class ContractLedgerAmountMaskTest {
 
         assertEquals("2026-01-01 ~ 2027-01-01", rows.get(0).get("cycle"));
         assertEquals(2L, rows.get(0).get("units"));
+    }
+
+    @Test
+    void rowIncludesProjectDimension() {
+        when(contractMapper.selectList(any())).thenReturn(List.of(contract()));
+        BizProject p = new BizProject();
+        p.id = "pj_1";
+        p.name = "世纪大厦";
+        BizProjectMapper projectMapper = mock(BizProjectMapper.class);
+        when(projectMapper.selectBatchIds(any())).thenReturn(List.of(p));
+        ContractLedgerController controller = new ContractLedgerController(contractMapper, contractElevatorMapper);
+        controller.setProjectMapper(projectMapper);
+
+        List<Map<String, Object>> rows = controller.list(request(Set.of("MAINT_MGR"))).getData();
+        assertEquals("pj_1", rows.get(0).get("projectId"));
+        assertEquals("世纪大厦", rows.get(0).get("projectName"));
     }
 }

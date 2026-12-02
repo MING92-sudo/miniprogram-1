@@ -1,4 +1,4 @@
-const { get, put } = require('../../utils/request')
+const { get, put, post } = require('../../utils/request')
 
 function getProjects(params) { return get('/projects', params) }
 function getContracts(params) { return get('/contracts', params) }
@@ -8,5 +8,11 @@ function getStats() { return get('/stats') }
 function getAudit(params) { return get('/audit', params) }
 function getSettings() { return get('/settings') }
 function updateSetting(key, value) { return put('/settings/' + key, { value }) }
+function getBillingSummary() { return get('/billing/summary') }
+function getBillingLedger(contractId) { return get('/contracts/' + contractId + '/ledger') }
+function remindContract(contractId) { return post('/contracts/' + contractId + '/remind', {}) }
 
-module.exports = { getProjects, getContracts, getUsers, getRolesMatrix, getStats, getAudit, getSettings, updateSetting }
+module.exports = {
+  getProjects, getContracts, getUsers, getRolesMatrix, getStats, getAudit, getSettings, updateSetting,
+  getBillingSummary, getBillingLedger, remindContract
+}

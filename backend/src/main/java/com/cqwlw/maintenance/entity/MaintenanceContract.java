@@ -14,6 +14,7 @@ public class MaintenanceContract {
     @TableId
     public String id;
     public String contractNo;
+    public String projectId;
     public String useUnitId;
     public LocalDate startDate;
     public LocalDate endDate;

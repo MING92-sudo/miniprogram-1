@@ -1,4 +1,4 @@
-const ENV = 'prod'
+const ENV = 'dev'
 
 const API_BASE_URL = {
   // dev 固定回环地址：内网 IP 属环境相关信息，不入库（凭证只留后端/环境变量）。

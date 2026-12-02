@@ -468,9 +468,312 @@ function buildElevatorOverview(el) {
     contact: { unit: unit.unitPrincipal || '', unitPhone: unit.unitPrincipalPhone || '', main: el.maintPrincipal || '', mainPhone: el.maintPrincipalPhone || '', assist: el.assistPhone || '', addr: el.location || '', contractNo: unit.contractNo || '' }
   }
 }
+function contractView(c) {
+  const project = (d.db.projects || []).find(p => p.id === c.projectId) || {}
+  const unit = (d.db.useUnits || []).find(u => u.id === c.useUnitId) || {}
+  const elevators = (c.elevatorIds || []).map(id => (d.db.elevators || []).find(e => e.id === id)).filter(Boolean)
+  return Object.assign({}, c, {
+    projectName: project.name || '',
+    useUnitName: unit.unitName || '',
+    elevators: elevators.map(e => ({ id: e.id, elevatorCode: e.elevatorCode, elevatorName: e.elevatorName }))
+  })
+}
+function contractLedgerView(c) {
+  const v = contractView(c)
+  return {
+    id: v.id, contractNo: v.contractNo, projectId: v.projectId, projectName: v.projectName,
+    useUnitId: v.useUnitId, useUnitName: v.useUnitName, startDate: v.startDate, endDate: v.endDate,
+    cycle: v.startDate + ' ~ ' + v.endDate, units: v.elevators.length, status: v.status,
+    amount: v.amount, amountMasked: false
+  }
+}
+function mockFullAmount() {
+  return (currentRoles || []).some((r) => ['MAINT_MGR', 'PLATFORM_ADMIN', 'SYS_ADMIN', 'ADMIN'].includes(r))
+}
+function visibleMessages() {
+  const unitId = clientUnitAnchor()
+  if (unitId === undefined) return d.db.messages.filter((m) => !m.useUnitId)
+  if (unitId === null) return []
+  return d.db.messages.filter((m) => m.useUnitId === unitId)
+}
+function messageView(m) {
+  return Object.assign({}, m, { read: m.readFlag != null ? m.readFlag : m.read })
+}
+function billingContract(contractId) {
+  const c = (d.db.contracts || []).find(x => x.id === contractId)
+  if (!c) throw { code: 1404, message: '合同不存在' }
+  return c
+}
+function billingPlans(contractId) {
+  return (d.db.billingPlans || []).filter(p => p.contractId === contractId)
+    .sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)) || a.periodNo - b.periodNo)
+}
+function billingAppliesOf(receiptId) {
+  return (d.db.receiptApplies || []).filter(a => a.receiptId === receiptId)
+}
+function billingAppliedTo(planId) {
+  return (d.db.receiptApplies || []).filter(a => a.planId === planId)
+    .reduce((s, a) => s + Number(a.amount || 0), 0)
+}
+function billingStatus(p, applied) {
+  if (applied >= Number(p.amount)) return 'PAID'
+  const today = formatTime(new Date()).slice(0, 10)
+  if (p.dueDate < today) return 'OVERDUE'
+  return p.dueDate === today ? 'DUE' : 'PENDING'
+}
+function billingPlanView(p) {
+  const applied = billingAppliedTo(p.id)
+  const status = billingStatus(p, applied)
+  return Object.assign({}, p, {
+    applied, unpaid: Math.max(0, Number(p.amount) - applied), status,
+    statusText: ({ PAID: '已收', DUE: '该收', OVERDUE: '欠费' })[status] || '未到期'
+  })
+}
+function billingReceiptView(r) {
+  const applies = billingAppliesOf(r.id).map(a => ({ id: a.id, planId: a.planId, amount: Number(a.amount) }))
+  const applied = applies.reduce((s, a) => s + a.amount, 0)
+  return Object.assign({}, r, { amount: Number(r.amount), applies, unapplied: Number(r.amount) - applied })
+}
+function billingAllocate(receipt) {
+  const plans = billingPlans(receipt.contractId)
+  const touched = new Set(billingAppliesOf(receipt.id).map(a => a.planId))
+  let remaining = Number(receipt.amount)
+  for (const p of plans) {
+    if (touched.has(p.id) || remaining <= 0) continue
+    const unpaid = Math.max(0, Number(p.amount) - billingAppliedTo(p.id))
+    const use = Math.min(unpaid, remaining)
+    if (use <= 0) continue
+    d.db.receiptApplies.push({ id: 'bra_' + Date.now() + '_' + d.db.receiptApplies.length, receiptId: receipt.id, planId: p.id, amount: use })
+    remaining -= use
+  }
+}
+function billingApplyUnapplied(contractId) {
+  for (const r of (d.db.receipts || []).filter(x => x.contractId === contractId && Number(x.amount) > 0)) {
+    const applied = billingAppliesOf(r.id).reduce((s, a) => s + Number(a.amount), 0)
+    if (Number(r.amount) - applied > 0) billingAllocate(r)
+  }
+}
+function billingPeriodMonths(body) {
+  const cycle = String(body.cycle || '').toUpperCase()
+  if (cycle) {
+    const map = { MONTH: 1, QUARTER: 3, YEAR: 12 }
+    if (!map[cycle]) throw { code: 422, message: '分期周期仅支持 MONTH/QUARTER/YEAR' }
+    return map[cycle]
+  }
+  const months = Number(body.periodMonths)
+  if (![1, 3, 12].includes(months)) throw { code: 422, message: '分期周期仅支持 1/3/12 个月' }
+  return months
+}
+function billingAddMonths(dateStr, months) {
+  const date = new Date(dateStr + 'T00:00:00')
+  const targetMonth = date.getMonth() + months - 1
+  const lastDay = new Date(date.getFullYear(), targetMonth + 1, 0).getDate()
+  return formatTime(new Date(date.getFullYear(), targetMonth, lastDay)).slice(0, 10)
+}
+function billingNextDay(dateStr) {
+  const date = new Date(dateStr + 'T00:00:00')
+  date.setDate(date.getDate() + 1)
+  return formatTime(date).slice(0, 10)
+}
+function billingLedger(contractId) {
+  const c = billingContract(contractId)
+  const plans = billingPlans(contractId).map(billingPlanView)
+  const receipts = (d.db.receipts || []).filter(r => r.contractId === contractId).map(billingReceiptView)
+  return {
+    contractId: c.id, contractNo: c.contractNo, projectId: c.projectId, useUnitId: c.useUnitId,
+    receivable: plans.reduce((s, p) => s + Number(p.amount), 0),
+    received: receipts.reduce((s, r) => s + r.amount, 0),
+    unapplied: receipts.reduce((s, r) => s + r.unapplied, 0),
+    plans, receipts
+  }
+}
+function billingSummary() {
+  const plans = (d.db.billingPlans || []).map(billingPlanView)
+  const receipts = (d.db.receipts || []).map(billingReceiptView)
+  const today = formatTime(new Date()).slice(0, 10)
+  const lastReminders = {}
+  ;(d.db.billingReminders || []).forEach((r) => {
+    const prev = lastReminders[r.contractId]
+    if (!prev || r.createdAt > prev.lastRemindAt) {
+      lastReminders[r.contractId] = {
+        contractId: r.contractId, planId: r.planId, channel: r.channel,
+        source: r.operatorId || 'MANUAL', lastRemindAt: r.createdAt
+      }
+    }
+  })
+  return {
+    receivable: plans.reduce((s, p) => s + Number(p.amount), 0),
+    received: receipts.reduce((s, r) => s + r.amount, 0),
+    owed: plans.filter(p => p.status === 'OVERDUE').reduce((s, p) => s + p.unpaid, 0),
+    overdue: plans.filter(p => p.status === 'OVERDUE').reduce((s, p) => s + p.unpaid, 0),
+    due: plans.filter(p => p.dueDate <= today && p.unpaid > 0).reduce((s, p) => s + p.unpaid, 0),
+    unapplied: receipts.reduce((s, r) => s + r.unapplied, 0),
+    overduePlans: plans.filter(p => p.status === 'OVERDUE'),
+    paidPlans: plans.filter(p => p.status === 'PAID'),
+    groups: (d.db.projects || []).map(p => {
+      const contracts = (d.db.contracts || []).filter(c => c.projectId === p.id).map(c => c.id)
+      const ownPlans = plans.filter(x => contracts.includes(x.contractId))
+      const ownReceipts = receipts.filter(x => contracts.includes(x.contractId))
+      return {
+        projectId: p.id, projectName: p.name, useUnitId: p.useUnitId, useUnitName: '',
+        receivable: ownPlans.reduce((s, x) => s + Number(x.amount), 0),
+        received: ownReceipts.reduce((s, x) => s + x.amount, 0),
+        owed: ownPlans.filter(x => x.status === 'OVERDUE').reduce((s, x) => s + x.unpaid, 0)
+      }
+    }),
+    lastReminders
+  }
+}
 const routes = [
   ['GET', '/projects', () => ({ list: (d.db.projects || []).slice(0, 50), total: (d.db.projects || []).length })],
-  ['GET', '/contracts', () => ({ list: (d.db.contracts || []).slice(0, 50), total: (d.db.contracts || []).length })],
+  ['GET', '/contracts', () => ({ list: (d.db.contracts || []).map(contractView).slice(0, 50), total: (d.db.contracts || []).length })],
+  ['POST', '/contracts', ({ body }) => {
+    const contractNo = String(body.contractNo || '').trim()
+    if (!contractNo) throw { code: 422, message: '合同号不能为空' }
+    const projectId = String(body.projectId || '').trim()
+    const project = (d.db.projects || []).find(p => p.id === projectId)
+    if (!projectId) throw { code: 422, message: '请选择项目' }
+    if (!project) throw { code: 422, message: '项目不存在' }
+    if (!project.useUnitId) throw { code: 422, message: '项目未绑定使用单位' }
+    const today = formatTime(new Date()).slice(0, 10)
+    const startDate = String(body.startDate || '')
+    const endDate = String(body.endDate || '')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) throw { code: 422, message: '日期格式应为 yyyy-MM-dd' }
+    if (startDate > today) throw { code: 422, message: '合同起始日不能晚于建档日' }
+    if (endDate < startDate) throw { code: 422, message: '合同终止日不能早于起始日' }
+    let elevatorIds = Array.isArray(body.elevatorIds)
+      ? [...new Set(body.elevatorIds.map(String).filter(Boolean))]
+      : body.elevatorIds ? [String(body.elevatorIds)] : []
+    if (!elevatorIds.length) {
+      elevatorIds = (d.db.elevators || [])
+        .filter((e) => e.projectId === projectId || (!e.projectId && e.projectName === project.name))
+        .map((e) => e.id)
+    }
+    for (const id of elevatorIds) {
+      const e = (d.db.elevators || []).find(x => x.id === id)
+      const inProject = e && (e.projectId ? e.projectId === projectId : e.projectName === project.name)
+      if (!inProject) throw { code: 422, message: '电梯不属于该项目' }
+    }
+    const active = (d.db.contracts || []).some(c => c.projectId === projectId && c.status === 'ACTIVE' && c.endDate >= today)
+    if (active) throw { code: 422, message: '项目已有生效合同' }
+    const amount = body.amount == null || body.amount === '' ? null : Number(body.amount)
+    if (amount != null && Number.isNaN(amount)) throw { code: 422, message: '金额必须为数字' }
+    const c = { id: 'ct_' + Date.now(), contractNo, projectId, useUnitId: project.useUnitId, startDate, endDate, status: 'ACTIVE', amount, elevatorIds }
+    d.db.contracts.push(c)
+    return contractView(c)
+  }],
+  ['GET', '/contracts-ledger', () => (d.db.contracts || []).map(contractLedgerView)],
+  ['GET', '/contracts/:id', ({ params }) => {
+    const c = (d.db.contracts || []).find(x => x.id === params.id)
+    if (!c) throw { code: 1404, message: '合同不存在' }
+    return contractView(c)
+  }],
+  ['GET', '/contracts/:id/billing-plan', ({ params }) => ({
+    contractId: params.id, plans: billingPlans(params.id).map(billingPlanView)
+  })],
+  ['POST', '/contracts/:id/billing-plan', ({ params, body }) => {
+    const c = billingContract(params.id)
+    if (c.amount == null) throw { code: 422, message: '合同金额为空，无法生成收费计划' }
+    const months = billingPeriodMonths(body)
+    const existing = billingPlans(params.id)
+    if (existing.some(p => (d.db.receiptApplies || []).some(a => a.planId === p.id))) {
+      throw { code: 422, message: '已有核销记录，不能调整收费计划' }
+    }
+    if (existing.length) d.db.billingPlans = (d.db.billingPlans || []).filter(p => p.contractId !== params.id)
+    const periods = []
+    let cursor = c.startDate
+    while (cursor <= c.endDate) {
+      let end = billingAddMonths(cursor, months)
+      if (end > c.endDate) end = c.endDate
+      periods.push([cursor, end])
+      cursor = billingNextDay(end)
+    }
+    const cents = Math.round(Number(c.amount) * 100)
+    const per = Math.floor(cents / periods.length)
+    let used = 0
+    periods.forEach(([start, end], i) => {
+      const part = i === periods.length - 1 ? cents - used : per
+      used += part
+      d.db.billingPlans.push({
+        id: 'bp_' + Date.now() + '_' + i, contractId: params.id, periodNo: i + 1,
+        periodStart: start, periodEnd: end, dueDate: end, amount: part / 100, status: 'ACTIVE'
+      })
+    })
+    billingApplyUnapplied(params.id)
+    return { contractId: params.id, plans: billingPlans(params.id).map(billingPlanView) }
+  }],
+  ['GET', '/contracts/:id/ledger', ({ params }) => billingLedger(params.id)],
+  ['POST', '/contracts/:id/receipts', ({ params, body }) => {
+    billingContract(params.id)
+    const amount = Number(body.amount)
+    if (!Number.isFinite(amount) || amount <= 0) throw { code: 422, message: '收款金额必须大于 0' }
+    const payDate = String(body.payDate || '')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(payDate)) throw { code: 422, message: '日期格式应为 yyyy-MM-dd' }
+    const r = {
+      id: 'rcpt_' + Date.now(), contractId: params.id, amount, payDate,
+      payer: body.payer || '', payMethod: body.payMethod || '', voucherFileId: body.voucherFileId || '',
+      operatorId: '', remark: body.remark || '', voidOfReceiptId: null, createdAt: formatTime(new Date())
+    }
+    d.db.receipts.push(r)
+    billingAllocate(r)
+    return billingReceiptView(r)
+  }],
+  ['POST', '/receipts/:id/void', ({ params }) => {
+    const original = (d.db.receipts || []).find(r => r.id === params.id)
+    if (!original) throw { code: 1404, message: '收款流水不存在' }
+    if (Number(original.amount) <= 0) throw { code: 422, message: '红字流水不可再次冲销' }
+    if ((d.db.receipts || []).some(r => r.voidOfReceiptId === params.id)) throw { code: 422, message: '该流水已冲销' }
+    const negative = Object.assign({}, original, {
+      id: 'rcpt_' + Date.now(), amount: -Number(original.amount),
+      payDate: formatTime(new Date()).slice(0, 10), voidOfReceiptId: params.id, createdAt: formatTime(new Date())
+    })
+    d.db.receipts.push(negative)
+    for (const a of billingAppliesOf(params.id)) {
+      d.db.receiptApplies.push({
+        id: 'bra_' + Date.now() + '_' + d.db.receiptApplies.length,
+        receiptId: negative.id, planId: a.planId, amount: -Number(a.amount)
+      })
+    }
+    return billingReceiptView(negative)
+  }],
+  ['GET', '/contracts/:id/remind-text', ({ params, query }) => {
+    const data = billingLedger(params.id)
+    const plans = data.plans.filter((p) => Number(p.unpaid) > 0)
+    const target = query.planId ? plans.find((p) => p.id === query.planId) : plans[0]
+    if (!target) throw { code: 422, message: '没有待催缴期次' }
+    const amountText = mockFullAmount() ? Number(target.unpaid).toFixed(2) + ' 元' : '金额已按权限隐藏'
+    const text = '【合同缴费提醒】您好，合同 ' + data.contractNo + ' 第 ' + target.periodNo + ' 期费用 '
+      + amountText + '，到期日 ' + target.dueDate + '，当前' + target.statusText
+      + '，请及时登录使用单位门户查看并缴费。'
+    return { contractId: params.id, planId: target.id, title: '合同缴费提醒', text }
+  }],
+  ['GET', '/billing/summary', () => billingSummary()],
+  ['POST', '/contracts/:id/remind', ({ params, body }) => {
+    const c = billingContract(params.id)
+    const planId = body.planId ? String(body.planId) : null
+    const channel = String(body.channel || 'SITE_MSG')
+    if (!['SITE_MSG', 'SHARE'].includes(channel)) throw { code: 422, message: '催缴渠道仅支持 SITE_MSG/SHARE' }
+    const since = Date.now() - 30 * 86400000
+    const last = (d.db.billingReminders || [])
+      .filter((r) => r.contractId === params.id && (planId ? r.planId === planId : !r.planId))
+      .filter((r) => new Date(r.createdAt).getTime() >= since)
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0]
+    if (last) throw { code: 422, message: '30 天内已催缴，上次提醒时间：' + last.createdAt }
+    const project = (d.db.projects || []).find((p) => p.id === c.projectId) || {}
+    const useUnitId = project.useUnitId || c.useUnitId
+    if (!useUnitId) throw { code: 422, message: '项目未绑定使用单位，无法催缴' }
+    const now = formatTime(new Date())
+    const reminder = { id: 'br_' + Date.now(), contractId: params.id, planId, channel, operatorId: '', createdAt: now }
+    d.db.billingReminders.push(reminder)
+    if (channel === 'SITE_MSG') {
+      d.db.messages.push({
+        id: 'msg_' + Date.now(), title: '合同缴费提醒',
+        content: '合同 ' + c.contractNo + ' 存在未缴费用，请及时登录使用单位门户查看并缴费。',
+        createdAt: now, useUnitId, readFlag: false
+      })
+    }
+    return Object.assign({}, reminder, { useUnitId, lastRemindAt: now })
+  }],
   ['GET', '/users', () => ({ list: Object.keys(d.db.employees).map((k) => { const e = d.db.employees[k]; return { id: e.id, name: e.name, account: e.account, role: e.role, roleText: e.roleText, groupName: e.groupName, enabled: e.enabled !== false } }), total: Object.keys(d.db.employees).length })],
   ['GET', '/employees', () => Object.keys(d.db.employees).map((k) => { const e = d.db.employees[k]; return { id: e.id, name: e.name, role: e.role, roleText: e.roleText || '', groupName: e.groupName, enabled: e.enabled !== false } })],
   ['GET', '/use-units', () => d.db.useUnits],
@@ -1227,19 +1530,19 @@ const routes = [
   ['POST', '/inspects', ({ body }) => { requireLegacyModule(); return d.createInspect(body) }],
 
   ['GET', '/messages', ({ query }) => {
-    const list = d.db.messages.filter((m) => !m.useUnitId).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+    const list = visibleMessages().map(messageView).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
     return paginate(list, query)
   }],
-  ['GET', '/messages/unread-count', () => (
-    { count: d.db.messages.filter((m) => !m.useUnitId && !m.read).length }
-  )],
+  ['GET', '/messages/unread-count', () => ({
+    count: visibleMessages().filter((m) => !(m.readFlag != null ? m.readFlag : m.read)).length
+  })],
   ['POST', '/messages/:id/read', ({ params }) => {
-    const m = findOr404(d.db.messages, params.id, '消息')
-    m.read = true
+    const m = findOr404(visibleMessages(), params.id, '消息')
+    m.read = true; m.readFlag = true
     return { ok: true }
   }],
   ['POST', '/messages/read-all', () => {
-    d.db.messages.forEach((m) => { if (!m.useUnitId) m.read = true })
+    visibleMessages().forEach((m) => { m.read = true; m.readFlag = true })
     return { ok: true }
   }],
 

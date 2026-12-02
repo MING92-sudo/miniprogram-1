@@ -68,6 +68,8 @@ app:
   seed-demo-data: ${SEED_DEMO_DATA:${DB_SEED_DEMO:false}}
   # 作业时长下限（分钟，签到→签退；业主补充规则，上线前待业务/合规确认）。测试跑通签退流程可临时置 0/1。
   work-duration-minutes: ${APP_WORK_DURATION_MINUTES:30}
+  # 合同收费临期提醒：到期前 N 天进入「该收」提醒，逾期每日推送「欠费」提醒
+  billing-remind-days: ${APP_BILLING_REMIND_DAYS:7}
   # 已裁合规矩阵台账模块总开关（docs/01 §10.2：/rescues /drills /inspects /knowledge 共 9 条端点）：
   # 默认关闭一律 403「模块已裁剪停用」，恢复交付时置 true（AGENTS §8 三处同步后再开）。
   legacy-modules-enabled: ${APP_LEGACY_MODULES_ENABLED:false}

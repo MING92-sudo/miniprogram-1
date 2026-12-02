@@ -218,6 +218,8 @@ public final class PermissionMatrix {
     public static final String PROJECT_EDIT = "project:edit";
     public static final String CONTRACT_VIEW = "contract:view";
     public static final String CONTRACT_EDIT = "contract:edit";
+    public static final String CONTRACT_BILLING_VIEW = "contract:billing_view";
+    public static final String CONTRACT_BILLING_EDIT = "contract:billing_edit";
     public static final String ELEVATOR_VIEW = "elevator:view";
     public static final String ELEVATOR_EDIT = "elevator:edit";
     public static final String ELEVATOR_QR = "elevator:qr";
@@ -316,11 +318,13 @@ public final class PermissionMatrix {
         y(HANDOVER_VOID, IM, MM, PA);
         y(HANDOVER_EXPORT, IM, MS, LD, MM, PA);
         y(HANDOVER_NOTIFY_CLIENT, MS);
-        // §4.2 项目合同电梯（9）
+        // §4.2 项目合同电梯（11）
         y(PROJECT_VIEW, MS, LD, MM, PA); c(PROJECT_VIEW, IC, IP, IM);
         y(PROJECT_EDIT, MM, PA);
         y(CONTRACT_VIEW, MM, PA, MB); c(CONTRACT_VIEW, MS, LD);
         y(CONTRACT_EDIT, MM, PA, MB);
+        y(CONTRACT_BILLING_VIEW, MM, PA, MB); c(CONTRACT_BILLING_VIEW, MS, LD);
+        y(CONTRACT_BILLING_EDIT, MM, PA, MB);
         c(ELEVATOR_VIEW, PA, IM, IP, IC, IW, MM, MS, LD, MT, MB, MQ);
         y(ELEVATOR_EDIT, MS, PA);
         y(ELEVATOR_QR, MT, MS);
@@ -394,8 +398,8 @@ public final class PermissionMatrix {
             STATES.computeIfAbsent(code, k -> new java.util.HashMap<>()).put(PA, TriState.Y);
         }
 
-        // fail-closed 一致性校验：码集==常量集（84），每码至少一个持有者
-        if (CANONICAL_CAPS.size() != 84) {
+        // fail-closed 一致性校验：码集==常量集（86），每码至少一个持有者
+        if (CANONICAL_CAPS.size() != 86) {
             throw new IllegalStateException("三态矩阵码数异常: " + CANONICAL_CAPS.size());
         }
         for (String code : CANONICAL_CAPS) {

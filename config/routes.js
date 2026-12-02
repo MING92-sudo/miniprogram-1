@@ -53,6 +53,7 @@ const LIST = [
   // ── pkg-admin 7 ──
   R('/pkg-admin/pages/projects/index', '项目台账', { roles: ['MAINT_SUP', 'MAINT_MGR', 'LEADER', 'INST_PM', 'INST_MGR'].concat(PLATFORM), perm: 'project:view', tab: true, batch: 'M6' }),
   R('/pkg-admin/pages/contracts/index', '合同', { roles: ['MAINT_SUP', 'MAINT_MGR', 'LEADER'].concat(PLATFORM), perm: 'contract:view', tab: true, batch: 'M6' }),
+  R('/pkg-admin/pages/billing/index', '收费', { roles: ['MAINT_SUP', 'MAINT_MGR', 'LEADER', 'MAINT_BIZ'].concat(PLATFORM), perm: 'contract:billing_view', batch: 'M6' }),
   R('/pkg-admin/pages/users/index', '人员', { roles: ['INST_MGR', 'MAINT_SUP', 'MAINT_MGR', 'LEADER'].concat(PLATFORM), perm: 'user:view', tab: true, batch: 'M6' }),
   R('/pkg-admin/pages/roles/index', '角色', { roles: PLATFORM, perm: 'role:assign', batch: 'M6' }),
   R('/pkg-admin/pages/stats/index', '统计', { roles: ['INST_MGR', 'MAINT_SUP', 'MAINT_MGR', 'LEADER'].concat(PLATFORM), perm: 'stats:view', tab: true, batch: 'M6' }),

@@ -247,6 +247,7 @@ public class DispatchService {
             row.put("elevatorId", el.id);
             row.put("elevatorCode", el.elevatorCode);
             row.put("elevatorName", el.elevatorName);
+            row.put("projectId", el.projectId);
             row.put("projectName", el.projectName);
             row.put("regionId", el.regionId);
             row.put("regionStaffed", el.regionId == null || el.regionId.isBlank()

@@ -17,6 +17,7 @@ public class Elevator {
     public String id;
     public String elevatorCode;
     public String elevatorName;
+    public String projectId;
     public String projectName;
     public String regionId;
     public Integer archiveSource;

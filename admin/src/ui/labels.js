@@ -111,6 +111,7 @@ const PERM = {
   'handover:sign_maint': '维保签字', 'handover:void': '作废移交', 'handover:export': '导出移交', 'handover:notify_client': '通知使用单位',
   'project:view': '查看项目', 'project:edit': '编辑项目',
   'contract:view': '查看合同', 'contract:edit': '编辑合同',
+  'contract:billing_view': '查看收费账本', 'contract:billing_edit': '编辑收费账本',
   'elevator:view': '查看电梯', 'elevator:edit': '编辑电梯', 'elevator:qr': '电梯二维码', 'elevator:transfer': '电梯移交', 'elevator:export': '导出电梯',
   'plan:view': '查看计划', 'plan:generate': '生成计划',
   'task:accept': '接单', 'task:assign_partner': '指派配合人员', 'checklist:fill': '填写检查项',

@@ -69,10 +69,17 @@ public class AdminArchiveService {
     private com.cqwlw.maintenance.mapper.MaintainRecordMapper maintainRecordMapper;
     /** 建档/编辑保存后单台 2.7 回填（setter 注入，单测构造器不传时跳过） */
     private PlatformSyncService platformSyncService;
+    /** 电梯归属项目校验（setter 注入，保持既有构造器签名不变） */
+    private com.cqwlw.maintenance.mapper.BizProjectMapper projectMapper;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setPlatformSyncService(PlatformSyncService platformSyncService) {
         this.platformSyncService = platformSyncService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProjectMapper(com.cqwlw.maintenance.mapper.BizProjectMapper projectMapper) {
+        this.projectMapper = projectMapper;
     }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -884,6 +891,25 @@ public class AdminArchiveService {
         if (body.get("location") != null) {
             el.location = str(body, "location");
         }
+        if (body.containsKey("projectId")) {
+            String projectId = str(body, "projectId");
+            if (projectId == null || projectId.isBlank()) {
+                el.projectId = null;
+            } else {
+                if (projectMapper == null) {
+                    throw new BizException(422, "项目信息不可用");
+                }
+                com.cqwlw.maintenance.entity.BizProject project = projectMapper.selectById(projectId.trim());
+                if (project == null) {
+                    throw new BizException(422, "项目不存在");
+                }
+                el.projectId = project.id;
+                if (body.get("projectName") == null && project.name != null) {
+                    el.projectName = project.name;
+                    el.elevatorName = project.name;
+                }
+            }
+        }
         if (body.get("projectName") != null) {
             el.projectName = str(body, "projectName");
             el.elevatorName = el.projectName;
@@ -1107,6 +1133,7 @@ public class AdminArchiveService {
         m.put("id", el.id);
         m.put("elevatorCode", nz(el.elevatorCode));
         m.put("elevatorName", nz(el.elevatorName));
+        m.put("projectId", nz(el.projectId));
         m.put("projectName", nz(el.projectName));
         m.put("location", nz(el.location));
         m.put("regCode", nz(el.regCode));

@@ -5,7 +5,7 @@
     </ViewHead>
     <div class="mt16">
       <DataTable :columns="cols" :rows="rows" :loading="loading"
-        :search-keys="['contractNo', 'useUnitName']" search-placeholder="搜索合同号 / 项目"
+        :search-keys="['contractNo', 'projectName', 'useUnitName']" search-placeholder="搜索合同号 / 项目"
         :filters="[{ key: 'status', label: '状态', options: statusOptions }]"
         empty-hint="当前数据范围内没有合同。">
         <template #toolbar>
@@ -13,7 +13,7 @@
           <PermButton code="stats:export" label="导出" variant="ghost" icon="download" c-tip="按导出人数据范围导出 CSV" @click="exportContracts" />
         </template>
         <template #cell-contractNo="{ value }"><span class="mono">{{ value }}</span></template>
-        <template #cell-proj="{ row }">{{ row.useUnitName || '—' }}</template>
+        <template #cell-proj="{ row }">{{ row.projectName || row.useUnitName || '—' }}</template>
         <template #cell-cycle="{ row }"><span class="tag tag-ghost">{{ row.cycle || '—' }}</span></template>
         <template #cell-units="{ row }"><span class="num">{{ row.units != null ? row.units : '—' }}</span></template>
         <template #cell-end="{ value }"><span class="mono f12">{{ value }}</span></template>
@@ -85,7 +85,7 @@ import { useToast } from '../ui/stores/ui'
 import { exportCsv } from '../ui/export-csv'
 import { usePerspectiveStore } from '../ui/stores/perspective'
 import { statusLabel, roleLabel } from '../ui/labels'
-import { listContractsLedger, listUseUnits } from '../api/ledger'
+import { listContractsLedger, listUseUnits, getContract, createContract } from '../api/ledger'
 const toast = useToast()
 const perspective = usePerspectiveStore()
 const rows = ref([])
@@ -104,6 +104,10 @@ const cols = [
 const statusOptions = computed(() => [...new Set(rows.value.map(r => r.status).filter(Boolean))].map(s => ({ value: s, label: statusLabel(s) })))
 const sample = computed(() => rows.value[0] || {})
 function fmtAmount(n) { return n == null ? '—' : '¥ ' + Number(n).toLocaleString('en-US') + '.00' }
+function todayStr() {
+  const d = new Date()
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
+}
 function daysLeft(end) {
   if (!end) return 0
   const today = new Date(); today.setHours(0, 0, 0, 0)
@@ -127,7 +131,7 @@ async function load() {
 }
 onMounted(load)
 
-// 续签 / 变更：后端仅提供 GET /contracts/{id}，续签写接口尚未接入——表单一律明确拒绝，不伪造成功
+// 续签：沿用项目与电梯关联，新建一份合同；旧合同未到期时后端按项目口径拒绝
 const showRenew = ref(false)
 const renewTarget = ref(null)
 const renewForm = ref(null)
@@ -139,10 +143,23 @@ function openRenew(row) {
   renewModel.value = { end: row.endDate || '', amount: row.amount != null ? row.amount : '' }
   showRenew.value = true
 }
-function submitRenew() {
+async function submitRenew() {
   if (!renewForm.value.validate()) return
-  toast.error('合同续签接口尚未接入', '后端暂无 POST/PUT /contracts 写接口，请联系平台侧处理')
-  showRenew.value = false
+  try {
+    const detail = await getContract(renewTarget.value.id)
+    if (!detail.projectId) { toast.error('旧合同未挂项目，无法续签'); return }
+    await createContract({
+      contractNo: detail.contractNo + '-R' + Date.now().toString().slice(-6),
+      projectId: detail.projectId,
+      startDate: todayStr(),
+      endDate: renewModel.value.end,
+      amount: renewModel.value.amount,
+      elevatorIds: Array.isArray(detail.elevators) ? detail.elevators : []
+    })
+    toast.success('续签合同已创建')
+    showRenew.value = false
+    await load()
+  } catch (e) { toast.error(e.message || '续签失败') }
 }
 function exportContracts() {
   const n = exportCsv('合同台账', cols, rows.value)

@@ -112,6 +112,26 @@ const db = {
     { id: 'uu_2', unitName: '重庆蓝湾物业服务有限公司', unitPrincipal: '周涛', unitPrincipalPhone: '13930003002', elevatorAdminister: '吴静', elevatorAdministerPhone: '13800003005', emergencyPhone: '023-67991234' }
   ],
 
+  projects: [
+    { id: 'pj_1', projectNo: 'PJ-2024-001', name: '世纪大厦', useUnitId: 'uu_1', elevatorCount: 2, status: 'ACTIVE' },
+    { id: 'pj_2', projectNo: 'PJ-2024-002', name: '蓝湾国际', useUnitId: 'uu_2', elevatorCount: 2, status: 'ACTIVE' },
+    { id: 'pj_3', projectNo: 'PJ-2026-003', name: '待签项目', useUnitId: 'uu_1', elevatorCount: 0, status: 'ACTIVE' }
+  ],
+
+  contracts: [
+    { id: 'ct_1', contractNo: 'HT-2026-001', projectId: 'pj_1', useUnitId: 'uu_1', startDate: addDays(-120), endDate: addDays(245), status: 'ACTIVE', amount: 120000, elevatorIds: ['el_1', 'el_2'] },
+    { id: 'ct_2', contractNo: 'HT-2025-009', projectId: 'pj_1', useUnitId: 'uu_1', startDate: addDays(-600), endDate: addDays(-30), status: 'ACTIVE', amount: 110000, elevatorIds: ['el_1', 'el_2'] },
+    { id: 'ct_3', contractNo: 'HT-2026-002', projectId: 'pj_2', useUnitId: 'uu_2', startDate: addDays(-60), endDate: addDays(305), status: 'ACTIVE', amount: 180000, elevatorIds: ['el_3', 'el_4'] }
+  ],
+
+  billingPlans: [
+    { id: 'bp_1', contractId: 'ct_1', periodNo: 1, periodStart: addDays(-120), periodEnd: addDays(-60), dueDate: addDays(-60), amount: 60000, status: 'ACTIVE' },
+    { id: 'bp_2', contractId: 'ct_1', periodNo: 2, periodStart: addDays(-59), periodEnd: addDays(245), dueDate: addDays(245), amount: 60000, status: 'ACTIVE' }
+  ],
+  receipts: [],
+  receiptApplies: [],
+  billingReminders: [],
+
   // password 仅 mock 明文（真实环境 BCrypt），演示密码与员工一致 123456。
   clientAccounts: [
     { id: 'ca_1', useUnitId: 'uu_1', name: '王芳', phone: '13800000003', password: '123456', role: 'CLIENT_ADMIN', roleText: '使用单位管理员', principalType: 'CUSTOMER', status: 'ACTIVE', enabled: 1, graceUntil: '', wechatBound: false, createdBy: '', createdAt: '2026-11-19 10:00:00', lastLoginAt: '', disabledReason: '' },
@@ -149,7 +169,7 @@ const db = {
   },
 
   elevators: [
-    { id: 'el_1', elevatorCode: 'EM-2024-001', elevatorName: '世纪大厦 1# 客梯', projectName: '世纪大厦', location: '渝北区龙山一路 88 号世纪大厦', regCode: 'TSCQ5001120001', deviceCode: 'DT-CQ-2024-001', insideNumber: 'KT-01', model: 'OTIS 300VF', useUnitId: 'uu_1', category: '曳引与强制驱动电梯', nextCheckDate: addDays(45), regionId: 'rg_yubei',
+    { id: 'el_1', elevatorCode: 'EM-2024-001', elevatorName: '世纪大厦 1# 客梯', projectId: 'pj_1', projectName: '世纪大厦', location: '渝北区龙山一路 88 号世纪大厦', regCode: 'TSCQ5001120001', deviceCode: 'DT-CQ-2024-001', insideNumber: 'KT-01', model: 'OTIS 300VF', useUnitId: 'uu_1', category: '曳引与强制驱动电梯', nextCheckDate: addDays(45), regionId: 'rg_yubei',
       // 下次维保日期（上次 addDays(-3) + 半月周期 15 天，与 ensureDueOrders 到期口径一致）
       nextMaintenanceDate: addDays(12),
       // ── 平台 2.7 自动获取字段（8 个，电话未脱敏，可直接回填用于 2.6 上报）──
@@ -162,7 +182,7 @@ const db = {
       driveMode: '曳引驱动', ratedLoad: 1000, ratedLoadUnit: 'kg', ratedSpeed: 1.75, ratedSpeedUnit: 'm/s', stationsDoors: '11/11',
       // 维保绑定配置：到期自动派单的人员与频次（正式版为维保合同 + 排班表）
       maintenance: { workTypeCode: 'HM', intervalDays: 15, workerName: '张伟', workerPhone: '13800000001', workerPlatformId: '6901282369105174537', assistantName: '李强', assistantPlatformId: '6901284774286860288', lastMaintenanceAt: addDays(-3) } },
-    { id: 'el_2', elevatorCode: 'EM-2024-002', elevatorName: '世纪大厦 2# 客梯', projectName: '世纪大厦', location: '渝北区龙山一路 88 号世纪大厦', regCode: 'TSCQ5001120002', deviceCode: 'DT-CQ-2024-002', insideNumber: 'KT-02', model: 'OTIS 300VF', useUnitId: 'uu_1', category: '曳引与强制驱动电梯', nextCheckDate: addDays(18), regionId: 'rg_yubei',
+    { id: 'el_2', elevatorCode: 'EM-2024-002', elevatorName: '世纪大厦 2# 客梯', projectId: 'pj_1', projectName: '世纪大厦', location: '渝北区龙山一路 88 号世纪大厦', regCode: 'TSCQ5001120002', deviceCode: 'DT-CQ-2024-002', insideNumber: 'KT-02', model: 'OTIS 300VF', useUnitId: 'uu_1', category: '曳引与强制驱动电梯', nextCheckDate: addDays(18), regionId: 'rg_yubei',
       nextMaintenanceDate: addDays(12), // 上次 addDays(-3) + 半月周期 15 天
       factoryNumber: 'SGL20131212-2', useUnitEntityId: '5633318206815862786',
       elevatorAdminister: '王芳', elevatorAdministerPhone: '13800000003', emergencyPhone: '023-67612345',
@@ -171,7 +191,7 @@ const db = {
       brand: '奥的斯', manufacturer: '奥的斯电梯（中国）有限公司',
       driveMode: '曳引驱动', ratedLoad: 1000, ratedLoadUnit: 'kg', ratedSpeed: 1.75, ratedSpeedUnit: 'm/s', stationsDoors: '11/11',
       maintenance: { workTypeCode: 'HM', intervalDays: 15, workerName: '张伟', workerPlatformId: '6901282369105174537', assistantName: '李强', assistantPlatformId: '6901284774286860288', lastMaintenanceAt: addDays(-3) } },
-    { id: 'el_3', elevatorCode: 'EM-2024-003', elevatorName: '蓝湾国际 A 座货梯', projectName: '蓝湾国际', location: '江北区滨江路 6 号蓝湾国际', regCode: 'TSCQ5001120003', deviceCode: 'DT-CQ-2024-003', insideNumber: 'HT-01', model: '三菱 GPS-III', useUnitId: 'uu_2', category: '曳引与强制驱动电梯', nextCheckDate: addDays(200), regionId: 'rg_jiangbei',
+    { id: 'el_3', elevatorCode: 'EM-2024-003', elevatorName: '蓝湾国际 A 座货梯', projectId: 'pj_2', projectName: '蓝湾国际', location: '江北区滨江路 6 号蓝湾国际', regCode: 'TSCQ5001120003', deviceCode: 'DT-CQ-2024-003', insideNumber: 'HT-01', model: '三菱 GPS-III', useUnitId: 'uu_2', category: '曳引与强制驱动电梯', nextCheckDate: addDays(200), regionId: 'rg_jiangbei',
       factoryNumber: 'MITS-2018-0331', useUnitEntityId: '5633318206815862790',
       elevatorAdminister: '吴静', elevatorAdministerPhone: '13800003005', emergencyPhone: '023-67991234',
       platformSyncedAt: '2026-09-29 14:25:00',
@@ -179,7 +199,7 @@ const db = {
       brand: '三菱', manufacturer: '上海三菱电梯有限公司',
       driveMode: '曳引驱动', ratedLoad: 2000, ratedLoadUnit: 'kg', ratedSpeed: 1.0, ratedSpeedUnit: 'm/s', stationsDoors: '6/6',
       maintenance: { workTypeCode: 'FM', intervalDays: 30, workerName: '张伟', workerPhone: '13800000001', workerPlatformId: '6901282369105174537', assistantName: '', assistantPlatformId: '', lastMaintenanceAt: addDays(-10) } },
-    { id: 'el_4', elevatorCode: 'EM-2024-004', elevatorName: '蓝湾国际 B 座客梯', projectName: '蓝湾国际', location: '江北区滨江路 6 号蓝湾国际', regCode: 'TSCQ5001120004', deviceCode: 'DT-CQ-2024-004', insideNumber: 'KT-01', model: '日立 YK', useUnitId: 'uu_2', category: '曳引与强制驱动电梯', nextCheckDate: addDays(240), regionId: 'rg_jiangbei',
+    { id: 'el_4', elevatorCode: 'EM-2024-004', elevatorName: '蓝湾国际 B 座客梯', projectId: 'pj_2', projectName: '蓝湾国际', location: '江北区滨江路 6 号蓝湾国际', regCode: 'TSCQ5001120004', deviceCode: 'DT-CQ-2024-004', insideNumber: 'KT-01', model: '日立 YK', useUnitId: 'uu_2', category: '曳引与强制驱动电梯', nextCheckDate: addDays(240), regionId: 'rg_jiangbei',
       factoryNumber: 'HIT-2021-1102', useUnitEntityId: '5633318206815862790',
       elevatorAdminister: '吴静', elevatorAdministerPhone: '13800003005', emergencyPhone: '023-67991234',
       platformSyncedAt: '2026-09-29 14:25:00',

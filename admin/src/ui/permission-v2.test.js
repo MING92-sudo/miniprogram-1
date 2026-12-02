@@ -2,10 +2,12 @@ import { describe, it, expect } from 'vitest'
 import { canonical, state, stateForRoles, allowsNew, canonicalCodes, canonicalRoles, defaultScope, canEditElevator } from './permission-v2'
 
 describe('permission-v2 mirror', () => {
-  it('has 84 canonical codes', () => {
-    expect(canonicalCodes().size).toBe(84)
+  it('has 86 canonical codes', () => {
+    expect(canonicalCodes().size).toBe(86)
     expect(canonicalCodes().has('handover:view')).toBe(true)
     expect(canonicalCodes().has('contract:view')).toBe(true)
+    expect(canonicalCodes().has('contract:billing_view')).toBe(true)
+    expect(canonicalCodes().has('contract:billing_edit')).toBe(true)
     expect(canonicalCodes().has('record:spotcheck')).toBe(true)
     expect(canonicalCodes().has('user:reset_password')).toBe(true)
   })
@@ -99,11 +101,12 @@ describe('permission-v2 mirror', () => {
     ;['user:view', 'user:create', 'user:disable', 'stats:view', 'stats:export',
       'audit:view', 'role:assign', 'invite:manage', 'order:create', 'order:view_own', 'order:confirm',
       'record:view', 'record:sign', 'record:refuse', 'record:export', 'handover:view', 'handover:export',
-      'project:view', 'contract:view', 'elevator:view', 'elevator:qr', 'elevator:export', 'plan:view'].forEach((code) => {
+      'project:view', 'contract:view', 'contract:billing_view', 'contract:billing_edit',
+      'elevator:view', 'elevator:qr', 'elevator:export', 'plan:view'].forEach((code) => {
       expect(state('CLIENT_ADMIN', code)).toBe('DENY')
       expect(state('CLIENT_SIGNER', code)).toBe('DENY')
     })
-    expect(canonicalCodes().size).toBe(84)
+    expect(canonicalCodes().size).toBe(86)
     expect(canonicalRoles().size).toBe(13)
     expect(state('SYS_ADMIN', 'client:user_manage')).toBe('Y')
   })

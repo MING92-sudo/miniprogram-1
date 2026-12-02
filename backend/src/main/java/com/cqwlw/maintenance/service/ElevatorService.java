@@ -145,6 +145,7 @@ public class ElevatorService {
         m.put("deviceCode", el.deviceCode);
         m.put("regCode", el.regCode);
         m.put("model", el.model);
+        m.put("projectId", nz(el.projectId));
         m.put("projectName", nz(el.projectName));
         m.put("nextMaintenanceDate", TimeUtil.formatDate(el.nextMaintenanceDate));
         m.put("maintUnitName", maintUnitName);
@@ -174,6 +175,7 @@ public class ElevatorService {
         m.put("id", el.id);
         m.put("elevatorCode", el.elevatorCode);
         m.put("elevatorName", el.elevatorName);
+        m.put("projectId", nz(el.projectId));
         m.put("projectName", nz(el.projectName));
         m.put("location", nz(el.location));
         m.put("regCode", nz(el.regCode));
@@ -230,6 +232,7 @@ public class ElevatorService {
                 ? el.emergencyPhone : (uu == null ? "" : nz(uu.emergencyPhone)));
 
         Map<String, Object> local = new LinkedHashMap<>();
+        local.put("projectId", nz(el.projectId));
         local.put("projectName", nz(el.projectName));
         local.put("unitPrincipal", uu == null ? "" : nz(uu.unitPrincipal));
         local.put("regionName", regionNameOf(el.regionId));

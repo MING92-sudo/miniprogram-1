@@ -39,9 +39,9 @@ public class ContractController {
     }
 
     @GetMapping("/contracts/{id}")
-    public ApiResponse<MaintenanceContract> get(@PathVariable String id, HttpServletRequest request) {
+    public ApiResponse<Map<String, Object>> get(@PathVariable String id, HttpServletRequest request) {
         requirePerm(request, PermissionMatrix.CONTRACT_READ, "仅可查看合同");
-        return ApiResponse.ok(contractService.get(id));
+        return ApiResponse.ok(contractService.getView(id));
     }
 
     private static void requirePerm(HttpServletRequest request, String capability, String message) {

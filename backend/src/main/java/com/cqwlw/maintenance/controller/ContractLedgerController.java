@@ -3,25 +3,26 @@ package com.cqwlw.maintenance.controller;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cqwlw.maintenance.auth.MultiRoleGate;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
-import com.cqwlw.maintenance.auth.RoleCatalog;
 import com.cqwlw.maintenance.common.ApiResponse;
+import com.cqwlw.maintenance.entity.BizProject;
 import com.cqwlw.maintenance.entity.MaintenanceContract;
+import com.cqwlw.maintenance.mapper.BizProjectMapper;
 import com.cqwlw.maintenance.mapper.MaintenanceContractMapper;
+import com.cqwlw.maintenance.util.AmountMask;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.Objects;
 
 /** 维保主管仅期与台量（金额掩码）； */
 @RestController
 public class ContractLedgerController {
-
-    private static final Set<String> FULL_AMOUNT = Set.of("MAINT_MGR", "PLATFORM_ADMIN", "SYS_ADMIN");
 
     private final MaintenanceContractMapper contractMapper;
     private final com.cqwlw.maintenance.mapper.ContractElevatorMapper contractElevatorMapper;
@@ -32,19 +33,30 @@ public class ContractLedgerController {
         this.contractElevatorMapper = contractElevatorMapper;
     }
 
+    /** 项目名解析沿用 setter 注入，保持既有 2 参构造器不变。 */
+    private BizProjectMapper projectMapper;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProjectMapper(BizProjectMapper projectMapper) {
+        this.projectMapper = projectMapper;
+    }
+
     @GetMapping("/contracts-ledger")
     public ApiResponse<List<Map<String, Object>>> list(HttpServletRequest req) {
         MultiRoleGate.requireRead(req, PermissionMatrix.CONTRACT_VIEW);
-        boolean full = false;
-        for (String raw : MultiRoleGate.roles(req)) {
-            String role = RoleCatalog.canonical(raw);
-            if (role != null && FULL_AMOUNT.contains(role)) {
-                full = true;
-                break;
-            }
-        }
+        boolean full = AmountMask.full(MultiRoleGate.roles(req));
         List<MaintenanceContract> contracts = contractMapper.selectList(
                 new LambdaQueryWrapper<MaintenanceContract>().orderByDesc(MaintenanceContract::getEndDate));
+        Map<String, String> projectNames = new HashMap<>();
+        if (projectMapper != null) {
+            List<String> projectIds = contracts.stream().map(c -> c.projectId)
+                    .filter(Objects::nonNull).distinct().toList();
+            if (!projectIds.isEmpty()) {
+                for (BizProject p : projectMapper.selectBatchIds(projectIds)) {
+                    projectNames.put(p.id, p.name == null ? "" : p.name);
+                }
+            }
+        }
         // 台量按 contract_elevator 关联一次性聚合，避免逐行 count
         Map<String, Long> unitsByContract = new java.util.HashMap<>();
         for (com.cqwlw.maintenance.entity.ContractElevator ce : contractElevatorMapper.selectList(null)) {
@@ -55,20 +67,16 @@ public class ContractLedgerController {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", c.id);
             row.put("contractNo", c.contractNo);
+            row.put("projectId", c.projectId);
+            row.put("projectName", c.projectId == null ? "" : projectNames.getOrDefault(c.projectId, ""));
             row.put("useUnitId", c.useUnitId);
             row.put("startDate", String.valueOf(c.startDate));
             row.put("endDate", String.valueOf(c.endDate));
             row.put("cycle", c.startDate + " ~ " + c.endDate);
             row.put("units", unitsByContract.getOrDefault(c.id, 0L));
             row.put("status", c.status);
-            if (full) {
-                row.put("amount", c.amount);
-                row.put("amountMasked", false);
-            } else {
-                row.put("amount", null);
-                row.put("amountMasked", true);
-                row.put("amountText", "¥ ***万（仅期与台量）");
-            }
+            row.put("amount", c.amount);
+            AmountMask.mask(row, full, "amount");
             out.add(row);
         }
         return ApiResponse.ok(out);

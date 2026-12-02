@@ -210,7 +210,8 @@ async function ensureAux() {
   try { const r = await http.get('/admin/records'); records.value = Array.isArray(r) ? r : r.list || [] } catch { records.value = [] }
 }
 function openDetail(row) { current.value = row; detailOpen.value = true; ensureAux() }
-const detailElevs = computed(() => elevs.value.filter(e => e.projectName === current.value.name))
+const detailElevs = computed(() => elevs.value.filter(e =>
+  (current.value.id && e.projectId === current.value.id) || e.projectName === current.value.name))
 const byType = computed(() => {
   const t = { 客梯: 0, 货梯: 0, 扶梯: 0 }
   detailElevs.value.forEach(e => {
@@ -221,7 +222,9 @@ const byType = computed(() => {
   })
   return t
 })
-const detailContracts = computed(() => contracts.value.filter(c => c.id === current.value.contractId || c.contractNo === current.value.contractId))
+const detailContracts = computed(() => contracts.value.filter(c =>
+  (current.value.id && c.projectId === current.value.id) ||
+  c.id === current.value.contractId || c.contractNo === current.value.contractId))
 const detailHandovers = computed(() => handovers.value.filter(h => h.projectName === current.value.name || h.projectId === current.value.id))
 const detailRecords = computed(() => records.value.filter(r => r.projectName === current.value.name).slice(0, 3))
 

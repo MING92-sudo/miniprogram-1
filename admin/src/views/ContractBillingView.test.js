@@ -1,0 +1,61 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
+import { setActivePinia, createPinia } from 'pinia'
+import { createRouter, createWebHashHistory } from 'vue-router'
+
+vi.mock('../api/ledger', () => ({
+  listContractsLedger: vi.fn(),
+  getContract: vi.fn(),
+  createContract: vi.fn(),
+  getBillingSummary: vi.fn(),
+  getBillingLedger: vi.fn(),
+  generateBillingPlan: vi.fn(),
+  addReceipt: vi.fn(),
+  voidReceipt: vi.fn()
+}))
+
+import * as api from '../api/ledger'
+import ContractBillingView from './ContractBillingView.vue'
+
+const router = createRouter({
+  history: createWebHashHistory(),
+  routes: [{ path: '/', component: { template: '<div/>' } }]
+})
+
+describe('ContractBillingView 老板报表', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    router.push('/')
+    api.getBillingSummary.mockReset()
+    api.listContractsLedger.mockReset()
+    api.getBillingLedger.mockReset()
+    api.getBillingSummary.mockResolvedValue({
+      receivable: 1000, received: 300, owed: 700, overdue: 700,
+      overduePlans: [{
+        planId: 'bp_1', contractId: 'ct_1', contractNo: 'HT-1', periodNo: 1,
+        dueDate: '2026-01-01', amount: 700, applied: 0, unpaid: 700
+      }],
+      paidPlans: [],
+      groups: [{ projectId: 'pj_1', projectName: '世纪大厦', receivable: 1000, received: 300, owed: 700 }]
+    })
+    api.listContractsLedger.mockResolvedValue([{ id: 'ct_1', contractNo: 'HT-1', projectId: 'pj_1' }])
+    api.getBillingLedger.mockResolvedValue({ plans: [], receipts: [], receivable: 1000, received: 300, unapplied: 0 })
+  })
+
+  it('展示资金总览、欠费分层与项目收费状态', async () => {
+    const w = mount(ContractBillingView, {
+      global: {
+        plugins: [router],
+        stubs: { ViewHead: true, PageMeta: true, PermButton: true, Modal: true, Form: true, FormField: true, RuleNote: true }
+      }
+    })
+    await flushPromises()
+
+    expect(w.findAll('.kpi').length).toBe(5)
+    expect(w.text()).toContain('欠费排行榜')
+    expect(w.find('.tier-red').exists()).toBe(true)
+    expect(w.text()).toContain('世纪大厦')
+    expect(w.text()).toContain('逾期')
+    w.unmount()
+  })
+})

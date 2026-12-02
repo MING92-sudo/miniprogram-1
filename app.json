@@ -51,6 +51,7 @@
       "pages": [
         "pages/projects/index",
         "pages/contracts/index",
+        "pages/billing/index",
         "pages/users/index",
         "pages/roles/index",
         "pages/stats/index",

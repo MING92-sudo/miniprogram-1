@@ -5,7 +5,8 @@ export const MENU_GROUPS = [
     { path: '/elevators', title: '电梯台账', perm: 'elevator:view', icon: 'elevator' }
   ] },
   { title: '项目管理', items: [
-    { path: '/projects', title: '项目台账', perm: 'project:view', icon: 'folder' }
+    { path: '/projects', title: '项目台账', perm: 'project:view', icon: 'folder' },
+    { path: '/billing', title: '收费账本', perm: 'contract:billing_view', icon: 'file-text' }
   ] },
   { title: '维保管理', items: [
     { path: '/dispatch', title: '工单调度', perm: 'order:view_pool', icon: 'bolt' },
@@ -36,7 +37,7 @@ export const IMPLEMENTED_PATHS = ['/dashboard', '/elevators', '/projects', '/dis
   '/handovers', '/plans', '/users', '/roles', '/use-units', '/org',
   '/reports/failed', '/reports/logs', '/register/workers', '/sync',
   '/stats', '/audit', '/settings',
-  '/contracts', '/grants', '/regions', '/templates',
+  '/contracts', '/billing', '/grants', '/regions', '/templates',
   '/order', '/elevator', '/migration-issues', '/msg-templates', '/reviews', '/board']
 
 function visible(i, roles) { return i.perm == null || stateForRoles(roles, i.perm) !== 'DENY' }

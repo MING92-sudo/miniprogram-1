@@ -1,0 +1,43 @@
+<view class="bw">
+  <nav-bar title="收费账本" bind:back="onBack"></nav-bar>
+  <view class="page-pad col gap10">
+    <skeleton wx:if="{{loading}}" rows="{{[{h:90},{h:120},{h:120}]}}"></skeleton>
+    <error-retry wx:elif="{{error}}" message="{{error}}" bind:retry="onRetry"></error-retry>
+    <block wx:else>
+      <view class="card hero">
+        <view class="hero-row">
+          <view class="hero-num red">{{summary.owed}}</view>
+          <view class="hero-num red">{{summary.overdue}}</view>
+        </view>
+        <view class="hero-labels"><span>欠费</span><span>逾期</span></view>
+        <view class="hero-sub green">已收 {{summary.received}} / 应收 {{summary.receivable}}</view>
+      </view>
+
+      <view class="tabs">
+        <view class="tab {{tab === 'overdue' ? 'on' : ''}}" data-tab="overdue" bindtap="switchTab">待催缴</view>
+        <view class="tab {{tab === 'paid' ? 'on' : ''}}" data-tab="paid" bindtap="switchTab">已结清</view>
+      </view>
+
+      <block wx:if="{{tab === 'overdue'}}">
+        <view wx:for="{{overdue}}" wx:key="planId" class="card col gap4">
+          <view class="kv"><span>合同</span><b class="mono">{{item.contractNo}}</b></view>
+          <view class="kv"><span>期次 / 到期</span><b>{{item.periodNo}} · {{item.dueDate}}</b></view>
+          <view class="kv"><span>逾期</span><b class="{{item.tierClass}}">{{item.days}} 天</b></view>
+          <view class="kv"><span>欠费</span><b class="red">{{item.unpaidText}}</b></view>
+          <view wx:if="{{item.lastRemindAt}}" class="hint">上次提醒：{{item.lastRemindAt}}</view>
+          <perm-button perm="contract:billing_edit" capability="催缴" allowRoles="维保经理、平台管理员、维保商务" type="{{item.remindDisabled ? 'ghost' : 'primary'}}" gate="{{item.remindDisabled}}" gateReason="30 天内已催缴" text="{{item.remindDisabled ? '30 天内已提醒' : '提醒客户缴费'}}" data-id="{{item.contractId}}" bind:tap="onRemind"></perm-button>
+        </view>
+        <empty-state wx:if="{{!overdue.length}}" mode="empty" title="暂无待催缴" desc="当前没有欠费期次。"></empty-state>
+      </block>
+
+      <block wx:else>
+        <view wx:for="{{paid}}" wx:key="planId" class="card col gap4">
+          <view class="kv"><span>合同</span><b class="mono">{{item.contractNo}}</b></view>
+          <view class="kv"><span>期次</span><b>第 {{item.periodNo}} 期</b></view>
+          <view class="kv"><span>金额</span><b class="green">{{item.amountText}}</b></view>
+        </view>
+        <empty-state wx:if="{{!paid.length}}" mode="empty" title="暂无已结清期次" desc="收款核销后将显示在这里。"></empty-state>
+      </block>
+    </block>
+  </view>
+</view>

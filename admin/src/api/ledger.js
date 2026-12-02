@@ -32,3 +32,15 @@ export const uploadUserSignature = (id, fileId) => http.post(`/users/${id}/signa
 export const listUseUnits = () => http.get('/use-units')
 
 export const listContractsLedger = () => http.get('/contracts-ledger')
+export const getContract = (id) => http.get(`/contracts/${id}`)
+export const createContract = (data, key) => http.post('/contracts', data, key ? { headers: { 'X-Idempotency-Key': key } } : undefined)
+
+const idemConfig = (key) => key ? { headers: { 'X-Idempotency-Key': key } } : undefined
+
+export const getBillingPlan = (id) => http.get(`/contracts/${id}/billing-plan`)
+export const generateBillingPlan = (id, data, key) => http.post(`/contracts/${id}/billing-plan`, data, idemConfig(key))
+export const getBillingLedger = (id) => http.get(`/contracts/${id}/ledger`)
+export const addReceipt = (id, data, key) => http.post(`/contracts/${id}/receipts`, data, idemConfig(key))
+export const voidReceipt = (id, key) => http.post(`/receipts/${id}/void`, {}, idemConfig(key))
+export const getBillingSummary = () => http.get('/billing/summary')
+export const getRemindText = (id, planId) => http.get(`/contracts/${id}/remind-text`, planId ? { planId } : undefined)
