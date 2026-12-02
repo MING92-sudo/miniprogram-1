@@ -50,7 +50,7 @@
 ├─ app.js / app.json / app.wxss   小程序入口（49 页：主包 19 + 4 子包；无原生 tabBar，custom-tabbar 菜单驱动）
 ├─ pages/                         小程序页面（每页 .js/.json/.wxml/.wxss 四件套）
 ├─ services/                      小程序业务接口层（14 个模块）
-├─ utils/request.js               统一请求封装（Bearer、幂等键、401、callContainer/wx.request 分流）
+├─ utils/request.js               统一请求封装（Bearer、幂等键、401、wx.request 看门狗）
 ├─ utils/offline.js               离线快照与补传队列
 ├─ utils/auth.js / guard.js       登录态与页面守卫
 ├─ config/index.js                小程序环境配置（ENV、useMock、cloud、上传超时）
@@ -142,9 +142,9 @@ npm run build:backend   # = vite build + 清空并用 dist 覆盖后端 static�
 1. 微信开发者工具打开仓库根目录。
 2. 本地后端联调：把 `config/index.js` 改为 `ENV = 'dev'`、`useMock = false`，并在开发者工具中勾选“不校验合法域名”。
 3. 纯前端演示：设 `useMock = true`，无需启动后端，所有接口走 `mock/server.js`。
-4. 云托管联调：`ENV = 'prod'`，由 `config.cloud.enabled` 控制是否走 `wx.cloud.callContainer`；关闭时回退 `wx.request` 直连 `apiBaseUrl`。
+4. 自建后端联调：`ENV = 'prod'` 直连 `config.apiBaseUrl`（当前为自建服务器 IP）；体验版/开发版需在开发者工具勾选“不校验合法域名”。
 
-上传图片使用 `wx.uploadFile`（callContainer 只接收 JSON）；云托管部署时需把服务域名加入小程序后台的 **uploadFile 合法域名**。
+上传图片使用 `wx.uploadFile`；正式版需待域名备案 + HTTPS 后，把服务域名加入小程序后台的 **request / uploadFile 合法域名**。云托管已下架，不再使用 `wx.cloud.callContainer`。
 
 ### 5.5 演示账号
 
@@ -207,9 +207,9 @@ npm run build:backend   # = vite build + 清空并用 dist 覆盖后端 static�
 
 `config/index.js`：
 
-- `ENV`：`dev` 走本地后端，`prod` 走云托管/线上地址。
+- `ENV`：`dev` 走本地后端，`prod` 走自建服务器地址。
 - `useMock`：`true` 全部走 `mock/server.js`；`false` 走真实请求。
-- `cloud.enabled` / `cloud.env` / `cloud.service`：云托管 `wx.cloud.callContainer` 开关与环境/服务名。
+- `apiBaseUrl`：生产指向自建服务器；域名备案后改为正式 HTTPS 域名。
 - `minWorkDurationMinutes`：前端签退时长校验，默认 30；测试时可临时调小，回归前恢复。
 
 ### 6.3 管理端配置
@@ -297,8 +297,8 @@ Windows 下若 esbuild 报 `Access is denied`，先把 `TMP`/`TEMP` 指向工作
 
 - 根目录 `Dockerfile` 多阶段构建：Node 20 构建管理端 → Maven 打包后端 → JRE 17 Alpine 运行。
 - 容器监听 `80`，健康检查 `GET /health`。
-- 小程序云托管调用：`wx.cloud.callContainer`（环境 ID/服务名见 `config/index.js` 的 `cloud` 配置）；图片上传仍需配置 uploadFile 合法域名。
-- 对象存储：默认使用云托管托管桶；自建 COS 桶才需要 `COS_SECRET_ID/KEY`。
+- 小程序调用：统一 `wx.request` 访问自建后端 `config.apiBaseUrl`；正式版图片上传需配 uploadFile 合法域名。
+- 对象存储：使用自建 COS 桶（`COS_BUCKET` / `COS_REGION` / `COS_SECRET_ID/KEY`）；云托管托管桶历史文件已迁出。
 - 生产环境必须设置 `SEED_DEMO_DATA=false`、强 `JWT_SECRET`，并注入 `WX_APPID/WX_APPSECRET` 与平台凭证。
 
 部署要点见 [docs/00-项目摘要.md](docs/00-项目摘要.md) §5。

@@ -13,7 +13,7 @@
 
 1. 页面 → `services/*` → `utils/request.js`；页面禁止直接 `wx.request` / `wx.uploadFile`，业务数据不直接读 storage（走 `utils/offline.js`）。
 2. 接口新增/修改**两处同步**：`services/` 方法 + `mock/server.js` 路由；方法签名不随 mock↔真实切换变化。
-3. 生产默认 `wx.cloud.callContainer`；上传走 `services/upload.js` 的 `wx.uploadFile`；两条链路统一 `{code, message, data}`。
+3. 生产与开发统一走自建后端的 `wx.request`（`config.apiBaseUrl`）；上传走 `services/upload.js` 的 `wx.uploadFile`；两条链路统一 `{code, message, data}`。云托管已下架，禁止再引入 `wx.cloud.callContainer`。
 4. 后端平台调用按 `docs/00` §4 实测结论实现，不得按规范原文实现已被实测推翻的调用方式（如 2.1 用 POST）。
 
 ## 3. 安全红线（最高优先级）

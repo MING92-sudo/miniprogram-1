@@ -7,7 +7,6 @@ global.wx = {
   setStorageSync: () => {},
   removeStorageSync: () => {},
   getAccountInfoSync: () => ({ miniProgram: { envVersion: 'develop' } }),
-  cloud: { callContainer: () => {} },
   request: (options) => {
     lastRequest = options
     options.success({ statusCode: 200, data: { code: 0, message: 'ok', data: { ok: true } } })
@@ -42,7 +41,6 @@ async function checkRequestEnvelope() {
   assert.strictEqual(data.principalType, 'CUSTOMER', 'mock 模式下 services 应拿到与生产一致的业务数据')
 
   config.useMock = false
-  config.cloud.enabled = false
   lastRequest = null
   const result = await api.post('/x', { a: 1 }, { needAuth: false })
   assert.deepStrictEqual(result, { ok: true }, '生产信封应解包为业务数据')

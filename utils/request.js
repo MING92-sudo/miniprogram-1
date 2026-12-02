@@ -14,7 +14,7 @@ function handleUnauthorized() {
   redirectToLogin()
 }
 
-// 统一处理两种传输（callContainer / request）的响应：状态码与业务码口径一致
+// 统一处理响应：HTTP 状态码与业务码口径一致
 function handleResponse(res, resolve, reject, needAuth) {
   const body = res.data || {}
   // 401：登录态失效；免登录链（needAuth:false）以 401 表链接失效，只按业务错误返回、不清会话
@@ -35,14 +35,8 @@ function handleResponse(res, resolve, reject, needAuth) {
   })
 }
 
-// 云托管模式是否可用：config 开启 + 基础库支持 wx.cloud.callContainer
-function canCallContainer() {
-  return !!(config.cloud && config.cloud.enabled &&
-    typeof wx !== 'undefined' && wx.cloud && typeof wx.cloud.callContainer === 'function')
-}
-
 // 统一传输骨架：鉴权、幂等头、看门狗与响应信封只在这里处理一次。
-// 看门狗用于 callContainer 真机调试通道可能永不回调的场景，避免按钮永久 loading。
+// 看门狗用于 wx.request 弱网/假死不回调的场景，避免按钮永久 loading。
 function createTransport(options, send) {
   const {
     header = {}, needAuth = true, method = 'GET', timeout, idempotencyKey,
@@ -86,21 +80,7 @@ function request(options) {
 
   const { url, data } = options
   return createTransport(options, ({ h, method, timeoutMs, onSuccess, onFail }) => {
-    if (canCallContainer()) {
-      h['X-WX-SERVICE'] = config.cloud.service
-      wx.cloud.callContainer({
-        config: { env: config.cloud.env },
-        path: url,
-        method,
-        data,
-        header: h,
-        timeout: timeoutMs,
-        success: onSuccess,
-        fail: onFail
-      })
-      return
-    }
-    // 本地/自建后端：普通 https（或开发者工具关闭域名校验的 localhost）
+    // 生产/开发统一走自建后端的 wx.request（备案完成后为 https 合法域名）
     wx.request({
       url: config.apiBaseUrl + url,
       method,

@@ -46,6 +46,6 @@ CI（`.github/workflows/backend-build.yml`）四道门禁：后端 `mvn test`、
 ## 微信云托管部署
 
 1. 根 `Dockerfile` 多阶段构建（Node 构建 admin → Maven 打包 → JRE 17 Alpine），监听端口 80（`SERVER_PORT=80`）；
-2. 健康检查 `GET /health`；小程序经 `wx.cloud.callContainer` 访问；
-3. 上表环境变量在「服务设置 → 环境变量」配置；
-4. MySQL 使用云托管数据库（版本 8.0，utf8mb4/utf8mb4_general_ci）。
+2. 健康检查 `GET /health`；小程序经 `wx.request` 访问自建后端；
+3. 上表环境变量由服务器 `/opt/maintenance/.env` 提供（不再使用云托管「服务设置 → 环境变量」）；
+4. MySQL 使用自建 Docker MySQL 8（utf8mb4/utf8mb4_unicode_ci），云托管旧库已停用。

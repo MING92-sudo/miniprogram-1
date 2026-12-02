@@ -1,10 +1,11 @@
-// 请求层看门狗回归：真机调试通道下 wx.cloud.callContainer 可能永不回调（平台限制），request 必须自行兜底 settle，否则登录页 logging 恒 true、按钮禁用、无任何提示。
+// 请求层看门狗回归：wx.request 在弱网/假死场景下可能永不回调，request 必须自行兜底 settle，
+// 否则登录页 logging 恒 true、按钮禁用、无任何提示。（自建后端链路，不再依赖云托管 callContainer）
 const assert = require('assert')
 const path = require('path')
 const ROOT = path.join(__dirname, '..')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-// wx 桩：callContainer 默认黑洞（永不回调），可按用例改写
+// wx 桩：request 默认黑洞（永不回调），可按用例改写
 const calls = { reLaunch: [] }
 global.wx = {
   getStorageSync: () => '',
@@ -12,13 +13,11 @@ global.wx = {
   removeStorageSync: () => {},
   reLaunch: (o) => calls.reLaunch.push(o && o.url),
   showToast: () => {},
-  cloud: { callContainer: () => {} }
+  request: () => {}
 }
 global.getCurrentPages = () => [{ route: 'pages/login/index' }]
 
 const config = require(path.join(ROOT, 'config/index.js'))
-// 本脚本专测 callContainer 黑洞；显式固定云通道，避免随本地 ENV='dev' 漂移。
-config.cloud.enabled = true
 config.useMock = false
 const { post } = require(path.join(ROOT, 'utils/request.js'))
 const results = []
@@ -31,8 +30,8 @@ function withHangGuard(p) {
 }
 
 ;(async () => {
-  await check('callContainer 黑洞 → 看门狗超时 reject（不挂起）', async () => {
-    global.wx.cloud.callContainer = () => {} // 永不回调
+  await check('wx.request 黑洞 → 看门狗超时 reject（不挂起）', async () => {
+    global.wx.request = () => {} // 永不回调
     try {
       await withHangGuard(post('/auth/login', { phone: 'x', password: 'y' }, { needAuth: false, timeout: 300 }))
       assert(false, '应当 reject')
@@ -43,7 +42,7 @@ function withHangGuard(p) {
   })
 
   await check('正常 success 仍 resolve，且看门狗不重复 settle', async () => {
-    global.wx.cloud.callContainer = (o) => setTimeout(() => o.success({ statusCode: 200, data: { code: 0, data: { token: 't' } } }), 50)
+    global.wx.request = (o) => setTimeout(() => o.success({ statusCode: 200, data: { code: 0, data: { token: 't' } } }), 50)
     const data = await withHangGuard(post('/auth/login', {}, { needAuth: false, timeout: 300 }))
     assert.strictEqual(data.token, 't')
     await sleep(600) // 看门狗到期后不得产生二次 reject/unhandled
@@ -51,7 +50,7 @@ function withHangGuard(p) {
 
   await check('迟到回调（看门狗已 reject 后）被忽略', async () => {
     let lateSuccess
-    global.wx.cloud.callContainer = (o) => { lateSuccess = o.success }
+    global.wx.request = (o) => { lateSuccess = o.success }
     try {
       await withHangGuard(post('/auth/login', {}, { needAuth: false, timeout: 200 }))
       assert(false, '应当 reject')
@@ -61,7 +60,7 @@ function withHangGuard(p) {
   })
 
   await check('401 业务码仍 reject 且文案透传（登录页可显示）', async () => {
-    global.wx.cloud.callContainer = (o) => setTimeout(() => o.success({ statusCode: 401, data: { code: 401, message: '账号或密码错误' } }), 30)
+    global.wx.request = (o) => setTimeout(() => o.success({ statusCode: 401, data: { code: 401, message: '账号或密码错误' } }), 30)
     try {
       await withHangGuard(post('/auth/login', {}, { needAuth: false, timeout: 300 }))
       assert(false, '应当 reject')
@@ -72,7 +71,7 @@ function withHangGuard(p) {
   })
 
   await check('fail 回调仍走网络异常 reject', async () => {
-    global.wx.cloud.callContainer = (o) => setTimeout(() => o.fail({ errMsg: 'cloud.callContainer:fail' }), 30)
+    global.wx.request = (o) => setTimeout(() => o.fail({ errMsg: 'request:fail' }), 30)
     try {
       await withHangGuard(post('/auth/login', {}, { needAuth: false, timeout: 300 }))
       assert(false, '应当 reject')

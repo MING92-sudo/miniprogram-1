@@ -18,22 +18,10 @@ App({
   },
 
   onLaunch() {
-    this.initCloud()
     this.restoreAuth()
     this.watchNetwork()
     this.watchUpdate()
     if (this.globalData.token) this.loadMenus()
-  },
-
-  // 云托管：callContainer 前必须先 wx.cloud.init（环境 ID 来自 config.cloud.env）。
-  initCloud() {
-    const config = require('./config/index')
-    if (!config.cloud || !config.cloud.enabled) return
-    if (!wx.cloud || typeof wx.cloud.init !== 'function') {
-      console.warn('当前基础库不支持 wx.cloud，接口回退 wx.request')
-      return
-    }
-    wx.cloud.init({ env: config.cloud.env, traceUser: false })
   },
 
   watchUpdate() {

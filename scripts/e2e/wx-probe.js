@@ -1,18 +1,18 @@
-// 只读探测：不落地会话；
+// 只读探测：不落地会话；走自建后端 wx.request（云托管已下架）
 const automator = require('miniprogram-automator'); const path = require('path')
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 ;(async () => {
   const mp = await automator.connect({ wsEndpoint: 'ws://localhost:9421', timeout: 60000 }); await sleep(1500)
-  await mp.evaluate(() => {
+  await mp.evaluate((baseUrl) => {
     wx.__probe = null
     wx.login({
       success: (r) => {
         const code = r.code || ''
         if (!code) { wx.__probe = { step: 'wx.login', error: 'no code' }; return }
-        wx.cloud.callContainer({
-          config: { env: 'prod-d3gg6nba2f3160af9' },
-          path: '/auth/wx-login', method: 'POST',
-          header: { 'Content-Type': 'application/json', 'X-WX-SERVICE': 'springboot-l1ws' },
+        wx.request({
+          url: baseUrl.replace(/\/+$/, '') + '/auth/wx-login',
+          method: 'POST',
+          header: { 'Content-Type': 'application/json' },
           data: { code },
           success: (res) => {
             const b = res.data || {}
@@ -22,12 +22,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
               hasToken: !!d.token, role: d.role || null, home: d.home || null
             }
           },
-          fail: (e) => { wx.__probe = { step: 'callContainer', error: e && e.errMsg } }
+          fail: (e) => { wx.__probe = { step: 'wx.request', error: e && e.errMsg } }
         })
       },
       fail: (e) => { wx.__probe = { step: 'wx.login', error: e && e.errMsg } }
     })
-  })
+  }, 'http://119.27.174.46')
   await sleep(6000)
   const out = await mp.evaluate(() => wx.__probe)
   console.log('PROBE ' + JSON.stringify(out))
