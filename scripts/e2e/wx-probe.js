@@ -27,7 +27,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
       },
       fail: (e) => { wx.__probe = { step: 'wx.login', error: e && e.errMsg } }
     })
-  }, 'http://119.27.174.46')
+  }, 'https://www.boweidt.top')
   await sleep(6000)
   const out = await mp.evaluate(() => wx.__probe)
   console.log('PROBE ' + JSON.stringify(out))

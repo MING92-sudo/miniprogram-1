@@ -3,9 +3,8 @@ const ENV = 'prod'
 const API_BASE_URL = {
   // dev 固定回环地址：内网 IP 属环境相关信息，不入库（凭证只留后端/环境变量）。
   dev: 'http://127.0.0.1:8080',
-  // 生产已迁至自建轻量服务器；当前域名未备案，正式版需待备案 + HTTPS 后把此值换成正式域名，
-  // 并在微信后台配置 request / uploadFile 合法域名。体验版可在开发者工具勾选「不校验合法域名」下用 IP 联调。
-  prod: 'http://119.27.174.46'
+  // 生产指向自建服务器域名（HTTPS）；域名备案完成后在微信后台配置 request / uploadFile 合法域名。
+  prod: 'https://www.boweidt.top'
 }
 
 const BASE = {
