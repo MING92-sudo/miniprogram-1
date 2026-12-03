@@ -70,6 +70,11 @@ app:
   work-duration-minutes: ${APP_WORK_DURATION_MINUTES:30}
   # 合同收费临期提醒：到期前 N 天进入「该收」提醒，逾期每日推送「欠费」提醒
   billing-remind-days: ${APP_BILLING_REMIND_DAYS:7}
+  # 合同收费微信订阅消息：模板编号在微信公众平台申请；未配置模板时只发站内消息
+  wx-subscribe-enabled: ${APP_WX_SUBSCRIBE_ENABLED:false}
+  wx-subscribe-billing-template-id: ${APP_WX_SUBSCRIBE_BILLING_TEMPLATE_ID:}
+  wx-subscribe-billing-page: ${APP_WX_SUBSCRIBE_BILLING_PAGE:pkg-client/pages/todo/index}
+  wx-subscribe-miniprogram-state: ${APP_WX_SUBSCRIBE_MINIPROGRAM_STATE:formal}
   # 已裁合规矩阵台账模块总开关（docs/01 §10.2：/rescues /drills /inspects /knowledge 共 9 条端点）：
   # 默认关闭一律 403「模块已裁剪停用」，恢复交付时置 true（AGENTS §8 三处同步后再开）。
   legacy-modules-enabled: ${APP_LEGACY_MODULES_ENABLED:false}

@@ -29,6 +29,11 @@ public class AppProperties {
     private String lbsAmapKey;
     private String lbsTencentKey;
     private boolean legacyModulesEnabled = false;
+    /** 合同收费订阅消息总开关；未配置模板时保持关闭。 */
+    private boolean wxSubscribeEnabled = false;
+    private String wxSubscribeBillingTemplateId;
+    private String wxSubscribeBillingPage = "pkg-client/pages/todo/index";
+    private String wxSubscribeMiniprogramState = "formal";
 
     public boolean cosConfigured() {
         return cosBucket != null && !cosBucket.isEmpty()
@@ -197,5 +202,46 @@ public class AppProperties {
 
     public void setLegacyModulesEnabled(boolean legacyModulesEnabled) {
         this.legacyModulesEnabled = legacyModulesEnabled;
+    }
+
+    public boolean isWxSubscribeEnabled() {
+        return wxSubscribeEnabled;
+    }
+
+    public void setWxSubscribeEnabled(boolean wxSubscribeEnabled) {
+        this.wxSubscribeEnabled = wxSubscribeEnabled;
+    }
+
+    public String getWxSubscribeBillingTemplateId() {
+        return wxSubscribeBillingTemplateId;
+    }
+
+    public void setWxSubscribeBillingTemplateId(String wxSubscribeBillingTemplateId) {
+        this.wxSubscribeBillingTemplateId = wxSubscribeBillingTemplateId;
+    }
+
+    public String getWxSubscribeBillingPage() {
+        return wxSubscribeBillingPage;
+    }
+
+    public void setWxSubscribeBillingPage(String wxSubscribeBillingPage) {
+        this.wxSubscribeBillingPage = wxSubscribeBillingPage;
+    }
+
+    public String getWxSubscribeMiniprogramState() {
+        return wxSubscribeMiniprogramState;
+    }
+
+    public void setWxSubscribeMiniprogramState(String wxSubscribeMiniprogramState) {
+        this.wxSubscribeMiniprogramState = wxSubscribeMiniprogramState;
+    }
+
+    /** 订阅消息可发送：开关打开、模板已配置、AppID/AppSecret 已注入。 */
+    public boolean wxSubscribeConfigured() {
+        return wxSubscribeEnabled && templateConfigured() && wxConfigured();
+    }
+
+    public boolean templateConfigured() {
+        return wxSubscribeBillingTemplateId != null && !wxSubscribeBillingTemplateId.isBlank();
     }
 }

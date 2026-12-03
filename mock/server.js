@@ -473,10 +473,29 @@ function contractView(c) {
   const unit = (d.db.useUnits || []).find(u => u.id === c.useUnitId) || {}
   const elevators = (c.elevatorIds || []).map(id => (d.db.elevators || []).find(e => e.id === id)).filter(Boolean)
   return Object.assign({}, c, {
+    status: derivedContractStatus(c),
+    terminateDate: c.terminateDate || null,
+    remark: c.remark || '',
     projectName: project.name || '',
     useUnitName: unit.unitName || '',
     elevators: elevators.map(e => ({ id: e.id, elevatorCode: e.elevatorCode, elevatorName: e.elevatorName }))
   })
+}
+function nextMockContractNo() {
+  const ym = formatTime(new Date()).slice(0, 7).replace('-', '')
+  const prefix = 'WB-' + ym + '-'
+  const last = (d.db.contracts || [])
+    .map(c => c.contractNo)
+    .filter(no => no && no.startsWith(prefix))
+    .sort()
+    .pop()
+  const seq = last ? (parseInt(last.slice(prefix.length), 10) || 0) + 1 : 1
+  return prefix + String(seq).padStart(3, '0')
+}
+function derivedContractStatus(c) {
+  if (c.status === 'TERMINATED') return 'TERMINATED'
+  const today = formatTime(new Date()).slice(0, 10)
+  return c.endDate && c.endDate < today ? 'EXPIRED' : 'ACTIVE'
 }
 function contractLedgerView(c) {
   const v = contractView(c)
@@ -484,7 +503,7 @@ function contractLedgerView(c) {
     id: v.id, contractNo: v.contractNo, projectId: v.projectId, projectName: v.projectName,
     useUnitId: v.useUnitId, useUnitName: v.useUnitName, startDate: v.startDate, endDate: v.endDate,
     cycle: v.startDate + ' ~ ' + v.endDate, units: v.elevators.length, status: v.status,
-    amount: v.amount, amountMasked: false
+    amount: v.amount, amountMasked: false, terminateDate: v.terminateDate, remark: v.remark
   }
 }
 function mockFullAmount() {
@@ -624,12 +643,14 @@ function billingSummary() {
     lastReminders
   }
 }
+// 合同缴费订阅消息（mock）：内存态，重启重置
+let mockSubscribeRemaining = 0
+
 const routes = [
   ['GET', '/projects', () => ({ list: (d.db.projects || []).slice(0, 50), total: (d.db.projects || []).length })],
   ['GET', '/contracts', () => ({ list: (d.db.contracts || []).map(contractView).slice(0, 50), total: (d.db.contracts || []).length })],
   ['POST', '/contracts', ({ body }) => {
-    const contractNo = String(body.contractNo || '').trim()
-    if (!contractNo) throw { code: 422, message: '合同号不能为空' }
+    const contractNo = nextMockContractNo()
     const projectId = String(body.projectId || '').trim()
     const project = (d.db.projects || []).find(p => p.id === projectId)
     if (!projectId) throw { code: 422, message: '请选择项目' }
@@ -657,10 +678,105 @@ const routes = [
     const active = (d.db.contracts || []).some(c => c.projectId === projectId && c.status === 'ACTIVE' && c.endDate >= today)
     if (active) throw { code: 422, message: '项目已有生效合同' }
     const amount = body.amount == null || body.amount === '' ? null : Number(body.amount)
-    if (amount != null && Number.isNaN(amount)) throw { code: 422, message: '金额必须为数字' }
+    if (amount == null || Number.isNaN(amount)) throw { code: 422, message: '合同金额不能为空' }
+    if (amount < 0) throw { code: 422, message: '合同金额不能为负' }
     const c = { id: 'ct_' + Date.now(), contractNo, projectId, useUnitId: project.useUnitId, startDate, endDate, status: 'ACTIVE', amount, elevatorIds }
     d.db.contracts.push(c)
     return contractView(c)
+  }],
+  ['PUT', '/contracts/:id', ({ params, body }) => {
+    const c = (d.db.contracts || []).find(x => x.id === params.id)
+    if (!c) throw { code: 1404, message: '合同不存在' }
+    if (c.status === 'TERMINATED') throw { code: 422, message: '合同已终止，不能编辑' }
+    const today = formatTime(new Date()).slice(0, 10)
+    const expired = c.endDate && c.endDate < today
+    const next = Object.assign({}, c)
+    if (body.contractNo != null) {
+      const no = String(body.contractNo).trim()
+      if (no && no !== c.contractNo) {
+        throw { code: 422, message: '合同号由系统生成，不可修改' }
+      }
+    }
+    const touches = body.amount != null || body.startDate != null || body.endDate != null
+    if (expired && touches) throw { code: 422, message: '合同已到期，请使用续签' }
+    if (body.startDate != null) next.startDate = String(body.startDate)
+    if (body.endDate != null) next.endDate = String(body.endDate)
+    if (body.amount != null) {
+      const amount = Number(body.amount)
+      if (!Number.isFinite(amount) || amount < 0) throw { code: 422, message: '合同金额无效' }
+      next.amount = amount
+    }
+    if (next.startDate > next.endDate) throw { code: 422, message: '合同终止日不能早于起始日' }
+    if (body.remark !== undefined) next.remark = String(body.remark || '')
+    if (body.elevatorIds != null) {
+      next.elevatorIds = Array.isArray(body.elevatorIds) ? body.elevatorIds.map(String) : []
+    }
+    const changed = next.startDate !== c.startDate || next.endDate !== c.endDate
+      || Number(next.amount) !== Number(c.amount)
+    let planReset = false
+    if (changed) {
+      const plans = billingPlans(c.id)
+      const planIds = plans.map(p => p.id)
+      const net = (d.db.receiptApplies || [])
+        .filter(a => planIds.includes(a.planId))
+        .reduce((sum, a) => sum + Number(a.amount), 0)
+      if (net !== 0) throw { code: 422, message: '已有收款核销，金额与期限不可修改，请终止后重新签约' }
+      if ((d.db.billingReminders || []).some(r => r.contractId === c.id)) {
+        throw { code: 422, message: '已产生催缴记录，不能重置收费计划' }
+      }
+      if (plans.length) {
+        d.db.billingPlans = d.db.billingPlans.filter(p => p.contractId !== c.id)
+        planReset = true
+      }
+    }
+    Object.assign(c, next)
+    return { contract: contractView(c), planReset }
+  }],
+  ['POST', '/contracts/:id/terminate', ({ params, body }) => {
+    const c = (d.db.contracts || []).find(x => x.id === params.id)
+    if (!c) throw { code: 1404, message: '合同不存在' }
+    if (c.status === 'TERMINATED') throw { code: 422, message: '合同已终止' }
+    const date = body.terminateDate ? String(body.terminateDate) : formatTime(new Date()).slice(0, 10)
+    const reason = String(body.reason || '').trim()
+    if (!reason) throw { code: 422, message: '终止原因不能为空' }
+    if (c.startDate && date < c.startDate) throw { code: 422, message: '终止日期不能早于合同起始日' }
+    if (c.endDate && date > c.endDate) throw { code: 422, message: '终止日期不能晚于合同终止日' }
+    c.status = 'TERMINATED'
+    c.terminateDate = date
+    c.terminateReason = reason
+    c.terminatedAt = formatTime(new Date())
+    const project = (d.db.projects || []).find(p => p.id === c.projectId)
+    if (project && project.contractId === c.id) project.contractEndDate = date
+    return contractView(c)
+  }],
+  ['POST', '/contracts/:id/renew', ({ params, body }) => {
+    const old = (d.db.contracts || []).find(x => x.id === params.id)
+    if (!old) throw { code: 1404, message: '合同不存在' }
+    if (old.status === 'TERMINATED') throw { code: 422, message: '合同已终止，不能续签' }
+    const project = (d.db.projects || []).find(p => p.id === old.projectId)
+    if (!project) throw { code: 422, message: '项目不存在' }
+    if (project.contractId && project.contractId !== old.id) {
+      throw { code: 422, message: '请先处理项目当前合同' }
+    }
+    const contractNo = nextMockContractNo()
+    const minStart = old.endDate ? billingNextDay(old.endDate) : formatTime(new Date()).slice(0, 10)
+    const startDate = body.startDate ? String(body.startDate) : minStart
+    if (startDate < minStart) throw { code: 422, message: '续签起始日不能早于旧合同到期日次日' }
+    const endDate = String(body.endDate || '')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < startDate) {
+      throw { code: 422, message: '合同日期无效' }
+    }
+    const amount = Number(body.amount)
+    if (!Number.isFinite(amount) || amount < 0) throw { code: 422, message: '合同金额不能为空' }
+    const created = {
+      id: 'ct_' + Date.now(), contractNo, projectId: old.projectId, useUnitId: old.useUnitId,
+      startDate, endDate, status: 'ACTIVE', amount,
+      elevatorIds: (old.elevatorIds || []).slice(), remark: ''
+    }
+    d.db.contracts.push(created)
+    project.contractId = created.id
+    project.contractEndDate = endDate
+    return contractView(created)
   }],
   ['GET', '/contracts-ledger', () => (d.db.contracts || []).map(contractLedgerView)],
   ['GET', '/contracts/:id', ({ params }) => {
@@ -1875,6 +1991,27 @@ const routes = [
   ['GET', '/unit/pending-signs', () => {
     const unitId = requirePortalUnit()
     return clientVisibleRecords(unitId).filter(isSignableRow).map(clientPendingSignRow)
+  }],
+  ['GET', '/unit/subscribe-setting', () => {
+    requirePortalUnit()
+    return {
+      enabled: true,
+      templateId: 'mock-billing-template',
+      subscribed: mockSubscribeRemaining > 0,
+      remaining: mockSubscribeRemaining
+    }
+  }],
+  ['POST', '/unit/subscribe-authorization', ({ body }) => {
+    requirePortalUnit()
+    const result = body && body.result
+    if (result === 'accept') {
+      mockSubscribeRemaining += 1
+    } else if (result === 'ban') {
+      mockSubscribeRemaining = 0
+    } else if (result !== 'reject') {
+      throw { code: 422, message: '授权结果无效' }
+    }
+    return { subscribed: mockSubscribeRemaining > 0, remaining: mockSubscribeRemaining }
   }],
   ['GET', '/unit/messages', () => {
     const unitId = requirePortalUnit()

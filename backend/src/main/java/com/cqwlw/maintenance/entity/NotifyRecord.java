@@ -19,7 +19,15 @@ public class NotifyRecord {
     public String content;
     /** SUBSCRIBE / INBOX */
     public String channel;
-    /** SENT / FAILED / PENDING */
+    /** SENT / FAILED / PENDING / SKIPPED */
     public String status;
     public LocalDateTime createdAt;
+    /** 客户订阅消息维度；员工通知保持 null。 */
+    public String targetClientId;
+    public String useUnitId;
+    public String contractId;
+    public String planId;
+    public String errorMessage;
+    /** 发送幂等键：SUB|contractId|planId|accountId|yyyy-MM-dd */
+    public String bizKey;
 }
