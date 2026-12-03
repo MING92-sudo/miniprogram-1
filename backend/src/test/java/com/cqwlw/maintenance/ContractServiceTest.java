@@ -13,7 +13,9 @@ import com.cqwlw.maintenance.service.ContractService;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.core.io.ClassPathResource;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -22,6 +24,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -37,6 +40,16 @@ class ContractServiceTest {
                 new com.baomidou.mybatisplus.core.MybatisConfiguration(), "");
         com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(assistant, MaintenanceContract.class);
         com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(assistant, ContractElevator.class);
+    }
+
+    @Test
+    void v83AddsLifecycleColumns() throws Exception {
+        ClassPathResource migration = new ClassPathResource("db/migration/V83__contract_lifecycle.sql");
+        assertTrue(migration.exists(), "缺少 V83 合同生命周期迁移");
+        String sql = new String(migration.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertTrue(sql.contains("terminate_date"));
+        assertTrue(sql.contains("terminate_reason"));
+        assertTrue(sql.contains("remark"));
     }
 
     private static ContractService service(MaintenanceContractMapper contractMapper,
