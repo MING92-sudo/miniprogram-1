@@ -344,6 +344,60 @@ class ContractServiceTest {
         verify(reminderMapper, never()).delete(any());
     }
 
+    @Test
+    void derivedStatusReturnsTerminated() {
+        assertEquals("TERMINATED", ContractService.derivedStatus("TERMINATED",
+                LocalDate.now().plusDays(10), LocalDate.now()));
+    }
+
+    @Test
+    void derivedStatusReturnsExpiredWhenEndBeforeToday() {
+        assertEquals("EXPIRED", ContractService.derivedStatus("ACTIVE",
+                LocalDate.now().minusDays(1), LocalDate.now()));
+    }
+
+    @Test
+    void derivedStatusReturnsActive() {
+        assertEquals("ACTIVE", ContractService.derivedStatus("ACTIVE",
+                LocalDate.now().plusDays(1), LocalDate.now()));
+    }
+
+    @Test
+    void updateReplacesElevatorLinksWhenProvided() {
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        BizProjectMapper projectMapper = mock(BizProjectMapper.class);
+        ElevatorMapper elevatorMapper = mock(ElevatorMapper.class);
+        ContractElevatorMapper linkMapper = mock(ContractElevatorMapper.class);
+        when(contractMapper.selectById("ct_1")).thenReturn(editableContract());
+        when(projectMapper.selectById("pj_1")).thenReturn(project());
+        when(elevatorMapper.selectBatchIds(any())).thenReturn(List.of(elevator("el_1", "世纪大厦")));
+        ContractService svc = lifecycleService(contractMapper, linkMapper, projectMapper, elevatorMapper,
+                mock(ContractReceiptApplyMapper.class), mock(ContractBillingPlanMapper.class),
+                mock(ContractBillingReminderMapper.class), mock(AuditLogService.class));
+
+        svc.update("ct_1", Map.of("elevatorIds", List.of("el_1")), "emp_1");
+
+        verify(linkMapper).delete(any());
+        verify(linkMapper).insert(any(ContractElevator.class));
+    }
+
+    @Test
+    void updateWithEmptyElevatorIdsClearsLinks() {
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        BizProjectMapper projectMapper = mock(BizProjectMapper.class);
+        ContractElevatorMapper linkMapper = mock(ContractElevatorMapper.class);
+        when(contractMapper.selectById("ct_1")).thenReturn(editableContract());
+        when(projectMapper.selectById("pj_1")).thenReturn(project());
+        ContractService svc = lifecycleService(contractMapper, linkMapper, projectMapper, mock(ElevatorMapper.class),
+                mock(ContractReceiptApplyMapper.class), mock(ContractBillingPlanMapper.class),
+                mock(ContractBillingReminderMapper.class), mock(AuditLogService.class));
+
+        svc.update("ct_1", Map.of("elevatorIds", List.of()), "emp_1");
+
+        verify(linkMapper).delete(any());
+        verify(linkMapper, never()).insert(any(ContractElevator.class));
+    }
+
     private static ContractService renewService(MaintenanceContract old, BizProject project,
                                                  List<ContractElevator> links,
                                                  long duplicateCount) {

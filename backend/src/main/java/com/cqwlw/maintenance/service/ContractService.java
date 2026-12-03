@@ -107,6 +107,7 @@ public class ContractService {
         List<String> projectIds = contracts.stream().map(c -> c.projectId)
                 .filter(Objects::nonNull).distinct().toList();
         Map<String, String> projectNames = projectNames(projectIds);
+        LocalDate today = LocalDate.now(TimeUtil.ZONE);
         List<Map<String, Object>> out = new ArrayList<>();
         for (MaintenanceContract c : contracts) {
             Map<String, Object> row = new LinkedHashMap<>();
@@ -118,7 +119,7 @@ public class ContractService {
             row.put("useUnitName", c.useUnitId == null ? "" : unitNames.getOrDefault(c.useUnitId, ""));
             row.put("startDate", String.valueOf(c.startDate));
             row.put("endDate", String.valueOf(c.endDate));
-            row.put("status", c.status);
+            row.put("status", derivedStatus(c.status, c.endDate, today));
             row.put("amount", c.amount);
             out.add(row);
         }
@@ -145,7 +146,7 @@ public class ContractService {
         row.put("useUnitId", c.useUnitId);
         row.put("startDate", String.valueOf(c.startDate));
         row.put("endDate", String.valueOf(c.endDate));
-        row.put("status", c.status);
+        row.put("status", derivedStatus(c.status, c.endDate, LocalDate.now(TimeUtil.ZONE)));
         row.put("amount", c.amount);
         row.put("elevators", linkedElevatorIds(c.id));
         return row;
@@ -522,6 +523,16 @@ public class ContractService {
                 new LambdaQueryWrapper<com.cqwlw.maintenance.entity.ContractBillingReminder>()
                         .in(com.cqwlw.maintenance.entity.ContractBillingReminder::getPlanId, planIds));
         return count == null ? 0L : count;
+    }
+
+    public static String derivedStatus(String status, LocalDate endDate, LocalDate today) {
+        if ("TERMINATED".equals(status)) {
+            return "TERMINATED";
+        }
+        if (endDate != null && endDate.isBefore(today)) {
+            return "EXPIRED";
+        }
+        return "ACTIVE";
     }
 
     private static boolean sameAmount(BigDecimal a, BigDecimal b) {
