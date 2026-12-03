@@ -344,6 +344,116 @@ class ContractServiceTest {
         verify(reminderMapper, never()).delete(any());
     }
 
+    private static ContractService renewService(MaintenanceContract old, BizProject project,
+                                                 List<ContractElevator> links,
+                                                 long duplicateCount) {
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        BizProjectMapper projectMapper = mock(BizProjectMapper.class);
+        ContractElevatorMapper elevatorLinkMapper = mock(ContractElevatorMapper.class);
+        when(contractMapper.selectById(old.id)).thenReturn(old);
+        when(contractMapper.selectCount(any())).thenReturn(duplicateCount);
+        when(projectMapper.selectById(old.projectId)).thenReturn(project);
+        when(elevatorLinkMapper.selectList(any())).thenReturn(links);
+        return lifecycleService(contractMapper, elevatorLinkMapper, projectMapper, mock(ElevatorMapper.class),
+                mock(ContractReceiptApplyMapper.class), mock(ContractBillingPlanMapper.class),
+                mock(ContractBillingReminderMapper.class), mock(AuditLogService.class));
+    }
+
+    private static Map<String, Object> renewBody(String contractNo, LocalDate start, LocalDate end) {
+        return Map.of(
+                "contractNo", contractNo,
+                "startDate", start.toString(),
+                "endDate", end.toString(),
+                "amount", "2000");
+    }
+
+    @Test
+    void renewCreatesNewActiveContractAndInheritsElevators() {
+        MaintenanceContract old = editableContract();
+        old.id = "ct_1";
+        old.projectId = "pj_1";
+        ContractService svc = renewService(old, project(),
+                List.of(link("ct_1", "el_1"), link("ct_1", "el_2")), 0L);
+
+        MaintenanceContract out = svc.renew("ct_1",
+                renewBody("HT-RENEW", old.endDate.plusDays(1), old.endDate.plusYears(1)), "emp_1");
+
+        assertEquals("HT-RENEW", out.contractNo);
+        assertEquals("pj_1", out.projectId);
+        assertEquals("uu_1", out.useUnitId);
+        assertEquals("ACTIVE", out.status);
+    }
+
+    @Test
+    void renewRejectsTerminatedOldContract() {
+        MaintenanceContract old = editableContract();
+        old.id = "ct_1";
+        old.projectId = "pj_1";
+        old.status = "TERMINATED";
+        ContractService svc = renewService(old, project(), List.of(), 0L);
+
+        BizException e = assertThrows(BizException.class,
+                () -> svc.renew("ct_1", renewBody("HT-RENEW", old.endDate.plusDays(1),
+                        old.endDate.plusYears(1)), "emp_1"));
+        assertEquals(422, e.getCode());
+    }
+
+    @Test
+    void renewRejectsWhenOldContractIsNotProjectCurrent() {
+        MaintenanceContract old = editableContract();
+        old.id = "ct_1";
+        old.projectId = "pj_1";
+        BizProject project = project();
+        project.contractId = "ct_other";
+        ContractService svc = renewService(old, project, List.of(), 0L);
+
+        BizException e = assertThrows(BizException.class,
+                () -> svc.renew("ct_1", renewBody("HT-RENEW", old.endDate.plusDays(1),
+                        old.endDate.plusYears(1)), "emp_1"));
+        assertEquals(422, e.getCode());
+        assertTrue(e.getMessage().contains("项目当前合同"));
+    }
+
+    @Test
+    void renewStartDateMustBeAtLeastOldEndPlusOne() {
+        MaintenanceContract old = editableContract();
+        old.id = "ct_1";
+        old.projectId = "pj_1";
+        ContractService svc = renewService(old, project(), List.of(), 0L);
+
+        BizException e = assertThrows(BizException.class,
+                () -> svc.renew("ct_1", renewBody("HT-RENEW", old.endDate,
+                        old.endDate.plusYears(1)), "emp_1"));
+        assertEquals(422, e.getCode());
+    }
+
+    @Test
+    void renewAllowsFutureStartDate() {
+        MaintenanceContract old = editableContract();
+        old.id = "ct_1";
+        old.projectId = "pj_1";
+        ContractService svc = renewService(old, project(), List.of(), 0L);
+
+        LocalDate start = old.endDate.plusDays(30);
+        MaintenanceContract out = svc.renew("ct_1",
+                renewBody("HT-RENEW", start, start.plusYears(1)), "emp_1");
+        assertEquals(start, out.startDate);
+    }
+
+    @Test
+    void renewRejectsDuplicateContractNo() {
+        MaintenanceContract old = editableContract();
+        old.id = "ct_1";
+        old.projectId = "pj_1";
+        ContractService svc = renewService(old, project(), List.of(), 1L);
+
+        BizException e = assertThrows(BizException.class,
+                () -> svc.renew("ct_1", renewBody("HT-DUP", old.endDate.plusDays(1),
+                        old.endDate.plusYears(1)), "emp_1"));
+        assertEquals(422, e.getCode());
+        assertTrue(e.getMessage().contains("合同号已存在"));
+    }
+
     @Test
     void createRejectsDuplicateContractNo() {
         MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
