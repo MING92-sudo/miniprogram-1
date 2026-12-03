@@ -44,6 +44,14 @@ public class ContractController {
         return ApiResponse.ok(contractService.create(body));
     }
 
+    @PostMapping("/contracts/{id}/terminate")
+    public ApiResponse<MaintenanceContract> terminate(@PathVariable String id,
+                                                      @RequestBody(required = false) Map<String, Object> body,
+                                                      HttpServletRequest request) {
+        requireWrite(request);
+        return ApiResponse.ok(contractService.terminate(id, body, actor(request)));
+    }
+
     @PutMapping("/contracts/{id}")
     public ApiResponse<Map<String, Object>> update(@PathVariable String id,
                                                    @RequestBody(required = false) Map<String, Object> body,

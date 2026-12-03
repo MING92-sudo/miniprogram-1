@@ -95,6 +95,9 @@ public class ContractBillingService {
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> generatePlan(String contractId, Map<String, Object> body, String operatorId) {
         MaintenanceContract contract = requireContract(contractId);
+        if ("TERMINATED".equals(contract.status)) {
+            throw new BizException(422, "合同已终止，不能生成收费计划");
+        }
         if (contract.amount == null) {
             throw new BizException(422, "合同金额为空，无法生成收费计划");
         }

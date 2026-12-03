@@ -275,6 +275,76 @@ class ContractServiceTest {
     }
 
     @Test
+    void terminateSetsStatusAndFields() {
+        MaintenanceContract c = editableContract();
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        when(contractMapper.selectById("ct_1")).thenReturn(c);
+        ContractService svc = lifecycleService(contractMapper, mock(ContractElevatorMapper.class),
+                mock(BizProjectMapper.class), mock(ElevatorMapper.class),
+                mock(ContractReceiptApplyMapper.class), mock(ContractBillingPlanMapper.class),
+                mock(ContractBillingReminderMapper.class), mock(AuditLogService.class));
+
+        MaintenanceContract out = svc.terminate("ct_1",
+                Map.of("terminateDate", LocalDate.now().toString(), "reason", "客户解约"), "emp_1");
+
+        assertEquals("TERMINATED", out.status);
+        assertEquals("客户解约", out.terminateReason);
+        assertEquals("emp_1", out.terminatedBy);
+        assertNotNull(out.terminateDate);
+        verify(contractMapper).updateById(c);
+    }
+
+    @Test
+    void terminateRejectsAlreadyTerminated() {
+        MaintenanceContract c = editableContract();
+        c.status = "TERMINATED";
+        ContractService svc = updateService(c, mock(ContractBillingPlanMapper.class),
+                mock(ContractReceiptApplyMapper.class), mock(ContractBillingReminderMapper.class));
+
+        BizException e = assertThrows(BizException.class,
+                () -> svc.terminate("ct_1", Map.of("reason", "x"), "emp_1"));
+        assertEquals(422, e.getCode());
+    }
+
+    @Test
+    void terminateRejectsDateBeforeStart() {
+        ContractService svc = updateService(editableContract(), mock(ContractBillingPlanMapper.class),
+                mock(ContractReceiptApplyMapper.class), mock(ContractBillingReminderMapper.class));
+
+        BizException e = assertThrows(BizException.class,
+                () -> svc.terminate("ct_1", Map.of(
+                        "terminateDate", LocalDate.now().minusDays(1).toString(), "reason", "x"), "emp_1"));
+        assertEquals(422, e.getCode());
+    }
+
+    @Test
+    void terminateRejectsDateAfterEnd() {
+        ContractService svc = updateService(editableContract(), mock(ContractBillingPlanMapper.class),
+                mock(ContractReceiptApplyMapper.class), mock(ContractBillingReminderMapper.class));
+
+        BizException e = assertThrows(BizException.class,
+                () -> svc.terminate("ct_1", Map.of(
+                        "terminateDate", LocalDate.now().plusDays(400).toString(), "reason", "x"), "emp_1"));
+        assertEquals(422, e.getCode());
+    }
+
+    @Test
+    void terminateKeepsBillingPlansAndReminders() {
+        ContractBillingPlanMapper planMapper = mock(ContractBillingPlanMapper.class);
+        ContractBillingReminderMapper reminderMapper = mock(ContractBillingReminderMapper.class);
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        when(contractMapper.selectById("ct_1")).thenReturn(editableContract());
+        ContractService svc = lifecycleService(contractMapper, mock(ContractElevatorMapper.class),
+                mock(BizProjectMapper.class), mock(ElevatorMapper.class),
+                mock(ContractReceiptApplyMapper.class), planMapper, reminderMapper, mock(AuditLogService.class));
+
+        svc.terminate("ct_1", Map.of("reason", "x"), "emp_1");
+
+        verify(planMapper, never()).delete(any());
+        verify(reminderMapper, never()).delete(any());
+    }
+
+    @Test
     void createRejectsDuplicateContractNo() {
         MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
         BizProjectMapper projectMapper = mock(BizProjectMapper.class);

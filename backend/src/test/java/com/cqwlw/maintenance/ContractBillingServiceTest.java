@@ -342,6 +342,23 @@ class ContractBillingServiceTest {
     }
 
     @Test
+    void generatePlanRejectsTerminatedContract() {
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        MaintenanceContract terminated = contract();
+        terminated.status = "TERMINATED";
+        when(contractMapper.selectById(CONTRACT_ID)).thenReturn(terminated);
+        ContractBillingService svc = service(contractMapper, mock(ContractBillingPlanMapper.class),
+                mock(ContractReceiptMapper.class), mock(ContractReceiptApplyMapper.class),
+                mock(BizProjectMapper.class), mock(AuditLogService.class),
+                mock(ContractBillingReminderMapper.class), mock(MessageMapper.class));
+
+        BizException e = assertThrows(BizException.class,
+                () -> svc.generatePlan(CONTRACT_ID, Map.of(), "emp_1"));
+        assertEquals(422, e.getCode());
+        assertTrue(e.getMessage().contains("已终止"));
+    }
+
+    @Test
     void remindPushesSubscriptionAfterSiteMessage() {
         MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
         BizProjectMapper projectMapper = mock(BizProjectMapper.class);

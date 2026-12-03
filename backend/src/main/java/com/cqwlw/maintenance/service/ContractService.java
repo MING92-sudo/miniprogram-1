@@ -360,6 +360,45 @@ public class ContractService {
         return out;
     }
 
+    @Transactional(rollbackFor = Exception.class)
+    public MaintenanceContract terminate(String id, Map<String, Object> body, String operatorId) {
+        MaintenanceContract c = get(id);
+        if ("TERMINATED".equals(c.status)) {
+            throw new BizException(422, "合同已终止");
+        }
+        LocalDate today = LocalDate.now(TimeUtil.ZONE);
+        LocalDate date = body == null || body.get("terminateDate") == null
+                ? today : date(body, "terminateDate", "终止日期格式应为 yyyy-MM-dd");
+        String reason = body == null || body.get("reason") == null
+                ? "" : String.valueOf(body.get("reason")).trim();
+        if (reason.isEmpty()) {
+            throw new BizException(422, "终止原因不能为空");
+        }
+        if (c.startDate != null && date.isBefore(c.startDate)) {
+            throw new BizException(422, "终止日期不能早于合同起始日");
+        }
+        if (c.endDate != null && date.isAfter(c.endDate)) {
+            throw new BizException(422, "终止日期不能晚于合同终止日");
+        }
+        c.status = "TERMINATED";
+        c.terminateDate = date;
+        c.terminateReason = reason;
+        c.terminatedBy = operatorId;
+        c.terminatedAt = TimeUtil.now();
+        c.updatedAt = TimeUtil.now();
+        contractMapper.updateById(c);
+        if (projectMapper != null && c.projectId != null) {
+            BizProject project = projectMapper.selectById(c.projectId);
+            if (project != null && id.equals(project.contractId)) {
+                project.contractEndDate = date.toString();
+                projectMapper.updateById(project);
+            }
+        }
+        audit(operatorId, "CONTRACT_TERMINATE", id, "SUCCESS",
+                "terminateDate:" + date + ", reason:" + reason);
+        return c;
+    }
+
     private List<ContractBillingPlan> plansOfContract(String contractId) {
         if (planMapper == null) {
             return List.of();
