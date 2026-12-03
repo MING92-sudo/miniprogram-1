@@ -56,6 +56,12 @@ public class ContractBillingService {
     /** 催缴依赖沿用 setter 注入，保持既有 6 参构造器不变。 */
     private ContractBillingReminderMapper reminderMapper;
     private MessageMapper messageMapper;
+    private BillingSubscribePushService subscribePushService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSubscribePushService(BillingSubscribePushService subscribePushService) {
+        this.subscribePushService = subscribePushService;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setReminderMapper(ContractBillingReminderMapper reminderMapper) {
@@ -454,15 +460,24 @@ public class ContractBillingService {
         reminderMapper.insert(reminder);
 
         if ("SITE_MSG".equals(channel)) {
+            BigDecimal unpaidTotal = ZERO;
+            for (ContractBillingPlan plan : plans) {
+                if (planId == null || planId.equals(plan.id)) {
+                    unpaidTotal = unpaidTotal.add(unpaidOf(plan, appliedByPlan));
+                }
+            }
+            String amountText = unpaidTotal.setScale(2, RoundingMode.HALF_UP).toPlainString() + "元";
+            String content = "合同 " + (contract.contractNo == null ? contractId : contract.contractNo)
+                    + " 存在未缴费用，请及时登录使用单位门户查看并缴费。";
             Message msg = new Message();
             msg.id = Ids.next("msg");
             msg.useUnitId = useUnitId;
             msg.title = "合同缴费提醒";
-            msg.content = "合同 " + (contract.contractNo == null ? contractId : contract.contractNo)
-                    + " 存在未缴费用，请及时登录使用单位门户查看并缴费。";
+            msg.content = content;
             msg.createdAt = now;
             msg.readFlag = false;
             messageMapper.insert(msg);
+            pushAfterCommit(contractId, planId, useUnitId, content, amountText, now);
         }
         audit(operatorId, "CONTRACT_BILLING_REMIND", reminder.id, "SUCCESS", "contractId=" + contractId);
 
@@ -474,6 +489,35 @@ public class ContractBillingService {
         out.put("useUnitId", useUnitId);
         out.put("lastRemindAt", TimeUtil.format(now));
         return out;
+    }
+
+    /** 订阅消息在催缴事务提交后发送，失败不影响催缴结果。 */
+    private void pushAfterCommit(String contractId, String planId, String useUnitId,
+                                 String content, String amountText, LocalDateTime now) {
+        if (subscribePushService == null) {
+            return;
+        }
+        Runnable push = () -> {
+            try {
+                subscribePushService.pushForReminder(contractId, planId, useUnitId,
+                        "合同缴费提醒", content, amountText, now);
+            } catch (RuntimeException e) {
+                // 发送失败只记录，不改变催缴结果
+            }
+        };
+        if (org.springframework.transaction.support.TransactionSynchronizationManager
+                .isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager
+                    .registerSynchronization(
+                            new org.springframework.transaction.support.TransactionSynchronization() {
+                                @Override
+                                public void afterCommit() {
+                                    push.run();
+                                }
+                            });
+        } else {
+            push.run();
+        }
     }
 
     @SuppressWarnings("unchecked")
