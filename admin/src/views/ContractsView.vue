@@ -61,7 +61,7 @@
       confirm-label="保存" @close="showEdit = false" @confirm="submitEdit">
       <Form ref="editForm" :rules="editRules" v-model="editModel" v-slot="{ errors }">
         <div class="form-grid">
-          <FormField label="合同号" required :error="errors.contractNo"><input v-model="editModel.contractNo" class="ctl mono" /></FormField>
+          <FormField label="合同号"><input :value="editModel.contractNo" class="ctl mono" disabled /></FormField>
           <FormField label="起始日" required :error="errors.startDate"><input v-model="editModel.startDate" type="date" class="ctl mono" /></FormField>
           <FormField label="终止日" required :error="errors.endDate"><input v-model="editModel.endDate" type="date" class="ctl mono" /></FormField>
           <FormField label="金额（元）" :error="errors.amount"><input v-model="editModel.amount" type="number" class="ctl mono" :disabled="editAmountLocked" /></FormField>
@@ -88,7 +88,6 @@
       confirm-label="创建续签合同" @close="showRenew = false" @confirm="submitRenew">
       <Form ref="renewForm" :rules="renewRules" v-model="renewModel" v-slot="{ errors }">
         <div class="form-grid">
-          <FormField label="新合同号" required :error="errors.contractNo"><input v-model="renewModel.contractNo" class="ctl mono" /></FormField>
           <FormField label="起始日" required :error="errors.startDate"><input v-model="renewModel.startDate" type="date" class="ctl mono" /></FormField>
           <FormField label="终止日" required :error="errors.endDate"><input v-model="renewModel.endDate" type="date" class="ctl mono" /></FormField>
           <FormField label="金额（元）" required :error="errors.amount"><input v-model="renewModel.amount" type="number" class="ctl mono" /></FormField>
@@ -168,7 +167,6 @@ const editTarget = ref(null)
 const editForm = ref(null)
 const editModel = ref({ contractNo: '', startDate: '', endDate: '', amount: '', remark: '' })
 const editRules = {
-  contractNo: [(v) => (v ? '' : '合同号必填')],
   startDate: [(v) => (v ? '' : '起始日必填')],
   endDate: [(v) => (v ? '' : '终止日必填')]
 }
@@ -189,7 +187,6 @@ async function submitEdit() {
   if (!editForm.value.validate()) return
   try {
     const body = {
-      contractNo: editModel.value.contractNo,
       startDate: editModel.value.startDate,
       endDate: editModel.value.endDate,
       remark: editModel.value.remark
@@ -237,9 +234,8 @@ async function submitTerminate() {
 const showRenew = ref(false)
 const renewTarget = ref(null)
 const renewForm = ref(null)
-const renewModel = ref({ contractNo: '', startDate: '', endDate: '', amount: '' })
+const renewModel = ref({ startDate: '', endDate: '', amount: '' })
 const renewRules = {
-  contractNo: [(v) => (v ? '' : '合同号必填')],
   startDate: [(v) => (v ? '' : '起始日必填')],
   endDate: [(v) => (!v ? '终止日必填'
     : (renewModel.value.startDate && v < renewModel.value.startDate ? '终止日不能早于起始日' : ''))],
@@ -264,7 +260,6 @@ function openRenew(row) {
   renewTarget.value = row
   const start = nextDay(row.endDate)
   renewModel.value = {
-    contractNo: (row.contractNo || '') + '-R' + Date.now().toString().slice(-6),
     startDate: start,
     endDate: nextYear(start),
     amount: row.amountMasked ? '' : (row.amount != null ? row.amount : '')
@@ -275,7 +270,6 @@ async function submitRenew() {
   if (!renewForm.value.validate()) return
   try {
     await renewContract(renewTarget.value.id, {
-      contractNo: renewModel.value.contractNo,
       startDate: renewModel.value.startDate,
       endDate: renewModel.value.endDate,
       amount: renewModel.value.amount

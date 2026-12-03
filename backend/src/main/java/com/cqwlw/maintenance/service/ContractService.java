@@ -158,10 +158,6 @@ public class ContractService {
 
     @Transactional(rollbackFor = Exception.class)
     public MaintenanceContract create(Map<String, Object> body) {
-        String contractNo = str(body, "contractNo");
-        if (contractNo == null || contractNo.isBlank()) {
-            throw new BizException(422, "合同号不能为空");
-        }
         String projectId = str(body, "projectId");
         if (projectId == null || projectId.isBlank()) {
             throw new BizException(422, "请选择项目");
@@ -198,13 +194,6 @@ public class ContractService {
             throw new BizException(422, "合同金额必须大于 0");
         }
 
-        Long duplicate = contractMapper.selectCount(
-                new LambdaQueryWrapper<MaintenanceContract>()
-                        .eq(MaintenanceContract::getContractNo, contractNo.trim()));
-        if (duplicate != null && duplicate > 0) {
-            throw new BizException(422, "合同号已存在");
-        }
-
         List<String> elevatorIds = strList(body, "elevatorIds");
         if (elevatorIds == null || elevatorIds.isEmpty()) {
             List<Elevator> projectElevators = elevatorMapper.selectList(new LambdaQueryWrapper<Elevator>()
@@ -225,18 +214,13 @@ public class ContractService {
 
         MaintenanceContract c = new MaintenanceContract();
         c.id = Ids.next("ct");
-        c.contractNo = contractNo.trim();
         c.projectId = projectId.trim();
         c.useUnitId = project.useUnitId.trim();
         c.startDate = startDate;
         c.endDate = endDate;
         c.status = "ACTIVE";
         c.amount = amount;
-        try {
-            contractMapper.insert(c);
-        } catch (org.springframework.dao.DuplicateKeyException e) {
-            throw new BizException(422, "合同号已存在");
-        }
+        insertWithGeneratedContractNo(c);
         project.contractId = c.id;
         project.contractEndDate = endDate.toString();
         projectMapper.updateById(project);
@@ -268,17 +252,10 @@ public class ContractService {
         LocalDate oldEnd = c.endDate;
         BigDecimal oldAmount = c.amount;
         String oldRemark = c.remark;
-        String newNo = c.contractNo;
         if (b.get("contractNo") != null) {
-            newNo = String.valueOf(b.get("contractNo")).trim();
-            if (newNo.isEmpty()) {
-                throw new BizException(422, "合同号不能为空");
-            }
-            Long duplicate = contractMapper.selectCount(new LambdaQueryWrapper<MaintenanceContract>()
-                    .eq(MaintenanceContract::getContractNo, newNo)
-                    .ne(MaintenanceContract::getId, id));
-            if (duplicate != null && duplicate > 0) {
-                throw new BizException(422, "合同号已存在");
+            String requested = String.valueOf(b.get("contractNo")).trim();
+            if (!requested.isEmpty() && !requested.equals(c.contractNo)) {
+                throw new BizException(422, "合同号由系统生成，不可修改");
             }
         }
 
@@ -302,8 +279,8 @@ public class ContractService {
             if (newAmount == null) {
                 throw new BizException(422, "合同金额不能为空");
             }
-            if (newAmount.signum() < 0) {
-                throw new BizException(422, "合同金额不能为负");
+            if (newAmount.signum() <= 0) {
+                throw new BizException(422, "合同金额必须大于 0");
             }
         }
 
@@ -349,7 +326,6 @@ public class ContractService {
             }
         }
 
-        c.contractNo = newNo;
         c.startDate = newStart;
         c.endDate = newEnd;
         c.amount = newAmount;
@@ -368,7 +344,7 @@ public class ContractService {
                         .eq(MaintenanceContract::getId, id)
                         .set(MaintenanceContract::getRemark, c.remark));
         audit(operatorId, "CONTRACT_UPDATE", id, "SUCCESS",
-                "contractNo:" + oldNo + "->" + newNo
+                "contractNo:" + oldNo
                         + ", start:" + oldStart + "->" + newStart
                         + ", end:" + oldEnd + "->" + newEnd
                         + ", amount:" + oldAmount + "->" + newAmount
@@ -442,15 +418,6 @@ public class ContractService {
             throw new BizException(422, "请先处理项目当前合同");
         }
         Map<String, Object> b = body == null ? new HashMap<>() : body;
-        String contractNo = b.get("contractNo") == null ? "" : String.valueOf(b.get("contractNo")).trim();
-        if (contractNo.isEmpty()) {
-            throw new BizException(422, "合同号不能为空");
-        }
-        Long duplicate = contractMapper.selectCount(new LambdaQueryWrapper<MaintenanceContract>()
-                .eq(MaintenanceContract::getContractNo, contractNo));
-        if (duplicate != null && duplicate > 0) {
-            throw new BizException(422, "合同号已存在");
-        }
         LocalDate minStart = old.endDate == null ? LocalDate.now(TimeUtil.ZONE) : old.endDate.plusDays(1);
         LocalDate start = b.get("startDate") == null ? minStart
                 : date(b, "startDate", "续签起始日不能为空");
@@ -471,18 +438,13 @@ public class ContractService {
 
         MaintenanceContract created = new MaintenanceContract();
         created.id = Ids.next("ct");
-        created.contractNo = contractNo;
         created.projectId = old.projectId;
         created.useUnitId = old.useUnitId;
         created.startDate = start;
         created.endDate = end;
         created.status = "ACTIVE";
         created.amount = amount;
-        try {
-            contractMapper.insert(created);
-        } catch (org.springframework.dao.DuplicateKeyException e) {
-            throw new BizException(422, "合同号已存在");
-        }
+        insertWithGeneratedContractNo(created);
         List<ContractElevator> links = contractElevatorMapper.selectList(
                 new LambdaQueryWrapper<ContractElevator>().eq(ContractElevator::getContractId, id));
         if (links != null) {
@@ -499,6 +461,40 @@ public class ContractService {
         projectMapper.updateById(project);
         audit(operatorId, "CONTRACT_RENEW", created.id, "SUCCESS", "oldContractId:" + id);
         return created;
+    }
+
+    /** 合同号：WB-{yyyyMM}-{三位顺序号}；唯一键冲突时重新取号重试。 */
+    private void insertWithGeneratedContractNo(MaintenanceContract contract) {
+        String prefix = "WB-" + LocalDate.now(TimeUtil.ZONE)
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMM")) + "-";
+        for (int attempt = 1; attempt <= 5; attempt++) {
+            contract.contractNo = prefix + String.format("%03d", nextContractSeq(prefix));
+            try {
+                contractMapper.insert(contract);
+                return;
+            } catch (org.springframework.dao.DuplicateKeyException e) {
+                if (attempt == 5) {
+                    throw e;
+                }
+            }
+        }
+    }
+
+    private int nextContractSeq(String prefix) {
+        List<MaintenanceContract> list = contractMapper.selectList(
+                new LambdaQueryWrapper<MaintenanceContract>()
+                        .likeRight(MaintenanceContract::getContractNo, prefix)
+                        .orderByDesc(MaintenanceContract::getContractNo)
+                        .last("LIMIT 1"));
+        if (list == null || list.isEmpty()) {
+            return 1;
+        }
+        String last = list.get(0).contractNo;
+        try {
+            return Integer.parseInt(last.substring(prefix.length())) + 1;
+        } catch (RuntimeException e) {
+            return 1;
+        }
     }
 
     private List<ContractBillingPlan> plansOfContract(String contractId) {

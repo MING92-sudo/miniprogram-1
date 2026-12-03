@@ -168,20 +168,18 @@ class ContractServiceTest {
         ContractService svc = updateService(editableContract(), mock(ContractBillingPlanMapper.class),
                 mock(ContractReceiptApplyMapper.class), mock(ContractBillingReminderMapper.class));
 
-        Map<String, Object> out = svc.update("ct_1",
-                Map.of("contractNo", "HT-NEW", "remark", "修正"), "emp_1");
+        Map<String, Object> out = svc.update("ct_1", Map.of("remark", "修正"), "emp_1");
 
         MaintenanceContract updated = (MaintenanceContract) out.get("contract");
-        assertEquals("HT-NEW", updated.contractNo);
+        assertEquals("HT-2026-001", updated.contractNo);
         assertEquals("修正", updated.remark);
         assertEquals(false, out.get("planReset"));
     }
 
     @Test
-    void updateRejectsDuplicateContractNoExcludingSelf() {
+    void updateRejectsContractNoChange() {
         MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
         when(contractMapper.selectById("ct_1")).thenReturn(editableContract());
-        when(contractMapper.selectCount(any())).thenReturn(1L);
         ContractService svc = lifecycleService(contractMapper, mock(ContractElevatorMapper.class),
                 mock(BizProjectMapper.class), mock(ElevatorMapper.class),
                 mock(ContractReceiptApplyMapper.class), mock(ContractBillingPlanMapper.class),
@@ -190,7 +188,7 @@ class ContractServiceTest {
         BizException e = assertThrows(BizException.class,
                 () -> svc.update("ct_1", Map.of("contractNo", "HT-DUP"), "emp_1"));
         assertEquals(422, e.getCode());
-        assertTrue(e.getMessage().contains("合同号已存在"));
+        assertTrue(e.getMessage().contains("系统生成"));
         verify(contractMapper, never()).updateById(any(MaintenanceContract.class));
     }
 
@@ -270,8 +268,8 @@ class ContractServiceTest {
         assertEquals(422, e.getCode());
         assertTrue(e.getMessage().contains("续签"));
 
-        Map<String, Object> ok = svc.update("ct_1", Map.of("contractNo", "HT-2"), "emp_1");
-        assertEquals("HT-2", ((MaintenanceContract) ok.get("contract")).contractNo);
+        Map<String, Object> ok = svc.update("ct_1", Map.of("remark", "只改备注"), "emp_1");
+        assertEquals("只改备注", ((MaintenanceContract) ok.get("contract")).remark);
     }
 
     @Test
@@ -466,7 +464,7 @@ class ContractServiceTest {
         MaintenanceContract out = svc.renew("ct_1",
                 renewBody("HT-RENEW", old.endDate.plusDays(1), old.endDate.plusYears(1)), "emp_1");
 
-        assertEquals("HT-RENEW", out.contractNo);
+        assertTrue(out.contractNo.matches("WB-\\d{6}-001"));
         assertEquals("pj_1", out.projectId);
         assertEquals("uu_1", out.useUnitId);
         assertEquals("ACTIVE", out.status);
@@ -529,33 +527,33 @@ class ContractServiceTest {
     }
 
     @Test
-    void renewRejectsDuplicateContractNo() {
+    void renewIgnoresClientContractNo() {
         MaintenanceContract old = editableContract();
         old.id = "ct_1";
         old.projectId = "pj_1";
-        ContractService svc = renewService(old, project(), List.of(), 1L);
+        ContractService svc = renewService(old, project(), List.of(), 0L);
 
-        BizException e = assertThrows(BizException.class,
-                () -> svc.renew("ct_1", renewBody("HT-DUP", old.endDate.plusDays(1),
-                        old.endDate.plusYears(1)), "emp_1"));
-        assertEquals(422, e.getCode());
-        assertTrue(e.getMessage().contains("合同号已存在"));
+        MaintenanceContract out = svc.renew("ct_1",
+                renewBody("CLIENT-CHOSEN", old.endDate.plusDays(1), old.endDate.plusYears(1)), "emp_1");
+
+        assertTrue(out.contractNo.matches("WB-\\d{6}-001"));
     }
 
     @Test
-    void createRejectsDuplicateContractNo() {
+    void createAutoGeneratesContractNo() {
         MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
         BizProjectMapper projectMapper = mock(BizProjectMapper.class);
         when(projectMapper.selectById("pj_1")).thenReturn(project());
-        when(contractMapper.selectCount(any())).thenReturn(1L);
+        when(contractMapper.selectCount(any())).thenReturn(0L);
+        when(contractMapper.selectList(any())).thenReturn(List.of());
         ContractService svc = service(contractMapper, mock(ContractElevatorMapper.class),
                 projectMapper, mock(ElevatorMapper.class));
 
-        BizException e = assertThrows(BizException.class,
-                () -> svc.create(body("HT-2026-001", null)));
-        assertEquals(422, e.getCode());
-        assertTrue(e.getMessage().contains("合同号已存在"));
-        verify(contractMapper, never()).insert(any(MaintenanceContract.class));
+        svc.create(body("ignored-client-no", null));
+
+        ArgumentCaptor<MaintenanceContract> captor = ArgumentCaptor.forClass(MaintenanceContract.class);
+        verify(contractMapper).insert(captor.capture());
+        assertTrue(captor.getValue().contractNo.matches("WB-\\d{6}-001"));
     }
 
     @Test
@@ -597,8 +595,8 @@ class ContractServiceTest {
         ElevatorMapper elevatorMapper = mock(ElevatorMapper.class);
         when(projectMapper.selectById("pj_1")).thenReturn(project());
         when(elevatorMapper.selectBatchIds(any())).thenReturn(List.of(elevator("el_1", "世纪大厦")));
-        // 每次 create 先查合同号、再查项目生效合同：0,0（首单）→ 0,1（第二单项目冲突）
-        when(contractMapper.selectCount(any())).thenReturn(0L, 0L, 0L, 1L);
+        // 每次 create 只查项目生效合同：首单 0，第二单 1
+        when(contractMapper.selectCount(any())).thenReturn(0L, 1L);
         ContractService svc = service(contractMapper, contractElevatorMapper, projectMapper, elevatorMapper);
 
         svc.create(body("HT-2026-001", List.of("el_1")));

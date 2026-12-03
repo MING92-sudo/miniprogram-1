@@ -111,6 +111,7 @@ async function checkContractRoutes() {
     contractNo: 'HT-TEST-NEW', projectId: 'pj_3', startDate: today, endDate, amount: 1000
   } })
   assert.strictEqual(created.projectId, 'pj_3')
+  assert.ok(/^WB-\d{6}-\d{3}$/.test(created.contractNo), '合同号应由系统生成 WB-yyyyMM-序号')
   assert.strictEqual(created.useUnitId, 'uu_1', '使用单位应从项目抄快照')
   assert.strictEqual(created.projectName, '待签项目')
 }
