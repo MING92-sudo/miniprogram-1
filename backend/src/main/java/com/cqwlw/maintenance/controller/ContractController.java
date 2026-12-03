@@ -45,19 +45,21 @@ public class ContractController {
     }
 
     @PostMapping("/contracts/{id}/terminate")
-    public ApiResponse<MaintenanceContract> terminate(@PathVariable String id,
+    public ApiResponse<Map<String, Object>> terminate(@PathVariable String id,
                                                       @RequestBody(required = false) Map<String, Object> body,
                                                       HttpServletRequest request) {
         requireWrite(request);
-        return ApiResponse.ok(contractService.terminate(id, body, actor(request)));
+        contractService.terminate(id, body, actor(request));
+        return ApiResponse.ok(maskedView(id, request));
     }
 
     @PostMapping("/contracts/{id}/renew")
-    public ApiResponse<MaintenanceContract> renew(@PathVariable String id,
+    public ApiResponse<Map<String, Object>> renew(@PathVariable String id,
                                                   @RequestBody(required = false) Map<String, Object> body,
                                                   HttpServletRequest request) {
         requireWrite(request);
-        return ApiResponse.ok(contractService.renew(id, body, actor(request)));
+        MaintenanceContract created = contractService.renew(id, body, actor(request));
+        return ApiResponse.ok(maskedView(created.id, request));
     }
 
     @PutMapping("/contracts/{id}")
@@ -65,7 +67,15 @@ public class ContractController {
                                                    @RequestBody(required = false) Map<String, Object> body,
                                                    HttpServletRequest request) {
         requireWrite(request);
-        return ApiResponse.ok(contractService.update(id, body, actor(request)));
+        Map<String, Object> result = contractService.update(id, body, actor(request));
+        result.put("contract", maskedView(id, request));
+        return ApiResponse.ok(result);
+    }
+
+    private Map<String, Object> maskedView(String id, HttpServletRequest request) {
+        Map<String, Object> view = contractService.getView(id);
+        AmountMask.mask(view, AmountMask.full(MultiRoleGate.roles(request)), "amount");
+        return view;
     }
 
     @GetMapping("/contracts/{id}")

@@ -80,6 +80,8 @@ public class ContractLedgerController {
             row.put("status", ContractService.derivedStatus(c.status, c.endDate,
                     LocalDate.now(TimeUtil.ZONE)));
             row.put("amount", c.amount);
+            row.put("terminateDate", c.terminateDate);
+            row.put("remark", c.remark);
             AmountMask.mask(row, full, "amount");
             out.add(row);
         }

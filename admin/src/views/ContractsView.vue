@@ -215,7 +215,9 @@ const terminateRules = {
 function openTerminate(row) {
   if (!row) { toast.warn('请先从列表选择一份合同'); return }
   terminateTarget.value = row
-  terminateModel.value = { terminateDate: todayStr(), reason: '' }
+  const today = todayStr()
+  const date = row.endDate && row.endDate < today ? row.endDate : today
+  terminateModel.value = { terminateDate: date, reason: '' }
   showTerminate.value = true
 }
 async function submitTerminate() {
@@ -239,7 +241,8 @@ const renewModel = ref({ contractNo: '', startDate: '', endDate: '', amount: '' 
 const renewRules = {
   contractNo: [(v) => (v ? '' : '合同号必填')],
   startDate: [(v) => (v ? '' : '起始日必填')],
-  endDate: [(v) => (v ? '' : '终止日必填')],
+  endDate: [(v) => (!v ? '终止日必填'
+    : (renewModel.value.startDate && v < renewModel.value.startDate ? '终止日不能早于起始日' : ''))],
   amount: [(v) => (v !== '' && v != null ? '' : '金额必填')]
 }
 function nextDay(dateStr) {
@@ -249,13 +252,21 @@ function nextDay(dateStr) {
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'),
     String(d.getDate()).padStart(2, '0')].join('-')
 }
+function nextYear(dateStr) {
+  if (!dateStr) return todayStr()
+  const d = new Date(String(dateStr).replace(' ', 'T'))
+  d.setFullYear(d.getFullYear() + 1)
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'),
+    String(d.getDate()).padStart(2, '0')].join('-')
+}
 function openRenew(row) {
   if (!row) { toast.warn('请先从列表选择一份合同'); return }
   renewTarget.value = row
+  const start = nextDay(row.endDate)
   renewModel.value = {
     contractNo: (row.contractNo || '') + '-R' + Date.now().toString().slice(-6),
-    startDate: nextDay(row.endDate),
-    endDate: row.endDate || '',
+    startDate: start,
+    endDate: nextYear(start),
     amount: row.amountMasked ? '' : (row.amount != null ? row.amount : '')
   }
   showRenew.value = true

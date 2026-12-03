@@ -345,6 +345,40 @@ class ContractServiceTest {
     }
 
     @Test
+    void updateAllowsExpiredRemarkWhenAmountAndDatesUnchanged() {
+        MaintenanceContract c = editableContract();
+        c.startDate = LocalDate.now().minusDays(30);
+        c.endDate = LocalDate.now().minusDays(1);
+        ContractService svc = updateService(c, mock(ContractBillingPlanMapper.class),
+                mock(ContractReceiptApplyMapper.class), mock(ContractBillingReminderMapper.class));
+
+        Map<String, Object> out = svc.update("ct_1", Map.of(
+                "startDate", c.startDate.toString(),
+                "endDate", c.endDate.toString(),
+                "amount", c.amount.toString(),
+                "remark", "补备注"), "emp_1");
+
+        assertEquals("补备注", ((MaintenanceContract) out.get("contract")).remark);
+    }
+
+    @Test
+    void updateWithNullElevatorIdsKeepsLinks() {
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        ContractElevatorMapper linkMapper = mock(ContractElevatorMapper.class);
+        when(contractMapper.selectById("ct_1")).thenReturn(editableContract());
+        ContractService svc = lifecycleService(contractMapper, linkMapper, mock(BizProjectMapper.class),
+                mock(ElevatorMapper.class), mock(ContractReceiptApplyMapper.class),
+                mock(ContractBillingPlanMapper.class), mock(ContractBillingReminderMapper.class),
+                mock(AuditLogService.class));
+        Map<String, Object> b = new HashMap<>();
+        b.put("elevatorIds", null);
+
+        svc.update("ct_1", b, "emp_1");
+
+        verify(linkMapper, never()).delete(any());
+    }
+
+    @Test
     void derivedStatusReturnsTerminated() {
         assertEquals("TERMINATED", ContractService.derivedStatus("TERMINATED",
                 LocalDate.now().plusDays(10), LocalDate.now()));

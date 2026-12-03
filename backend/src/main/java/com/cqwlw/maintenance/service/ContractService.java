@@ -121,6 +121,8 @@ public class ContractService {
             row.put("endDate", String.valueOf(c.endDate));
             row.put("status", derivedStatus(c.status, c.endDate, today));
             row.put("amount", c.amount);
+            row.put("terminateDate", c.terminateDate);
+            row.put("remark", c.remark);
             out.add(row);
         }
         return out;
@@ -148,6 +150,8 @@ public class ContractService {
         row.put("endDate", String.valueOf(c.endDate));
         row.put("status", derivedStatus(c.status, c.endDate, LocalDate.now(TimeUtil.ZONE)));
         row.put("amount", c.amount);
+        row.put("terminateDate", c.terminateDate);
+        row.put("remark", c.remark);
         row.put("elevators", linkedElevatorIds(c.id));
         return row;
     }
@@ -258,13 +262,12 @@ public class ContractService {
         Map<String, Object> b = body == null ? new HashMap<>() : body;
         LocalDate today = LocalDate.now(TimeUtil.ZONE);
         boolean expired = c.endDate != null && c.endDate.isBefore(today);
-        boolean touchesAmountOrDates = b.get("amount") != null
-                || b.get("startDate") != null || b.get("endDate") != null;
-        if (expired && touchesAmountOrDates) {
-            throw new BizException(422, "合同已到期，请使用续签");
-        }
 
         String oldNo = c.contractNo;
+        LocalDate oldStart = c.startDate;
+        LocalDate oldEnd = c.endDate;
+        BigDecimal oldAmount = c.amount;
+        String oldRemark = c.remark;
         String newNo = c.contractNo;
         if (b.get("contractNo") != null) {
             newNo = String.valueOf(b.get("contractNo")).trim();
@@ -307,13 +310,16 @@ public class ContractService {
         boolean changed = !Objects.equals(newStart, c.startDate)
                 || !Objects.equals(newEnd, c.endDate)
                 || !sameAmount(c.amount, newAmount);
+        if (expired && changed) {
+            throw new BizException(422, "合同已到期，请使用续签");
+        }
         boolean planReset = false;
         if (changed) {
             List<ContractBillingPlan> plans = plansOfContract(id);
             if (netApplied(plans).signum() != 0) {
                 throw new BizException(422, "已有收款核销，金额与期限不可修改，请终止后重新签约");
             }
-            if (reminderCount(plans) > 0) {
+            if (reminderCount(id) > 0) {
                 throw new BizException(422, "已产生催缴记录，不能重置收费计划");
             }
             if (planMapper != null && !plans.isEmpty()) {
@@ -323,7 +329,7 @@ public class ContractService {
             }
         }
 
-        if (b.containsKey("elevatorIds")) {
+        if (b.get("elevatorIds") != null) {
             BizProject project = projectMapper == null || c.projectId == null
                     ? null : projectMapper.selectById(c.projectId);
             if (project == null) {
@@ -354,7 +360,12 @@ public class ContractService {
         c.updatedAt = TimeUtil.now();
         contractMapper.updateById(c);
         audit(operatorId, "CONTRACT_UPDATE", id, "SUCCESS",
-                "contractNo:" + oldNo + "->" + newNo + ", planReset:" + planReset);
+                "contractNo:" + oldNo + "->" + newNo
+                        + ", start:" + oldStart + "->" + newStart
+                        + ", end:" + oldEnd + "->" + newEnd
+                        + ", amount:" + oldAmount + "->" + newAmount
+                        + ", remark:" + oldRemark + "->" + c.remark
+                        + ", planReset:" + planReset);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("contract", c);
         out.put("planReset", planReset);
@@ -511,17 +522,13 @@ public class ContractService {
         return net;
     }
 
-    private long reminderCount(List<ContractBillingPlan> plans) {
-        if (reminderMapper == null || plans.isEmpty()) {
-            return 0L;
-        }
-        List<String> planIds = plans.stream().map(p -> p.id).filter(Objects::nonNull).toList();
-        if (planIds.isEmpty()) {
+    private long reminderCount(String contractId) {
+        if (reminderMapper == null) {
             return 0L;
         }
         Long count = reminderMapper.selectCount(
                 new LambdaQueryWrapper<com.cqwlw.maintenance.entity.ContractBillingReminder>()
-                        .in(com.cqwlw.maintenance.entity.ContractBillingReminder::getPlanId, planIds));
+                        .eq(com.cqwlw.maintenance.entity.ContractBillingReminder::getContractId, contractId));
         return count == null ? 0L : count;
     }
 
