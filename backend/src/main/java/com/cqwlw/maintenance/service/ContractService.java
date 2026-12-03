@@ -4,11 +4,17 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.common.Ids;
 import com.cqwlw.maintenance.entity.BizProject;
+import com.cqwlw.maintenance.entity.ContractBillingPlan;
 import com.cqwlw.maintenance.entity.ContractElevator;
+import com.cqwlw.maintenance.entity.ContractReceiptApply;
 import com.cqwlw.maintenance.entity.Elevator;
 import com.cqwlw.maintenance.entity.MaintenanceContract;
+import com.cqwlw.maintenance.entity.SysAuditLog;
 import com.cqwlw.maintenance.mapper.BizProjectMapper;
+import com.cqwlw.maintenance.mapper.ContractBillingPlanMapper;
+import com.cqwlw.maintenance.mapper.ContractBillingReminderMapper;
 import com.cqwlw.maintenance.mapper.ContractElevatorMapper;
+import com.cqwlw.maintenance.mapper.ContractReceiptApplyMapper;
 import com.cqwlw.maintenance.mapper.ElevatorMapper;
 import com.cqwlw.maintenance.mapper.MaintenanceContractMapper;
 import com.cqwlw.maintenance.util.TimeUtil;
@@ -51,6 +57,31 @@ public class ContractService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setElevatorMapper(ElevatorMapper elevatorMapper) {
         this.elevatorMapper = elevatorMapper;
+    }
+
+    private ContractReceiptApplyMapper applyMapper;
+    private ContractBillingPlanMapper planMapper;
+    private ContractBillingReminderMapper reminderMapper;
+    private AuditLogService auditLogService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setApplyMapper(ContractReceiptApplyMapper applyMapper) {
+        this.applyMapper = applyMapper;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPlanMapper(ContractBillingPlanMapper planMapper) {
+        this.planMapper = planMapper;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setReminderMapper(ContractBillingReminderMapper reminderMapper) {
+        this.reminderMapper = reminderMapper;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAuditLogService(AuditLogService auditLogService) {
+        this.auditLogService = auditLogService;
     }
 
     public ContractService(MaintenanceContractMapper contractMapper,
@@ -215,6 +246,188 @@ public class ContractService {
             }
         }
         return c;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> update(String id, Map<String, Object> body, String operatorId) {
+        MaintenanceContract c = get(id);
+        if ("TERMINATED".equals(c.status)) {
+            throw new BizException(422, "合同已终止，不能编辑");
+        }
+        Map<String, Object> b = body == null ? new HashMap<>() : body;
+        LocalDate today = LocalDate.now(TimeUtil.ZONE);
+        boolean expired = c.endDate != null && c.endDate.isBefore(today);
+        boolean touchesAmountOrDates = b.get("amount") != null
+                || b.get("startDate") != null || b.get("endDate") != null;
+        if (expired && touchesAmountOrDates) {
+            throw new BizException(422, "合同已到期，请使用续签");
+        }
+
+        String oldNo = c.contractNo;
+        String newNo = c.contractNo;
+        if (b.get("contractNo") != null) {
+            newNo = String.valueOf(b.get("contractNo")).trim();
+            if (newNo.isEmpty()) {
+                throw new BizException(422, "合同号不能为空");
+            }
+            Long duplicate = contractMapper.selectCount(new LambdaQueryWrapper<MaintenanceContract>()
+                    .eq(MaintenanceContract::getContractNo, newNo)
+                    .ne(MaintenanceContract::getId, id));
+            if (duplicate != null && duplicate > 0) {
+                throw new BizException(422, "合同号已存在");
+            }
+        }
+
+        LocalDate newStart = b.get("startDate") == null
+                ? c.startDate : date(b, "startDate", "合同起始日不能为空");
+        LocalDate newEnd = b.get("endDate") == null
+                ? c.endDate : date(b, "endDate", "合同终止日不能为空");
+        if (newStart == null || newEnd == null) {
+            throw new BizException(422, "合同起止日期不能为空");
+        }
+        if (newEnd.isBefore(newStart)) {
+            throw new BizException(422, "合同终止日不能早于起始日");
+        }
+        if (!expired && b.get("startDate") != null && newStart.isAfter(today)) {
+            throw new BizException(422, "合同起始日不能晚于建档日");
+        }
+
+        BigDecimal newAmount = c.amount;
+        if (b.get("amount") != null) {
+            newAmount = decimalOrNull(b.get("amount"));
+            if (newAmount == null) {
+                throw new BizException(422, "合同金额不能为空");
+            }
+            if (newAmount.signum() < 0) {
+                throw new BizException(422, "合同金额不能为负");
+            }
+        }
+
+        boolean changed = !Objects.equals(newStart, c.startDate)
+                || !Objects.equals(newEnd, c.endDate)
+                || !sameAmount(c.amount, newAmount);
+        boolean planReset = false;
+        if (changed) {
+            List<ContractBillingPlan> plans = plansOfContract(id);
+            if (netApplied(plans).signum() != 0) {
+                throw new BizException(422, "已有收款核销，金额与期限不可修改，请终止后重新签约");
+            }
+            if (reminderCount(plans) > 0) {
+                throw new BizException(422, "已产生催缴记录，不能重置收费计划");
+            }
+            if (planMapper != null && !plans.isEmpty()) {
+                planMapper.delete(new LambdaQueryWrapper<ContractBillingPlan>()
+                        .eq(ContractBillingPlan::getContractId, id));
+                planReset = true;
+            }
+        }
+
+        if (b.containsKey("elevatorIds")) {
+            BizProject project = projectMapper == null || c.projectId == null
+                    ? null : projectMapper.selectById(c.projectId);
+            if (project == null) {
+                throw new BizException(422, "项目信息不可用");
+            }
+            List<String> ids = strList(b, "elevatorIds");
+            List<String> normalized = ids == null ? List.of() : ids;
+            requireProjectElevators(normalized, project);
+            contractElevatorMapper.delete(new LambdaQueryWrapper<ContractElevator>()
+                    .eq(ContractElevator::getContractId, id));
+            for (String elevatorId : normalized) {
+                ContractElevator link = new ContractElevator();
+                link.id = Ids.next("ce");
+                link.contractId = id;
+                link.elevatorId = elevatorId;
+                contractElevatorMapper.insert(link);
+            }
+        }
+
+        c.contractNo = newNo;
+        c.startDate = newStart;
+        c.endDate = newEnd;
+        c.amount = newAmount;
+        if (b.get("remark") != null) {
+            String remark = String.valueOf(b.get("remark")).trim();
+            c.remark = remark.isEmpty() ? null : remark;
+        }
+        c.updatedAt = TimeUtil.now();
+        contractMapper.updateById(c);
+        audit(operatorId, "CONTRACT_UPDATE", id, "SUCCESS",
+                "contractNo:" + oldNo + "->" + newNo + ", planReset:" + planReset);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("contract", c);
+        out.put("planReset", planReset);
+        return out;
+    }
+
+    private List<ContractBillingPlan> plansOfContract(String contractId) {
+        if (planMapper == null) {
+            return List.of();
+        }
+        List<ContractBillingPlan> plans = planMapper.selectList(
+                new LambdaQueryWrapper<ContractBillingPlan>()
+                        .eq(ContractBillingPlan::getContractId, contractId));
+        return plans == null ? List.of() : plans;
+    }
+
+    private BigDecimal netApplied(List<ContractBillingPlan> plans) {
+        if (applyMapper == null || plans.isEmpty()) {
+            return BigDecimal.ZERO;
+        }
+        List<String> planIds = plans.stream().map(p -> p.id).filter(Objects::nonNull).toList();
+        if (planIds.isEmpty()) {
+            return BigDecimal.ZERO;
+        }
+        List<ContractReceiptApply> applies = applyMapper.selectList(
+                new LambdaQueryWrapper<ContractReceiptApply>()
+                        .in(ContractReceiptApply::getPlanId, planIds));
+        BigDecimal net = BigDecimal.ZERO;
+        if (applies != null) {
+            for (ContractReceiptApply apply : applies) {
+                if (apply.amount != null) {
+                    net = net.add(apply.amount);
+                }
+            }
+        }
+        return net;
+    }
+
+    private long reminderCount(List<ContractBillingPlan> plans) {
+        if (reminderMapper == null || plans.isEmpty()) {
+            return 0L;
+        }
+        List<String> planIds = plans.stream().map(p -> p.id).filter(Objects::nonNull).toList();
+        if (planIds.isEmpty()) {
+            return 0L;
+        }
+        Long count = reminderMapper.selectCount(
+                new LambdaQueryWrapper<com.cqwlw.maintenance.entity.ContractBillingReminder>()
+                        .in(com.cqwlw.maintenance.entity.ContractBillingReminder::getPlanId, planIds));
+        return count == null ? 0L : count;
+    }
+
+    private static boolean sameAmount(BigDecimal a, BigDecimal b) {
+        if (a == null || b == null) {
+            return a == b;
+        }
+        return a.compareTo(b) == 0;
+    }
+
+    private void audit(String operatorId, String action, String target, String result, String reason) {
+        if (auditLogService == null) {
+            return;
+        }
+        try {
+            SysAuditLog entry = new SysAuditLog();
+            entry.actorId = operatorId;
+            entry.action = action;
+            entry.target = target;
+            entry.result = result;
+            entry.reason = reason;
+            auditLogService.append(entry);
+        } catch (RuntimeException ignored) {
+            // 审计失败不影响主流程
+        }
     }
 
     public MaintenanceContract getActiveContractByElevator(String elevatorId) {

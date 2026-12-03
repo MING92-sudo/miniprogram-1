@@ -2,19 +2,26 @@ package com.cqwlw.maintenance;
 
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.entity.BizProject;
+import com.cqwlw.maintenance.entity.ContractBillingPlan;
 import com.cqwlw.maintenance.entity.ContractElevator;
+import com.cqwlw.maintenance.entity.ContractReceiptApply;
 import com.cqwlw.maintenance.entity.Elevator;
 import com.cqwlw.maintenance.entity.MaintenanceContract;
 import com.cqwlw.maintenance.mapper.BizProjectMapper;
+import com.cqwlw.maintenance.mapper.ContractBillingPlanMapper;
+import com.cqwlw.maintenance.mapper.ContractBillingReminderMapper;
 import com.cqwlw.maintenance.mapper.ContractElevatorMapper;
+import com.cqwlw.maintenance.mapper.ContractReceiptApplyMapper;
 import com.cqwlw.maintenance.mapper.ElevatorMapper;
 import com.cqwlw.maintenance.mapper.MaintenanceContractMapper;
+import com.cqwlw.maintenance.service.AuditLogService;
 import com.cqwlw.maintenance.service.ContractService;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.core.io.ClassPathResource;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -106,6 +113,165 @@ class ContractServiceTest {
         b.put("elevatorIds", elevatorIds);
         b.put("amount", "1000");
         return b;
+    }
+
+    private static ContractService lifecycleService(MaintenanceContractMapper contractMapper,
+                                                     ContractElevatorMapper contractElevatorMapper,
+                                                     BizProjectMapper projectMapper,
+                                                     ElevatorMapper elevatorMapper,
+                                                     ContractReceiptApplyMapper applyMapper,
+                                                     ContractBillingPlanMapper planMapper,
+                                                     ContractBillingReminderMapper reminderMapper,
+                                                     AuditLogService auditLogService) {
+        ContractService svc = service(contractMapper, contractElevatorMapper, projectMapper, elevatorMapper);
+        svc.setApplyMapper(applyMapper);
+        svc.setPlanMapper(planMapper);
+        svc.setReminderMapper(reminderMapper);
+        svc.setAuditLogService(auditLogService);
+        return svc;
+    }
+
+    private static MaintenanceContract editableContract() {
+        MaintenanceContract c = contract();
+        c.amount = new BigDecimal("1000.00");
+        return c;
+    }
+
+    private static ContractBillingPlan plan(String id) {
+        ContractBillingPlan p = new ContractBillingPlan();
+        p.id = id;
+        p.contractId = "ct_1";
+        return p;
+    }
+
+    private static ContractReceiptApply apply(String planId, String amount) {
+        ContractReceiptApply a = new ContractReceiptApply();
+        a.id = "a_" + amount;
+        a.planId = planId;
+        a.amount = new BigDecimal(amount);
+        return a;
+    }
+
+    private static ContractService updateService(MaintenanceContract contract,
+                                                  ContractBillingPlanMapper planMapper,
+                                                  ContractReceiptApplyMapper applyMapper,
+                                                  ContractBillingReminderMapper reminderMapper) {
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        when(contractMapper.selectById("ct_1")).thenReturn(contract);
+        when(contractMapper.selectCount(any())).thenReturn(0L);
+        return lifecycleService(contractMapper, mock(ContractElevatorMapper.class), mock(BizProjectMapper.class),
+                mock(ElevatorMapper.class), applyMapper, planMapper, reminderMapper, mock(AuditLogService.class));
+    }
+
+    @Test
+    void updateChangesEditableFields() {
+        ContractService svc = updateService(editableContract(), mock(ContractBillingPlanMapper.class),
+                mock(ContractReceiptApplyMapper.class), mock(ContractBillingReminderMapper.class));
+
+        Map<String, Object> out = svc.update("ct_1",
+                Map.of("contractNo", "HT-NEW", "remark", "修正"), "emp_1");
+
+        MaintenanceContract updated = (MaintenanceContract) out.get("contract");
+        assertEquals("HT-NEW", updated.contractNo);
+        assertEquals("修正", updated.remark);
+        assertEquals(false, out.get("planReset"));
+    }
+
+    @Test
+    void updateRejectsDuplicateContractNoExcludingSelf() {
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        when(contractMapper.selectById("ct_1")).thenReturn(editableContract());
+        when(contractMapper.selectCount(any())).thenReturn(1L);
+        ContractService svc = lifecycleService(contractMapper, mock(ContractElevatorMapper.class),
+                mock(BizProjectMapper.class), mock(ElevatorMapper.class),
+                mock(ContractReceiptApplyMapper.class), mock(ContractBillingPlanMapper.class),
+                mock(ContractBillingReminderMapper.class), mock(AuditLogService.class));
+
+        BizException e = assertThrows(BizException.class,
+                () -> svc.update("ct_1", Map.of("contractNo", "HT-DUP"), "emp_1"));
+        assertEquals(422, e.getCode());
+        assertTrue(e.getMessage().contains("合同号已存在"));
+        verify(contractMapper, never()).updateById(any(MaintenanceContract.class));
+    }
+
+    @Test
+    void updateFreezesAmountWhenNetAppliedNonZero() {
+        ContractBillingPlanMapper planMapper = mock(ContractBillingPlanMapper.class);
+        ContractReceiptApplyMapper applyMapper = mock(ContractReceiptApplyMapper.class);
+        when(planMapper.selectList(any())).thenReturn(List.of(plan("bp_1")));
+        when(applyMapper.selectList(any())).thenReturn(List.of(apply("bp_1", "100.00")));
+        ContractService svc = updateService(editableContract(), planMapper, applyMapper,
+                mock(ContractBillingReminderMapper.class));
+
+        BizException e = assertThrows(BizException.class,
+                () -> svc.update("ct_1", Map.of("amount", "2000"), "emp_1"));
+        assertEquals(422, e.getCode());
+        assertTrue(e.getMessage().contains("已有收款核销"));
+        verify(planMapper, never()).delete(any());
+    }
+
+    @Test
+    void updateAllowsAmountWhenNetAppliedZero() {
+        ContractBillingPlanMapper planMapper = mock(ContractBillingPlanMapper.class);
+        ContractReceiptApplyMapper applyMapper = mock(ContractReceiptApplyMapper.class);
+        ContractBillingReminderMapper reminderMapper = mock(ContractBillingReminderMapper.class);
+        when(planMapper.selectList(any())).thenReturn(List.of(plan("bp_1")));
+        when(applyMapper.selectList(any())).thenReturn(List.of(
+                apply("bp_1", "100.00"), apply("bp_1", "-100.00")));
+        when(reminderMapper.selectCount(any())).thenReturn(0L);
+        ContractService svc = updateService(editableContract(), planMapper, applyMapper, reminderMapper);
+
+        Map<String, Object> out = svc.update("ct_1", Map.of("amount", "2000"), "emp_1");
+
+        assertEquals(true, out.get("planReset"));
+        verify(planMapper).delete(any());
+    }
+
+    @Test
+    void updateRejectsPlanResetWhenReminderExists() {
+        ContractBillingPlanMapper planMapper = mock(ContractBillingPlanMapper.class);
+        ContractReceiptApplyMapper applyMapper = mock(ContractReceiptApplyMapper.class);
+        ContractBillingReminderMapper reminderMapper = mock(ContractBillingReminderMapper.class);
+        when(planMapper.selectList(any())).thenReturn(List.of(plan("bp_1")));
+        when(applyMapper.selectList(any())).thenReturn(List.of(
+                apply("bp_1", "100.00"), apply("bp_1", "-100.00")));
+        when(reminderMapper.selectCount(any())).thenReturn(1L);
+        ContractService svc = updateService(editableContract(), planMapper, applyMapper, reminderMapper);
+
+        BizException e = assertThrows(BizException.class,
+                () -> svc.update("ct_1", Map.of("amount", "2000"), "emp_1"));
+        assertEquals(422, e.getCode());
+        assertTrue(e.getMessage().contains("催缴记录"));
+        verify(planMapper, never()).delete(any());
+    }
+
+    @Test
+    void updateRejectsTerminatedContract() {
+        MaintenanceContract c = editableContract();
+        c.status = "TERMINATED";
+        ContractService svc = updateService(c, mock(ContractBillingPlanMapper.class),
+                mock(ContractReceiptApplyMapper.class), mock(ContractBillingReminderMapper.class));
+
+        BizException e = assertThrows(BizException.class,
+                () -> svc.update("ct_1", Map.of("remark", "x"), "emp_1"));
+        assertEquals(422, e.getCode());
+    }
+
+    @Test
+    void updateRestrictsExpiredAmountAndDates() {
+        MaintenanceContract c = editableContract();
+        c.startDate = LocalDate.now().minusDays(30);
+        c.endDate = LocalDate.now().minusDays(1);
+        ContractService svc = updateService(c, mock(ContractBillingPlanMapper.class),
+                mock(ContractReceiptApplyMapper.class), mock(ContractBillingReminderMapper.class));
+
+        BizException e = assertThrows(BizException.class,
+                () -> svc.update("ct_1", Map.of("amount", "2000"), "emp_1"));
+        assertEquals(422, e.getCode());
+        assertTrue(e.getMessage().contains("续签"));
+
+        Map<String, Object> ok = svc.update("ct_1", Map.of("contractNo", "HT-2"), "emp_1");
+        assertEquals("HT-2", ((MaintenanceContract) ok.get("contract")).contractNo);
     }
 
     @Test

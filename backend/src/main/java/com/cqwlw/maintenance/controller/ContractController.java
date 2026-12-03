@@ -1,5 +1,6 @@
 package com.cqwlw.maintenance.controller;
 
+import com.cqwlw.maintenance.auth.AuthInterceptor;
 import com.cqwlw.maintenance.auth.MultiRoleGate;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
 import com.cqwlw.maintenance.auth.RoleCatalog;
@@ -12,6 +13,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -42,6 +44,14 @@ public class ContractController {
         return ApiResponse.ok(contractService.create(body));
     }
 
+    @PutMapping("/contracts/{id}")
+    public ApiResponse<Map<String, Object>> update(@PathVariable String id,
+                                                   @RequestBody(required = false) Map<String, Object> body,
+                                                   HttpServletRequest request) {
+        requireWrite(request);
+        return ApiResponse.ok(contractService.update(id, body, actor(request)));
+    }
+
     @GetMapping("/contracts/{id}")
     public ApiResponse<Map<String, Object>> get(@PathVariable String id, HttpServletRequest request) {
         requireRead(request);
@@ -55,6 +65,11 @@ public class ContractController {
             return;
         }
         throw new BizException(403, "仅可查看合同");
+    }
+
+    private static String actor(HttpServletRequest request) {
+        Object value = request.getAttribute(AuthInterceptor.ATTR_EMP_ID);
+        return value == null ? "" : String.valueOf(value);
     }
 
     private static void requireWrite(HttpServletRequest request) {
