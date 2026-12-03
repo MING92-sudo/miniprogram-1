@@ -194,8 +194,8 @@ public class ContractService {
         if (amount == null) {
             throw new BizException(422, "合同金额不能为空");
         }
-        if (amount.signum() < 0) {
-            throw new BizException(422, "合同金额不能为负");
+        if (amount.signum() <= 0) {
+            throw new BizException(422, "合同金额必须大于 0");
         }
 
         Long duplicate = contractMapper.selectCount(
@@ -355,6 +355,9 @@ public class ContractService {
         c.amount = newAmount;
         if (b.get("remark") != null) {
             String remark = String.valueOf(b.get("remark")).trim();
+            if (remark.length() > 255) {
+                throw new BizException(422, "合同备注不能超过 255 字");
+            }
             c.remark = remark.isEmpty() ? null : remark;
         }
         c.updatedAt = TimeUtil.now();
@@ -385,6 +388,9 @@ public class ContractService {
                 ? "" : String.valueOf(body.get("reason")).trim();
         if (reason.isEmpty()) {
             throw new BizException(422, "终止原因不能为空");
+        }
+        if (reason.length() > 255) {
+            throw new BizException(422, "终止原因不能超过 255 字");
         }
         if (c.startDate != null && date.isBefore(c.startDate)) {
             throw new BizException(422, "终止日期不能早于合同起始日");
@@ -454,8 +460,8 @@ public class ContractService {
         if (amount == null) {
             throw new BizException(422, "合同金额不能为空");
         }
-        if (amount.signum() < 0) {
-            throw new BizException(422, "合同金额不能为负");
+        if (amount.signum() <= 0) {
+            throw new BizException(422, "合同金额必须大于 0");
         }
 
         MaintenanceContract created = new MaintenanceContract();

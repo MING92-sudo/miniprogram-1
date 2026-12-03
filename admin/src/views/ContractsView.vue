@@ -24,11 +24,11 @@
           <span v-if="row.amountMasked" class="kv v masked">{{ row.amountText }}</span>
           <span v-else class="num">{{ fmtAmount(row.amount) }}</span>
         </template>
-        <template #cell-status="{ value }"><StatusTag :status="value" /></template>
+        <template #cell-status="{ value }"><StatusTag :status="value" :label="contractStatusLabel(value)" /></template>
         <template #row-actions="{ row }">
-          <PermButton code="contract:edit" label="编辑" variant="ghost" size="xs" icon="edit" @click="openEdit(row)" />
-          <PermButton code="contract:edit" label="终止" variant="ghost" size="xs" icon="edit" @click="openTerminate(row)" />
-          <PermButton code="contract:edit" label="续签" variant="ghost" size="xs" icon="edit" @click="openRenew(row)" />
+          <PermButton v-if="row.status !== 'TERMINATED'" code="contract:edit" label="编辑" variant="ghost" size="xs" icon="edit" @click="openEdit(row)" />
+          <PermButton v-if="row.status === 'ACTIVE'" code="contract:edit" label="终止" variant="ghost" size="xs" icon="edit" @click="openTerminate(row)" />
+          <PermButton v-if="row.status !== 'TERMINATED'" code="contract:edit" label="续签" variant="ghost" size="xs" icon="edit" @click="openRenew(row)" />
         </template>
       </DataTable>
     </div>
@@ -115,7 +115,7 @@ import RuleNote from '../ui/RuleNote.vue'
 import { useToast } from '../ui/stores/ui'
 import { exportCsv } from '../ui/export-csv'
 import { usePerspectiveStore } from '../ui/stores/perspective'
-import { statusLabel, roleLabel } from '../ui/labels'
+import { statusLabel, roleLabel, contractStatusLabel } from '../ui/labels'
 import { listContractsLedger, listUseUnits, updateContract, terminateContract, renewContract } from '../api/ledger'
 const toast = useToast()
 const perspective = usePerspectiveStore()
