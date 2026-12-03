@@ -26,6 +26,8 @@
         <logback.version>1.5.38</logback.version>
         <jackson-bom.version>2.21.7</jackson-bom.version>
         <log4j2.version>2.25.5</log4j2.version>
+        <!-- P2: Connector/J 9.7.0 命中 CVE-2026-60586/60623（7.7/7.1），覆盖到已修复版本 -->
+        <mysql.version>26.10.0</mysql.version>
     </properties>
 
     <dependencyManagement>
