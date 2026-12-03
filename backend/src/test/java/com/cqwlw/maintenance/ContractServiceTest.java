@@ -316,6 +316,17 @@ class ContractServiceTest {
     }
 
     @Test
+    void terminateRejectsFutureDateWithinContract() {
+        ContractService svc = updateService(editableContract(), mock(ContractBillingPlanMapper.class),
+                mock(ContractReceiptApplyMapper.class), mock(ContractBillingReminderMapper.class));
+
+        BizException e = assertThrows(BizException.class,
+                () -> svc.terminate("ct_1", Map.of(
+                        "terminateDate", LocalDate.now().plusDays(1).toString(), "reason", "x"), "emp_1"));
+        assertEquals(422, e.getCode());
+    }
+
+    @Test
     void terminateRejectsDateAfterEnd() {
         ContractService svc = updateService(editableContract(), mock(ContractBillingPlanMapper.class),
                 mock(ContractReceiptApplyMapper.class), mock(ContractBillingReminderMapper.class));
@@ -471,6 +482,26 @@ class ContractServiceTest {
     }
 
     @Test
+    void renewStartDateNotBeforeTodayWhenOldContractExpired() {
+        MaintenanceContract old = editableContract();
+        old.id = "ct_1";
+        old.projectId = "pj_1";
+        old.startDate = LocalDate.now().minusDays(200);
+        old.endDate = LocalDate.now().minusDays(100);
+        ContractService svc = renewService(old, project(), List.of(), 0L);
+
+        BizException e = assertThrows(BizException.class,
+                () -> svc.renew("ct_1", renewBody("x", old.endDate.plusDays(1),
+                        old.endDate.plusYears(1)), "emp_1"));
+        assertEquals(422, e.getCode());
+
+        LocalDate today = LocalDate.now();
+        MaintenanceContract out = svc.renew("ct_1",
+                renewBody("x", today, today.plusYears(1)), "emp_1");
+        assertEquals(today, out.startDate);
+    }
+
+    @Test
     void renewRejectsTerminatedOldContract() {
         MaintenanceContract old = editableContract();
         old.id = "ct_1";
@@ -554,6 +585,26 @@ class ContractServiceTest {
         ArgumentCaptor<MaintenanceContract> captor = ArgumentCaptor.forClass(MaintenanceContract.class);
         verify(contractMapper).insert(captor.capture());
         assertTrue(captor.getValue().contractNo.matches("WB-\\d{6}-001"));
+    }
+
+    @Test
+    void createContinuesAfterThreeDigitSequence() {
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        BizProjectMapper projectMapper = mock(BizProjectMapper.class);
+        String month = LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMM"));
+        MaintenanceContract last = new MaintenanceContract();
+        last.contractNo = "WB-" + month + "-999";
+        when(projectMapper.selectById("pj_1")).thenReturn(project());
+        when(contractMapper.selectCount(any())).thenReturn(0L);
+        when(contractMapper.selectList(any())).thenReturn(List.of(last));
+        ContractService svc = service(contractMapper, mock(ContractElevatorMapper.class),
+                projectMapper, mock(ElevatorMapper.class));
+
+        svc.create(body("ignored", null));
+
+        ArgumentCaptor<MaintenanceContract> captor = ArgumentCaptor.forClass(MaintenanceContract.class);
+        verify(contractMapper).insert(captor.capture());
+        assertEquals("WB-" + month + "-1000", captor.getValue().contractNo);
     }
 
     @Test

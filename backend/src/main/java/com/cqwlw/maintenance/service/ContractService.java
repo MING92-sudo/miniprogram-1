@@ -379,6 +379,9 @@ public class ContractService {
         if (c.endDate != null && date.isAfter(c.endDate)) {
             throw new BizException(422, "终止日期不能晚于合同终止日");
         }
+        if (date.isAfter(today)) {
+            throw new BizException(422, "终止日期不能晚于今天");
+        }
         c.status = "TERMINATED";
         c.terminateDate = date;
         c.terminateReason = reason;
@@ -418,7 +421,11 @@ public class ContractService {
             throw new BizException(422, "请先处理项目当前合同");
         }
         Map<String, Object> b = body == null ? new HashMap<>() : body;
-        LocalDate minStart = old.endDate == null ? LocalDate.now(TimeUtil.ZONE) : old.endDate.plusDays(1);
+        LocalDate today = LocalDate.now(TimeUtil.ZONE);
+        LocalDate minStart = old.endDate == null ? today : old.endDate.plusDays(1);
+        if (minStart.isBefore(today)) {
+            minStart = today;
+        }
         LocalDate start = b.get("startDate") == null ? minStart
                 : date(b, "startDate", "续签起始日不能为空");
         if (start.isBefore(minStart)) {
@@ -483,18 +490,21 @@ public class ContractService {
     private int nextContractSeq(String prefix) {
         List<MaintenanceContract> list = contractMapper.selectList(
                 new LambdaQueryWrapper<MaintenanceContract>()
-                        .likeRight(MaintenanceContract::getContractNo, prefix)
-                        .orderByDesc(MaintenanceContract::getContractNo)
-                        .last("LIMIT 1"));
-        if (list == null || list.isEmpty()) {
-            return 1;
+                        .likeRight(MaintenanceContract::getContractNo, prefix));
+        int max = 0;
+        if (list != null) {
+            for (MaintenanceContract c : list) {
+                if (c.contractNo == null || c.contractNo.length() <= prefix.length()) {
+                    continue;
+                }
+                try {
+                    max = Math.max(max, Integer.parseInt(c.contractNo.substring(prefix.length())));
+                } catch (NumberFormatException ignored) {
+                    // 历史号格式不符时跳过，按其余最大号继续
+                }
+            }
         }
-        String last = list.get(0).contractNo;
-        try {
-            return Integer.parseInt(last.substring(prefix.length())) + 1;
-        } catch (RuntimeException e) {
-            return 1;
-        }
+        return max + 1;
     }
 
     private List<ContractBillingPlan> plansOfContract(String contractId) {
