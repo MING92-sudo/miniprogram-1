@@ -26,7 +26,9 @@
         </template>
         <template #cell-status="{ value }"><StatusTag :status="value" /></template>
         <template #row-actions="{ row }">
-          <PermButton code="contract:edit" label="续签" variant="ghost" size="xs" icon="edit" c-tip="平台 / 经理可用" @click="openRenew(row)" />
+          <PermButton code="contract:edit" label="编辑" variant="ghost" size="xs" icon="edit" @click="openEdit(row)" />
+          <PermButton code="contract:edit" label="终止" variant="ghost" size="xs" icon="edit" @click="openTerminate(row)" />
+          <PermButton code="contract:edit" label="续签" variant="ghost" size="xs" icon="edit" @click="openRenew(row)" />
         </template>
       </DataTable>
     </div>
@@ -54,16 +56,45 @@
       </div>
     </div>
 
-    <!-- 续签 / 变更 -->
-    <Modal :open="showRenew" title="合同续签 / 变更" :sub="renewTarget ? (renewTarget.contractNo + ' · ' + (renewTarget.useUnitName || '')) : '请选择合同续签'" icon="edit" note="contract:edit"
-      confirm-label="保存" @close="showRenew = false" @confirm="submitRenew">
+    <!-- 编辑 -->
+    <Modal :open="showEdit" title="编辑合同" :sub="editTarget ? editTarget.contractNo : ''" icon="edit" note="contract:edit"
+      confirm-label="保存" @close="showEdit = false" @confirm="submitEdit">
+      <Form ref="editForm" :rules="editRules" v-model="editModel" v-slot="{ errors }">
+        <div class="form-grid">
+          <FormField label="合同号" required :error="errors.contractNo"><input v-model="editModel.contractNo" class="ctl mono" /></FormField>
+          <FormField label="起始日" required :error="errors.startDate"><input v-model="editModel.startDate" type="date" class="ctl mono" /></FormField>
+          <FormField label="终止日" required :error="errors.endDate"><input v-model="editModel.endDate" type="date" class="ctl mono" /></FormField>
+          <FormField label="金额（元）" :error="errors.amount"><input v-model="editModel.amount" type="number" class="ctl mono" :disabled="editAmountLocked" /></FormField>
+          <FormField label="备注"><input v-model="editModel.remark" class="ctl" /></FormField>
+        </div>
+      </Form>
+      <RuleNote class="mt12">有收款核销时金额与期限不可改；修改金额或期限会重置未核销的收费计划。</RuleNote>
+    </Modal>
+
+    <!-- 终止 -->
+    <Modal :open="showTerminate" title="终止合同" :sub="terminateTarget ? terminateTarget.contractNo : ''" icon="edit" note="contract:edit"
+      confirm-label="确认终止" @close="showTerminate = false" @confirm="submitTerminate">
+      <Form ref="terminateForm" :rules="terminateRules" v-model="terminateModel" v-slot="{ errors }">
+        <div class="form-grid">
+          <FormField label="终止日期" required :error="errors.terminateDate"><input v-model="terminateModel.terminateDate" type="date" class="ctl mono" /></FormField>
+          <FormField label="终止原因" required :error="errors.reason"><input v-model="terminateModel.reason" class="ctl" /></FormField>
+        </div>
+      </Form>
+      <RuleNote class="mt12">终止后保留应收与催缴记录，不删除已生成期次。</RuleNote>
+    </Modal>
+
+    <!-- 续签 -->
+    <Modal :open="showRenew" title="合同续签" :sub="renewTarget ? renewTarget.contractNo : '请选择合同续签'" icon="edit" note="contract:edit"
+      confirm-label="创建续签合同" @close="showRenew = false" @confirm="submitRenew">
       <Form ref="renewForm" :rules="renewRules" v-model="renewModel" v-slot="{ errors }">
         <div class="form-grid">
-          <FormField label="新到期日" required :error="errors.end"><input v-model="renewModel.end" type="date" class="ctl mono" /></FormField>
+          <FormField label="新合同号" required :error="errors.contractNo"><input v-model="renewModel.contractNo" class="ctl mono" /></FormField>
+          <FormField label="起始日" required :error="errors.startDate"><input v-model="renewModel.startDate" type="date" class="ctl mono" /></FormField>
+          <FormField label="终止日" required :error="errors.endDate"><input v-model="renewModel.endDate" type="date" class="ctl mono" /></FormField>
           <FormField label="金额（元）" required :error="errors.amount"><input v-model="renewModel.amount" type="number" class="ctl mono" /></FormField>
         </div>
       </Form>
-      <RuleNote class="mt12">留痕；到期前 90 天提醒。</RuleNote>
+      <RuleNote class="mt12">新合同继承项目、使用单位和电梯范围；起始日不得早于旧合同到期日次日。</RuleNote>
     </Modal>
   </div>
 </template>
@@ -85,7 +116,7 @@ import { useToast } from '../ui/stores/ui'
 import { exportCsv } from '../ui/export-csv'
 import { usePerspectiveStore } from '../ui/stores/perspective'
 import { statusLabel, roleLabel } from '../ui/labels'
-import { listContractsLedger, listUseUnits, getContract, createContract } from '../api/ledger'
+import { listContractsLedger, listUseUnits, updateContract, terminateContract, renewContract } from '../api/ledger'
 const toast = useToast()
 const perspective = usePerspectiveStore()
 const rows = ref([])
@@ -131,30 +162,112 @@ async function load() {
 }
 onMounted(load)
 
-// 续签：沿用项目与电梯关联，新建一份合同；旧合同未到期时后端按项目口径拒绝
+// 编辑（录错修正 / 合同期内变更）
+const showEdit = ref(false)
+const editTarget = ref(null)
+const editForm = ref(null)
+const editModel = ref({ contractNo: '', startDate: '', endDate: '', amount: '', remark: '' })
+const editRules = {
+  contractNo: [(v) => (v ? '' : '合同号必填')],
+  startDate: [(v) => (v ? '' : '起始日必填')],
+  endDate: [(v) => (v ? '' : '终止日必填')]
+}
+const editAmountLocked = computed(() => !!(editTarget.value && editTarget.value.amountMasked))
+function openEdit(row) {
+  if (!row) { toast.warn('请先从列表选择一份合同'); return }
+  editTarget.value = row
+  editModel.value = {
+    contractNo: row.contractNo || '',
+    startDate: row.startDate || '',
+    endDate: row.endDate || '',
+    amount: row.amountMasked ? '' : (row.amount != null ? row.amount : ''),
+    remark: row.remark || ''
+  }
+  showEdit.value = true
+}
+async function submitEdit() {
+  if (!editForm.value.validate()) return
+  try {
+    const body = {
+      contractNo: editModel.value.contractNo,
+      startDate: editModel.value.startDate,
+      endDate: editModel.value.endDate,
+      remark: editModel.value.remark
+    }
+    if (!editAmountLocked.value && editModel.value.amount !== '') body.amount = editModel.value.amount
+    const res = await updateContract(editTarget.value.id, body)
+    if (res && res.planReset) toast.warn('收费计划已重置，请重新生成')
+    else toast.success('合同已更新')
+    showEdit.value = false
+    await load()
+  } catch (e) { toast.error(e.message || '保存失败') }
+}
+
+// 提前终止
+const showTerminate = ref(false)
+const terminateTarget = ref(null)
+const terminateForm = ref(null)
+const terminateModel = ref({ terminateDate: todayStr(), reason: '' })
+const terminateRules = {
+  terminateDate: [(v) => (v ? '' : '终止日期必填')],
+  reason: [(v) => (v ? '' : '终止原因必填')]
+}
+function openTerminate(row) {
+  if (!row) { toast.warn('请先从列表选择一份合同'); return }
+  terminateTarget.value = row
+  terminateModel.value = { terminateDate: todayStr(), reason: '' }
+  showTerminate.value = true
+}
+async function submitTerminate() {
+  if (!terminateForm.value.validate()) return
+  try {
+    await terminateContract(terminateTarget.value.id, {
+      terminateDate: terminateModel.value.terminateDate,
+      reason: terminateModel.value.reason
+    })
+    toast.success('合同已终止')
+    showTerminate.value = false
+    await load()
+  } catch (e) { toast.error(e.message || '终止失败') }
+}
+
+// 续签：新建一份合同，旧合同留档
 const showRenew = ref(false)
 const renewTarget = ref(null)
 const renewForm = ref(null)
-const renewModel = ref({ end: '', amount: '' })
-const renewRules = { end: [(v) => (v ? '' : '新到期日必填')], amount: [(v) => (v !== '' && v != null ? '' : '金额必填')] }
+const renewModel = ref({ contractNo: '', startDate: '', endDate: '', amount: '' })
+const renewRules = {
+  contractNo: [(v) => (v ? '' : '合同号必填')],
+  startDate: [(v) => (v ? '' : '起始日必填')],
+  endDate: [(v) => (v ? '' : '终止日必填')],
+  amount: [(v) => (v !== '' && v != null ? '' : '金额必填')]
+}
+function nextDay(dateStr) {
+  if (!dateStr) return todayStr()
+  const d = new Date(String(dateStr).replace(' ', 'T'))
+  d.setDate(d.getDate() + 1)
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'),
+    String(d.getDate()).padStart(2, '0')].join('-')
+}
 function openRenew(row) {
   if (!row) { toast.warn('请先从列表选择一份合同'); return }
   renewTarget.value = row
-  renewModel.value = { end: row.endDate || '', amount: row.amount != null ? row.amount : '' }
+  renewModel.value = {
+    contractNo: (row.contractNo || '') + '-R' + Date.now().toString().slice(-6),
+    startDate: nextDay(row.endDate),
+    endDate: row.endDate || '',
+    amount: row.amountMasked ? '' : (row.amount != null ? row.amount : '')
+  }
   showRenew.value = true
 }
 async function submitRenew() {
   if (!renewForm.value.validate()) return
   try {
-    const detail = await getContract(renewTarget.value.id)
-    if (!detail.projectId) { toast.error('旧合同未挂项目，无法续签'); return }
-    await createContract({
-      contractNo: detail.contractNo + '-R' + Date.now().toString().slice(-6),
-      projectId: detail.projectId,
-      startDate: todayStr(),
-      endDate: renewModel.value.end,
-      amount: renewModel.value.amount,
-      elevatorIds: Array.isArray(detail.elevators) ? detail.elevators : []
+    await renewContract(renewTarget.value.id, {
+      contractNo: renewModel.value.contractNo,
+      startDate: renewModel.value.startDate,
+      endDate: renewModel.value.endDate,
+      amount: renewModel.value.amount
     })
     toast.success('续签合同已创建')
     showRenew.value = false
