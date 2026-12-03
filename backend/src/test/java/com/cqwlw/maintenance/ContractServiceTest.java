@@ -109,6 +109,38 @@ class ContractServiceTest {
     }
 
     @Test
+    void createRejectsDuplicateContractNo() {
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        BizProjectMapper projectMapper = mock(BizProjectMapper.class);
+        when(projectMapper.selectById("pj_1")).thenReturn(project());
+        when(contractMapper.selectCount(any())).thenReturn(1L);
+        ContractService svc = service(contractMapper, mock(ContractElevatorMapper.class),
+                projectMapper, mock(ElevatorMapper.class));
+
+        BizException e = assertThrows(BizException.class,
+                () -> svc.create(body("HT-2026-001", null)));
+        assertEquals(422, e.getCode());
+        assertTrue(e.getMessage().contains("合同号已存在"));
+        verify(contractMapper, never()).insert(any(MaintenanceContract.class));
+    }
+
+    @Test
+    void createRejectsMissingAmount() {
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        BizProjectMapper projectMapper = mock(BizProjectMapper.class);
+        when(projectMapper.selectById("pj_1")).thenReturn(project());
+        when(contractMapper.selectCount(any())).thenReturn(0L);
+        ContractService svc = service(contractMapper, mock(ContractElevatorMapper.class),
+                projectMapper, mock(ElevatorMapper.class));
+        Map<String, Object> b = body("HT-2026-002", null);
+        b.remove("amount");
+
+        BizException e = assertThrows(BizException.class, () -> svc.create(b));
+        assertEquals(422, e.getCode());
+        assertTrue(e.getMessage().contains("金额"));
+    }
+
+    @Test
     void rejectsContractStartingAfterFilingDate() {
         MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
         BizProjectMapper projectMapper = mock(BizProjectMapper.class);
@@ -131,7 +163,8 @@ class ContractServiceTest {
         ElevatorMapper elevatorMapper = mock(ElevatorMapper.class);
         when(projectMapper.selectById("pj_1")).thenReturn(project());
         when(elevatorMapper.selectBatchIds(any())).thenReturn(List.of(elevator("el_1", "世纪大厦")));
-        when(contractMapper.selectCount(any())).thenReturn(0L, 1L);
+        // 每次 create 先查合同号、再查项目生效合同：0,0（首单）→ 0,1（第二单项目冲突）
+        when(contractMapper.selectCount(any())).thenReturn(0L, 0L, 0L, 1L);
         ContractService svc = service(contractMapper, contractElevatorMapper, projectMapper, elevatorMapper);
 
         svc.create(body("HT-2026-001", List.of("el_1")));

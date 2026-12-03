@@ -154,6 +154,21 @@ public class ContractService {
             throw new BizException(422, "合同终止日不能早于起始日");
         }
 
+        BigDecimal amount = decimalOrNull(body == null ? null : body.get("amount"));
+        if (amount == null) {
+            throw new BizException(422, "合同金额不能为空");
+        }
+        if (amount.signum() < 0) {
+            throw new BizException(422, "合同金额不能为负");
+        }
+
+        Long duplicate = contractMapper.selectCount(
+                new LambdaQueryWrapper<MaintenanceContract>()
+                        .eq(MaintenanceContract::getContractNo, contractNo.trim()));
+        if (duplicate != null && duplicate > 0) {
+            throw new BizException(422, "合同号已存在");
+        }
+
         List<String> elevatorIds = strList(body, "elevatorIds");
         if (elevatorIds == null || elevatorIds.isEmpty()) {
             List<Elevator> projectElevators = elevatorMapper.selectList(new LambdaQueryWrapper<Elevator>()
@@ -180,8 +195,12 @@ public class ContractService {
         c.startDate = startDate;
         c.endDate = endDate;
         c.status = "ACTIVE";
-        c.amount = decimalOrNull(body == null ? null : body.get("amount"));
-        contractMapper.insert(c);
+        c.amount = amount;
+        try {
+            contractMapper.insert(c);
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            throw new BizException(422, "合同号已存在");
+        }
         project.contractId = c.id;
         project.contractEndDate = endDate.toString();
         projectMapper.updateById(project);
