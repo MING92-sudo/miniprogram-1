@@ -17,6 +17,7 @@ import com.cqwlw.maintenance.mapper.MessageMapper;
 import com.cqwlw.maintenance.util.TimeUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -27,6 +28,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -47,6 +49,12 @@ public class ContractBillingReminderSchedule {
     private final ContractBillingReminderMapper reminderMapper;
     private final MessageMapper messageMapper;
     private final BizProjectMapper projectMapper;
+    private BillingSubscribePushService subscribePushService;
+
+    @Autowired(required = false)
+    public void setSubscribePushService(BillingSubscribePushService subscribePushService) {
+        this.subscribePushService = subscribePushService;
+    }
 
     @Value("${app.billing-remind-days:7}")
     private int remindDays = 7;
@@ -71,16 +79,33 @@ public class ContractBillingReminderSchedule {
 
     /** 每日 09:05；zone 必须显式指定（同派单/签字提醒的容器 UTC 教训）。 */
     @Scheduled(cron = "0 5 9 * * ?", zone = "Asia/Shanghai")
-    @Transactional(rollbackFor = Exception.class)
     public void sweep() {
-        int pushed = sweepOnce();
-        if (pushed > 0) {
-            log.info("合同收费提醒推送: {} 条", pushed);
+        List<PendingPush> pushes = sweepOnceCollect();
+        int sent = 0;
+        for (PendingPush p : pushes) {
+            if (subscribePushService == null) {
+                continue;
+            }
+            try {
+                sent += subscribePushService.pushForReminder(
+                        p.contractId(), p.planId(), p.useUnitId(), p.title(), p.content(),
+                        p.amountText(), p.triggerAt());
+            } catch (RuntimeException e) {
+                log.warn("订阅消息推送异常: contract={} plan={}", p.contractId(), p.planId());
+            }
+        }
+        if (!pushes.isEmpty()) {
+            log.info("合同收费提醒推送: {} 条, 订阅消息 {} 条", pushes.size(), sent);
         }
     }
 
     @Transactional(rollbackFor = Exception.class)
     public int sweepOnce() {
+        return sweepOnceCollect().size();
+    }
+
+    /** 落提醒与站内消息，返回待推送任务；微信调用由 sweep() 在事务外执行。 */
+    public List<PendingPush> sweepOnceCollect() {
         LocalDate today = LocalDate.now(TimeUtil.ZONE);
         LocalDateTime dayStart = today.atStartOfDay();
         Map<String, BigDecimal> appliedByPlan = new HashMap<>();
@@ -116,10 +141,10 @@ public class ContractBillingReminderSchedule {
             }
         }
 
-        int pushed = 0;
+        List<PendingPush> pending = new ArrayList<>();
         List<ContractBillingPlan> plans = planMapper.selectList(null);
         if (plans == null) {
-            return 0;
+            return pending;
         }
         for (ContractBillingPlan p : plans) {
             if (p.dueDate == null) {
@@ -164,21 +189,36 @@ public class ContractBillingReminderSchedule {
                 continue;
             }
 
+            String title = reminderTitle(overdue);
+            String content = reminderContent(c, p, unpaid, overdue);
             Message msg = new Message();
             msg.id = Ids.next("msg");
             msg.useUnitId = useUnitId;
-            msg.title = overdue ? "合同欠费提醒" : "合同缴费提醒";
-            msg.content = "合同 " + (c.contractNo == null ? c.id : c.contractNo) + " 第 "
-                    + (p.periodNo == null ? 1 : p.periodNo) + " 期费用 "
-                    + unpaid.setScale(2, RoundingMode.HALF_UP) + " 元"
-                    + (overdue ? "已逾期" : "即将到期") + "（到期日 " + TimeUtil.formatDate(p.dueDate)
-                    + "），请及时登录使用单位门户查看并缴费。";
+            msg.title = title;
+            msg.content = content;
             msg.createdAt = now;
             msg.readFlag = false;
             messageMapper.insert(msg);
+            String amountText = unpaid.setScale(2, RoundingMode.HALF_UP).toPlainString() + "元";
+            pending.add(new PendingPush(p.contractId, p.id, useUnitId, title, content, amountText, now));
             sentToday.add(key);
-            pushed++;
         }
-        return pushed;
+        return pending;
+    }
+
+    record PendingPush(String contractId, String planId, String useUnitId,
+                       String title, String content, String amountText, LocalDateTime triggerAt) { }
+
+    static String reminderTitle(boolean overdue) {
+        return overdue ? "合同欠费提醒" : "合同缴费提醒";
+    }
+
+    static String reminderContent(MaintenanceContract c, ContractBillingPlan p,
+                                  BigDecimal unpaid, boolean overdue) {
+        return "合同 " + (c.contractNo == null ? c.id : c.contractNo) + " 第 "
+                + (p.periodNo == null ? 1 : p.periodNo) + " 期费用 "
+                + unpaid.setScale(2, RoundingMode.HALF_UP) + " 元"
+                + (overdue ? "已逾期" : "即将到期") + "（到期日 " + TimeUtil.formatDate(p.dueDate)
+                + "），请及时登录使用单位门户查看并缴费。";
     }
 }

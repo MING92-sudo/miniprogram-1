@@ -41,18 +41,24 @@ function urgency(a, b) {
 definePage(ROUTES['/pkg-client/pages/todo/index'], {
   data: {
     records: [], projectGroups: [], faults: [], loading: true, error: '', showFaults: false,
-    messages: [], batchMode: false, selected: {}, selectedCount: 0, batchLimit: BATCH_LIMIT
+    messages: [], batchMode: false, selected: {}, selectedCount: 0, batchLimit: BATCH_LIMIT,
+    showSubscribe: false,
+    subscribe: { enabled: false, templateId: '', subscribed: false, remaining: 0 }
   },
   onShow() { this.load() },
   onBack() { nav.back() },
   load() {
     const customer = isCustomerPrincipal()
-    this.setData({ loading: true, error: '', showFaults: !customer, batchMode: false, selected: {}, selectedCount: 0 })
+    this.setData({
+      loading: true, error: '', showFaults: !customer, showSubscribe: customer,
+      batchMode: false, selected: {}, selectedCount: 0
+    })
     Promise.all([
       unit.getUnitPendingSigns().catch(() => []),
       customer ? Promise.resolve([]) : unit.getUnitFaults().catch(() => []),
-      unit.getUnitMessages().catch(() => [])
-    ]).then(([records, faults, messages]) => {
+      unit.getUnitMessages().catch(() => []),
+      customer ? unit.getSubscribeSetting().catch(() => null) : Promise.resolve(null)
+    ]).then(([records, faults, messages, subscribe]) => {
       const list = (records || []).map(decorate).sort(urgency)
       const groupMap = Object.create(null)
       const projectGroups = []
@@ -72,11 +78,32 @@ definePage(ROUTES['/pkg-client/pages/todo/index'], {
         projectGroups: projectGroups,
         faults: (faults || []).filter((f) => f.status === 'PENDING_CONFIRM'),
         messages: (messages || []).filter((m) => !m.readFlag).slice(0, 3),
+        subscribe: subscribe || { enabled: false, templateId: '', subscribed: false, remaining: 0 },
         loading: false
       })
     }).catch((e) => this.setData({ loading: false, error: (e && e.message) || '加载失败' }))
   },
   onRetry() { this.load() },
+  // 一次性订阅：每次允许只累加一次发送额度，可重复点击
+  onSubscribeTap() {
+    const subscribe = this.data.subscribe || {}
+    if (!subscribe.enabled || !subscribe.templateId) {
+      return wx.showToast({ title: '订阅消息未配置', icon: 'none' })
+    }
+    wx.requestSubscribeMessage({
+      tmplIds: [subscribe.templateId],
+      success: (res) => {
+        const raw = res[subscribe.templateId]
+        // filter 表示模板被微信过滤，按拒绝处理，不清空已有额度
+        const result = raw === 'accept' ? 'accept' : (raw === 'reject' || raw === 'filter') ? 'reject' : 'ban'
+        unit.reportSubscribeAuthorization(result).then((data) => {
+          this.setData({ subscribe: Object.assign({}, subscribe, data) })
+          wx.showToast({ title: data.subscribed ? '已开启缴费提醒' : '未开启', icon: 'none' })
+        }).catch((e) => wx.showToast({ title: (e && e.message) || '操作失败', icon: 'none' }))
+      },
+      fail: () => wx.showToast({ title: '授权未完成', icon: 'none' })
+    })
+  },
   // 签字提醒标读（「知道了」）：先本地移除再通知后端，失败不打扰（下次 onShow 会拉回）
   dismissMessage(e) {
     const id = e.currentTarget.dataset.id

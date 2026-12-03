@@ -4,6 +4,13 @@
     <skeleton wx:if="{{loading}}" rows="{{[{h:120},{h:120}]}}"></skeleton>
     <error-retry wx:elif="{{error}}" message="{{error}}" bind:retry="onRetry"></error-retry>
     <block wx:else>
+      <view wx:if="{{showSubscribe && subscribe.enabled}}" class="card row between todo-sub">
+        <view class="grow">
+          <view class="fs22 w6">合同缴费提醒</view>
+          <view class="fs20 dim">{{subscribe.subscribed ? '已开启，剩余 ' + subscribe.remaining + ' 次' : '开启后可在微信收到该收/欠费提醒'}}</view>
+        </view>
+        <button class="btn btn-primary btn-xs" catchtap="onSubscribeTap">{{subscribe.subscribed ? '增加次数' : '开启'}}</button>
+      </view>
       <block wx:if="{{messages.length}}">
         <view wx:for="{{messages}}" wx:key="id" class="card col gap4 todo-msg">
           <view class="row between">

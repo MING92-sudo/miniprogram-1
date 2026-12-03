@@ -11,6 +11,7 @@ import com.cqwlw.maintenance.mapper.ContractBillingReminderMapper;
 import com.cqwlw.maintenance.mapper.ContractReceiptApplyMapper;
 import com.cqwlw.maintenance.mapper.MaintenanceContractMapper;
 import com.cqwlw.maintenance.mapper.MessageMapper;
+import com.cqwlw.maintenance.service.BillingSubscribePushService;
 import com.cqwlw.maintenance.service.ContractBillingReminderSchedule;
 import com.cqwlw.maintenance.util.TimeUtil;
 import org.junit.jupiter.api.BeforeAll;
@@ -24,6 +25,8 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -129,5 +132,31 @@ class ContractBillingReminderScheduleTest {
 
         assertEquals(0, svc.sweepOnce());
         verify(messageMapper, never()).insert(any(Message.class));
+    }
+
+    @Test
+    void sweepPushesSubscriptionAfterPersisting() {
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        ContractBillingPlanMapper planMapper = mock(ContractBillingPlanMapper.class);
+        ContractReceiptApplyMapper applyMapper = mock(ContractReceiptApplyMapper.class);
+        ContractBillingReminderMapper reminderMapper = mock(ContractBillingReminderMapper.class);
+        MessageMapper messageMapper = mock(MessageMapper.class);
+        BizProjectMapper projectMapper = mock(BizProjectMapper.class);
+        LocalDate today = LocalDate.now(TimeUtil.ZONE);
+        when(contractMapper.selectList(null)).thenReturn(List.of(contract()));
+        when(planMapper.selectList(null)).thenReturn(List.of(plan("bp_1", 1, today.minusDays(1))));
+        when(applyMapper.selectList(null)).thenReturn(List.of());
+        when(reminderMapper.selectList(any())).thenReturn(List.of());
+        when(projectMapper.selectList(null)).thenReturn(List.of(project()));
+        BillingSubscribePushService push = mock(BillingSubscribePushService.class);
+        when(push.pushForReminder(any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
+        ContractBillingReminderSchedule svc = service(contractMapper, planMapper, applyMapper,
+                reminderMapper, messageMapper, projectMapper);
+        svc.setSubscribePushService(push);
+
+        svc.sweep();
+
+        verify(push).pushForReminder(eq("ct_1"), eq("bp_1"), eq("uu_1"),
+                eq("合同欠费提醒"), anyString(), anyString(), any());
     }
 }

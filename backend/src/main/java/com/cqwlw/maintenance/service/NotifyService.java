@@ -82,6 +82,12 @@ public class NotifyService {
         m.put("channel", r.channel);
         m.put("status", r.status);
         m.put("createdAt", TimeUtil.format(r.createdAt));
+        m.put("targetClientId", r.targetClientId);
+        m.put("useUnitId", r.useUnitId);
+        m.put("contractId", r.contractId);
+        m.put("planId", r.planId);
+        m.put("errorMessage", r.errorMessage);
+        m.put("bizKey", r.bizKey);
         return m;
     }
 

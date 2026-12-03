@@ -28,6 +28,15 @@ function getUnitMessages() {
   return get('/unit/messages')
 }
 
+// 合同缴费订阅消息设置：模板 ID 由后端下发，未配置时 enabled=false
+function getSubscribeSetting() {
+  return get('/unit/subscribe-setting')
+}
+
+function reportSubscribeAuthorization(result) {
+  return post('/unit/subscribe-authorization', { result })
+}
+
 function readUnitMessage(id) {
   return post('/unit/messages/' + id + '/read', {})
 }
@@ -83,6 +92,8 @@ module.exports = {
   batchConfirmRecords,
   getUnitMessages,
   readUnitMessage,
+  getSubscribeSetting,
+  reportSubscribeAuthorization,
   clearUnitSession,
   getUnitElevators,
   getUnitPendingSigns,
