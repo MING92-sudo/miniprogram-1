@@ -7,6 +7,7 @@ import com.cqwlw.maintenance.entity.BizElevatorChange;
 import com.cqwlw.maintenance.entity.BizProject;
 import com.cqwlw.maintenance.entity.Elevator;
 import com.cqwlw.maintenance.entity.Employee;
+import com.cqwlw.maintenance.entity.MaintenanceContract;
 import com.cqwlw.maintenance.entity.Region;
 import com.cqwlw.maintenance.entity.SysAuditLog;
 import com.cqwlw.maintenance.entity.SysInvite;
@@ -41,6 +42,7 @@ public class LedgerService {
     private final EmployeeMapper employeeMapper;
     private final RegionMapper regionMapper;
     private final AuditLogService audit;
+    private com.cqwlw.maintenance.mapper.MaintenanceContractMapper contractMapper;
 
     public LedgerService(SysOrgMapper orgMapper, BizProjectMapper projectMapper,
                          SysInviteMapper inviteMapper, BizElevatorChangeMapper changeMapper,
@@ -54,6 +56,12 @@ public class LedgerService {
         this.employeeMapper = employeeMapper;
         this.regionMapper = regionMapper;
         this.audit = audit;
+    }
+
+    /** 项目台账补当前合同信息；测试/无合同场景可缺省。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setContractMapper(com.cqwlw.maintenance.mapper.MaintenanceContractMapper contractMapper) {
+        this.contractMapper = contractMapper;
     }
 
     /** 组织树（GET /org）：只渲染内部组织（公司 → 部门 → 班组）；投影补齐负责人姓名/电话与账号数。 */
@@ -227,15 +235,59 @@ public class LedgerService {
             throw new BizException(404, "组织不存在");
         }
         if (body.containsKey("name")) org.name = str(body, "name");
+        if (body.containsKey("code")) org.code = str(body, "code");
         if (body.containsKey("leaderId")) org.leaderId = str(body, "leaderId");
         if (body.containsKey("status")) org.status = str(body, "status");
+        if (body.containsKey("type")) {
+            String newType = str(body, "type");
+            if (!java.util.Objects.equals(newType, org.type)) {
+                if (!ORG_TYPES.contains(newType)) {
+                    throw new BizException(422, "组织类型仅支持 公司/部门/班组");
+                }
+                Long children = orgMapper.selectCount(new LambdaQueryWrapper<SysOrg>()
+                        .eq(SysOrg::getParentId, id));
+                if (children != null && children > 0) {
+                    throw new BizException(422, "存在下级组织，不能修改类型");
+                }
+                SysOrg parent = org.parentId == null ? null : orgMapper.selectById(org.parentId);
+                if (org.parentId != null && parent == null) {
+                    throw new BizException(422, "上级组织不存在");
+                }
+                requireValidParent(newType, org.parentId, parent);
+                org.type = newType;
+            }
+        }
         orgMapper.updateById(org);
         audit(actor, "org:edit", id, "SUCCESS", null);
         return org;
     }
 
     public List<BizProject> projects() {
-        return projectMapper.selectList(new LambdaQueryWrapper<BizProject>().orderByDesc(BizProject::getCreatedAt));
+        List<BizProject> list = projectMapper.selectList(
+                new LambdaQueryWrapper<BizProject>().orderByDesc(BizProject::getCreatedAt));
+        if (contractMapper == null || list.isEmpty()) {
+            return list;
+        }
+        // 以合同挂项目为准补齐台账字段，续签后列表仍显示当前合同
+        List<MaintenanceContract> contracts = contractMapper.selectList(
+                new LambdaQueryWrapper<MaintenanceContract>()
+                        .isNotNull(MaintenanceContract::getProjectId)
+                        .eq(MaintenanceContract::getStatus, "ACTIVE"));
+        Map<String, MaintenanceContract> latest = new java.util.HashMap<>();
+        for (MaintenanceContract c : contracts) {
+            MaintenanceContract old = latest.get(c.projectId);
+            if (old == null || (c.endDate != null && (old.endDate == null || c.endDate.isAfter(old.endDate)))) {
+                latest.put(c.projectId, c);
+            }
+        }
+        for (BizProject p : list) {
+            MaintenanceContract c = latest.get(p.id);
+            if (c != null) {
+                p.contractId = c.id;
+                p.contractEndDate = c.endDate == null ? null : c.endDate.toString();
+            }
+        }
+        return list;
     }
 
     public BizProject createProject(Map<String, Object> body, String actor) {
@@ -280,6 +332,13 @@ public class LedgerService {
         BizProject p = projectMapper.selectById(id);
         if (p == null) {
             throw new BizException(404, "项目不存在");
+        }
+        if (body.containsKey("projectNo")) {
+            String no = str(body, "projectNo");
+            if (no == null || no.isBlank()) {
+                throw new BizException(422, "项目编号不能为空");
+            }
+            p.projectNo = no.trim();
         }
         if (body.containsKey("name")) p.name = str(body, "name");
         if (body.containsKey("status")) p.status = str(body, "status");

@@ -196,6 +196,13 @@ public class DemoDataAugmentSeeder implements ApplicationRunner {
         p.lastWorkDate = LocalDate.now(TimeUtil.ZONE).minusDays(3).toString();
         p.createdAt = TimeUtil.now().minusMonths(6);
         projectMapper.insert(p);
+        if (contractId != null) {
+            MaintenanceContract contract = contractMapper.selectById(contractId);
+            if (contract != null && contract.projectId == null) {
+                contract.projectId = p.id;
+                contractMapper.updateById(contract);
+            }
+        }
     }
 
     private void seedHandover(Elevator el, Employee admin) {

@@ -2,18 +2,23 @@ package com.cqwlw.maintenance.service;
 
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.entity.BizElevatorChange;
+import com.cqwlw.maintenance.entity.BizProject;
 import com.cqwlw.maintenance.entity.Elevator;
+import com.cqwlw.maintenance.entity.MaintenanceContract;
 import com.cqwlw.maintenance.entity.SysInvite;
 import com.cqwlw.maintenance.entity.SysOrg;
 import com.cqwlw.maintenance.mapper.BizElevatorChangeMapper;
 import com.cqwlw.maintenance.mapper.BizProjectMapper;
 import com.cqwlw.maintenance.mapper.ElevatorMapper;
 import com.cqwlw.maintenance.mapper.EmployeeMapper;
+import com.cqwlw.maintenance.mapper.MaintenanceContractMapper;
 import com.cqwlw.maintenance.mapper.RegionMapper;
 import com.cqwlw.maintenance.mapper.SysInviteMapper;
 import com.cqwlw.maintenance.mapper.SysOrgMapper;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -191,5 +196,83 @@ class LedgerServiceTest {
         inv.status = "WITHDRAWN";
         when(inviteMapper.selectById("i1")).thenReturn(inv);
         assertThrows(BizException.class, () -> service.withdrawInvite("i1", "admin"));
+    }
+
+    @Test
+    void projectsUseLatestContractLinkedToProject() {
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        service.setContractMapper(contractMapper);
+        BizProject p = new BizProject();
+        p.id = "pj_1";
+        p.contractId = "ct_old";
+        p.contractEndDate = "2027-01-01";
+        when(projectMapper.selectList(any())).thenReturn(List.of(p));
+        MaintenanceContract old = new MaintenanceContract();
+        old.id = "ct_old";
+        old.projectId = "pj_1";
+        old.endDate = LocalDate.of(2027, 1, 1);
+        MaintenanceContract latest = new MaintenanceContract();
+        latest.id = "ct_new";
+        latest.projectId = "pj_1";
+        latest.endDate = LocalDate.of(2028, 1, 1);
+        when(contractMapper.selectList(any())).thenReturn(List.of(old, latest));
+
+        assertEquals("ct_new", service.projects().get(0).contractId);
+        assertEquals("2028-01-01", p.contractEndDate);
+    }
+
+    @Test
+    void updateProjectPersistsProjectNoAndName() {
+        BizProject p = new BizProject();
+        p.id = "pj_1";
+        p.projectNo = "OLD";
+        p.name = "旧项目";
+        when(projectMapper.selectById("pj_1")).thenReturn(p);
+
+        service.updateProject("pj_1", Map.of("projectNo", "NEW", "name", "新项目", "elevatorCount", 3), "admin");
+
+        assertEquals("NEW", p.projectNo);
+        assertEquals("新项目", p.name);
+        assertEquals(3, p.elevatorCount);
+        verify(projectMapper).updateById(p);
+    }
+
+    @Test
+    void updateProjectRejectsBlankProjectNo() {
+        BizProject p = new BizProject();
+        p.id = "pj_1";
+        when(projectMapper.selectById("pj_1")).thenReturn(p);
+        BizException e = assertThrows(BizException.class,
+                () -> service.updateProject("pj_1", Map.of("projectNo", " "), "admin"));
+        assertEquals(422, e.getCode());
+    }
+
+    @Test
+    void updateOrgPersistsCode() {
+        SysOrg org = new SysOrg();
+        org.id = "o1";
+        org.type = "TEAM";
+        org.code = "OLD";
+        when(orgMapper.selectById("o1")).thenReturn(org);
+
+        service.updateOrg("o1", Map.of("code", "NEW"), "admin");
+
+        assertEquals("NEW", org.code);
+        verify(orgMapper).updateById(org);
+    }
+
+    @Test
+    void updateOrgRejectsTypeChangeWithChildren() {
+        SysOrg org = new SysOrg();
+        org.id = "o1";
+        org.type = "DEPT";
+        org.parentId = "c1";
+        when(orgMapper.selectById("o1")).thenReturn(org);
+        when(orgMapper.selectCount(any())).thenReturn(1L);
+
+        BizException e = assertThrows(BizException.class,
+                () -> service.updateOrg("o1", Map.of("type", "TEAM"), "admin"));
+        assertEquals(422, e.getCode());
+        assertTrue(e.getMessage().contains("下级"));
     }
 }

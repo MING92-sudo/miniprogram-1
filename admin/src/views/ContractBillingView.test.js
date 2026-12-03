@@ -58,4 +58,29 @@ describe('ContractBillingView 老板报表', () => {
     expect(w.text()).toContain('逾期')
     w.unmount()
   })
+
+  it('金额脱敏时使用后端派生状态', async () => {
+    api.getBillingSummary.mockResolvedValue({
+      receivable: null, received: null, owed: null, overdue: null,
+      overduePlans: [], paidPlans: [],
+      groups: [{
+        projectId: 'pj_1', projectName: '世纪大厦',
+        receivable: null, received: null, owed: null,
+        receivableMasked: true, receivedMasked: true, owedMasked: true,
+        status: 'OVERDUE', statusText: '逾期'
+      }]
+    })
+    const w = mount(ContractBillingView, {
+      global: {
+        plugins: [router],
+        stubs: { ViewHead: true, PageMeta: true, PermButton: true, Modal: true, Form: true, FormField: true, RuleNote: true }
+      }
+    })
+    await flushPromises()
+
+    expect(w.text()).toContain('世纪大厦')
+    expect(w.text()).toContain('逾期')
+    expect(w.text()).not.toContain('未收')
+    w.unmount()
+  })
 })

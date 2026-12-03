@@ -31,6 +31,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -334,6 +335,17 @@ public class ContractBillingService {
             group.put("received", ((BigDecimal) group.get("received"))
                     .add(receivedByContract.getOrDefault(c.id, ZERO)));
         }
+        // 状态在脱敏前派生，金额掩码角色仍能看到收费状态
+        for (Map<String, Object> group : groups.values()) {
+            BigDecimal groupReceivable = (BigDecimal) group.get("receivable");
+            BigDecimal groupReceived = (BigDecimal) group.get("received");
+            BigDecimal groupOwed = (BigDecimal) group.get("owed");
+            String groupStatus = groupReceivable.signum() > 0 && groupReceived.compareTo(groupReceivable) >= 0
+                    ? "PAID"
+                    : groupOwed.signum() > 0 ? "OVERDUE" : groupReceived.signum() > 0 ? "PARTIAL" : "UNPAID";
+            group.put("status", groupStatus);
+            group.put("statusText", groupStatusText(groupStatus));
+        }
         owed = overdue;
 
         Map<String, ContractBillingReminder> lastByContract = new HashMap<>();
@@ -402,6 +414,19 @@ public class ContractBillingService {
         if (recent != null && !recent.isEmpty()) {
             throw new BizException(422,
                     "30 天内已催缴，上次提醒时间：" + TimeUtil.format(recent.get(0).createdAt));
+        }
+
+        List<ContractBillingPlan> plans = plansOf(contractId);
+        Map<String, BigDecimal> appliedByPlan = appliedByPlan(plans);
+        if (planId != null) {
+            ContractBillingPlan target = plans.stream()
+                    .filter(p -> planId.equals(p.id)).findFirst()
+                    .orElseThrow(() -> new BizException(422, "期次不存在或不属于该合同"));
+            if (unpaidOf(target, appliedByPlan).compareTo(ZERO) <= 0) {
+                throw new BizException(422, "该期次已结清，无需催缴");
+            }
+        } else if (plans.stream().noneMatch(p -> unpaidOf(p, appliedByPlan).compareTo(ZERO) > 0)) {
+            throw new BizException(422, "没有待催缴期次");
         }
 
         String useUnitId = contract.useUnitId;
@@ -557,8 +582,8 @@ public class ContractBillingService {
     }
 
     private boolean hasApplies(List<ContractBillingPlan> plans) {
-        Map<String, BigDecimal> applied = appliedByPlan(plans);
-        return !applied.isEmpty();
+        // 全额红字冲销后正负核销净额为 0，仍应允许调整计划（旧 apply 行保留作历史留痕）
+        return appliedByPlan(plans).values().stream().anyMatch(v -> v != null && v.signum() != 0);
     }
 
     private void allocateReceipt(ContractReceipt receipt) {
@@ -702,7 +727,25 @@ public class ContractBillingService {
             out.add(new Period(no++, cursor, next));
             cursor = next.plusDays(1);
         }
+        // 尾期不足常规期一半时并入上一期，避免几天尾期按整期金额均摊
+        if (out.size() > 1) {
+            Period last = out.get(out.size() - 1);
+            Period prev = out.get(out.size() - 2);
+            long lastDays = ChronoUnit.DAYS.between(last.start(), last.end()) + 1;
+            long prevDays = ChronoUnit.DAYS.between(prev.start(), prev.end()) + 1;
+            if (lastDays * 2 < prevDays) {
+                out.remove(out.size() - 1);
+                out.set(out.size() - 1, new Period(prev.no(), prev.start(), end));
+            }
+        }
         return out;
+    }
+
+    private BigDecimal unpaidOf(ContractBillingPlan p, Map<String, BigDecimal> appliedByPlan) {
+        if (p.amount == null) {
+            return ZERO;
+        }
+        return p.amount.subtract(appliedByPlan.getOrDefault(p.id, ZERO)).max(ZERO);
     }
 
     private String statusOf(ContractBillingPlan p, BigDecimal applied) {
@@ -725,6 +768,15 @@ public class ContractBillingService {
             case "DUE" -> "该收";
             case "OVERDUE" -> "欠费";
             default -> "未到期";
+        };
+    }
+
+    private String groupStatusText(String status) {
+        return switch (status) {
+            case "PAID" -> "已结清";
+            case "OVERDUE" -> "逾期";
+            case "PARTIAL" -> "部分";
+            default -> "未收";
         };
     }
 

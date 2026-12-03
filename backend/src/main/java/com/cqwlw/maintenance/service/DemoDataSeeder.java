@@ -300,7 +300,7 @@ public class DemoDataSeeder implements ApplicationRunner {
                 today + " 08:52:00", today + " 11:20:00", "02:28:00",
                 "HM", true, "19480012609000011", "REPORTED", 15, "PENDING", null, "", "");
         unitRecord("ur_2", "蓝湾国际 A 座货梯", "EM-2024-003", "困人救援", "FM",
-                "张伟", "", PID_ZHANGWEI, "",
+                "张伟", "李强", PID_ZHANGWEI, PID_LIQIANG,
                 today + " 16:28:00", today + " 18:05:00", "01:37:00",
                 "FM", false, "19480012609000008", "REPORTED", 30, "CONFIRMED", 5,
                 "mock_file_sig1", DEMO_SIGNATURE);

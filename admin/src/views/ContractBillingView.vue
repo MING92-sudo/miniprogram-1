@@ -171,7 +171,10 @@ const overdueRows = computed(() => (summary.value.overduePlans || []).map((p) =>
   const d = days(p.dueDate)
   return { ...p, days: d, tierClass: d > 90 ? 'tier-red' : d >= 31 ? 'tier-amber' : 'tier-normal' }
 }).sort((a, b) => b.unpaid - a.unpaid))
+const GROUP_STATUS_CLS = { PAID: 'tag-ok', OVERDUE: 'tag-sig', PARTIAL: 'tag-amber', UNPAID: 'tag-ghost' }
 function groupStatus(r) {
+  // 金额脱敏角色拿不到 receivable/received/owed，状态以后端脱敏前派生值为准
+  if (r.statusText) return { text: r.statusText, cls: GROUP_STATUS_CLS[r.status] || 'tag-ghost' }
   if (r.receivable > 0 && r.received >= r.receivable) return { text: '已结清', cls: 'tag-ok' }
   if (r.owed > 0) return { text: '逾期', cls: 'tag-sig' }
   if (r.received > 0) return { text: '部分', cls: 'tag-amber' }

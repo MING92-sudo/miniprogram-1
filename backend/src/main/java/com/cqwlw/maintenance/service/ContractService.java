@@ -13,6 +13,7 @@ import com.cqwlw.maintenance.mapper.ElevatorMapper;
 import com.cqwlw.maintenance.mapper.MaintenanceContractMapper;
 import com.cqwlw.maintenance.util.TimeUtil;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -119,6 +120,7 @@ public class ContractService {
         return row;
     }
 
+    @Transactional(rollbackFor = Exception.class)
     public MaintenanceContract create(Map<String, Object> body) {
         String contractNo = str(body, "contractNo");
         if (contractNo == null || contractNo.isBlank()) {
@@ -180,6 +182,9 @@ public class ContractService {
         c.status = "ACTIVE";
         c.amount = decimalOrNull(body == null ? null : body.get("amount"));
         contractMapper.insert(c);
+        project.contractId = c.id;
+        project.contractEndDate = endDate.toString();
+        projectMapper.updateById(project);
 
         if (elevatorIds != null) {
             for (String elevatorId : elevatorIds) {

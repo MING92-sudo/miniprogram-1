@@ -145,6 +145,10 @@ class ContractServiceTest {
         MaintenanceContract c = svc.create(body("HT-2026-RENEW", null));
         assertEquals("pj_1", c.projectId);
         verify(contractMapper, times(1)).insert(any(MaintenanceContract.class));
+        ArgumentCaptor<BizProject> projectCaptor = ArgumentCaptor.forClass(BizProject.class);
+        verify(projectMapper).updateById(projectCaptor.capture());
+        assertEquals(c.id, projectCaptor.getValue().contractId);
+        assertEquals(c.endDate.toString(), projectCaptor.getValue().contractEndDate);
     }
 
     @Test
