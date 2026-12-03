@@ -362,6 +362,11 @@ public class ContractService {
         }
         c.updatedAt = TimeUtil.now();
         contractMapper.updateById(c);
+        // updateById 默认跳过 null 字段；备注清空需显式 set null
+        contractMapper.update(null,
+                new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<MaintenanceContract>()
+                        .eq(MaintenanceContract::getId, id)
+                        .set(MaintenanceContract::getRemark, c.remark));
         audit(operatorId, "CONTRACT_UPDATE", id, "SUCCESS",
                 "contractNo:" + oldNo + "->" + newNo
                         + ", start:" + oldStart + "->" + newStart
