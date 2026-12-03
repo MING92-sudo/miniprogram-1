@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest'
 import {
   statusLabel, faultStatusLabel, reportStatusLabel, roleLabel, roleCodeFromName, scopeLabel, permLabel,
   workTypeLabel, orgTypeLabel, channelLabel, enabledLabel, inviteTypeLabel,
-  triStateSymbol, formatCell, refuseCodeLabel, archiveStateTag
+  triStateSymbol, formatCell, refuseCodeLabel, archiveStateTag,
+  contractStatusLabel, contractStatusTone
 } from './labels'
 
 describe('中文标签层', () => {
@@ -84,5 +85,18 @@ describe('中文标签层', () => {
     expect(formatCell({ key: 'roles' }, ['MAINT_MGR'])).toBe('维保部经理')
     expect(formatCell({ key: 'name' }, '张三')).toBe('张三')
     expect(formatCell({ key: 'type', format: orgTypeLabel }, 'UNIT')).toBe('使用单位')
+  })
+})
+
+describe('合同生命周期标签', () => {
+  it('合同状态中文化', () => {
+    expect(contractStatusLabel('ACTIVE')).toBe('生效中')
+    expect(contractStatusLabel('EXPIRED')).toBe('已到期')
+    expect(contractStatusLabel('TERMINATED')).toBe('已终止')
+  })
+  it('合同状态语义色', () => {
+    expect(contractStatusTone('ACTIVE')).toBe('ok')
+    expect(contractStatusTone('EXPIRED')).toBe('dim')
+    expect(contractStatusTone('TERMINATED')).toBe('signal')
   })
 })

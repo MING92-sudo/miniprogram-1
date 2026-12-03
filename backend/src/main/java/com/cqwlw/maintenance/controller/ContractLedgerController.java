@@ -8,11 +8,14 @@ import com.cqwlw.maintenance.entity.BizProject;
 import com.cqwlw.maintenance.entity.MaintenanceContract;
 import com.cqwlw.maintenance.mapper.BizProjectMapper;
 import com.cqwlw.maintenance.mapper.MaintenanceContractMapper;
+import com.cqwlw.maintenance.service.ContractService;
 import com.cqwlw.maintenance.util.AmountMask;
+import com.cqwlw.maintenance.util.TimeUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -74,8 +77,11 @@ public class ContractLedgerController {
             row.put("endDate", String.valueOf(c.endDate));
             row.put("cycle", c.startDate + " ~ " + c.endDate);
             row.put("units", unitsByContract.getOrDefault(c.id, 0L));
-            row.put("status", c.status);
+            row.put("status", ContractService.derivedStatus(c.status, c.endDate,
+                    LocalDate.now(TimeUtil.ZONE)));
             row.put("amount", c.amount);
+            row.put("terminateDate", c.terminateDate);
+            row.put("remark", c.remark);
             AmountMask.mask(row, full, "amount");
             out.add(row);
         }

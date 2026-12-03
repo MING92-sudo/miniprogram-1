@@ -117,7 +117,7 @@
       <p>确认冲销收款流水 <span class="mono">{{ voidTarget && voidTarget.id }}</span>（{{ money(voidTarget && voidTarget.amount, voidTarget && voidTarget.amountText) }}）？</p>
     </Modal>
 
-    <Modal :open="showRenew" title="合同续签" sub="旧合同到期后按同项目新建，沿用电梯关联" icon="edit" note="contract:edit" confirm-label="提交" @close="showRenew = false" @confirm="submitRenew">
+    <Modal :open="showRenew" title="合同续签" sub="旧合同到期后按同项目新建，沿用电梯关联；新合同号由系统生成" icon="edit" note="contract:edit" confirm-label="提交" @close="showRenew = false" @confirm="submitRenew">
       <Form ref="renewForm" :rules="renewRules" v-model="renewModel" v-slot="{ errors }">
         <div class="form-grid">
           <FormField label="新到期日" required :error="errors.end"><input v-model="renewModel.end" type="date" class="ctl mono" /></FormField>
@@ -140,7 +140,7 @@ import { useToast } from '../ui/stores/ui'
 import { exportCsv } from '../ui/export-csv'
 import { idempotencyKey } from '../api/client'
 import {
-  listContractsLedger, getContract, createContract, getBillingSummary, getBillingLedger,
+  listContractsLedger, renewContract, getBillingSummary, getBillingLedger,
   generateBillingPlan, addReceipt, voidReceipt, getRemindText
 } from '../api/ledger'
 
@@ -242,27 +242,35 @@ async function submitVoid() {
 
 const showRenew = ref(false)
 const renewForm = ref(null)
-const renewModel = ref({ end: '', amount: '' })
-const renewRules = { end: [(v) => (v ? '' : '新到期日必填')], amount: [(v) => (v !== '' && Number(v) >= 0 ? '' : '金额必填')] }
+const renewModel = ref({ start: '', end: '', amount: '' })
+const renewRules = { end: [(v) => (v ? '' : '新到期日必填')], amount: [(v) => (v !== '' && Number(v) > 0 ? '' : '金额必填')] }
+function nextDay(dateStr) {
+  if (!dateStr) return todayStr()
+  const d = new Date(String(dateStr).replace(' ', 'T'))
+  d.setDate(d.getDate() + 1)
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
+}
+function nextYear(dateStr) {
+  if (!dateStr) return todayStr()
+  const d = new Date(String(dateStr).replace(' ', 'T'))
+  d.setFullYear(d.getFullYear() + 1)
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
+}
 function openRenew() {
   const target = contracts.value.find((c) => c.id === selectedId.value)
   if (!target) { toast.warn('请先选择合同'); return }
-  renewModel.value = { end: target.endDate || '', amount: target.amount != null ? target.amount : '' }
+  const start = nextDay(target.endDate)
+  renewModel.value = { start, end: nextYear(start), amount: target.amount != null ? target.amount : '' }
   renewKey.value = idempotencyKey()
   showRenew.value = true
 }
 async function submitRenew() {
   if (!renewForm.value.validate()) return
   try {
-    const detail = await getContract(selectedId.value)
-    if (!detail.projectId) { toast.error('旧合同未挂项目，无法续签'); return }
-    await createContract({
-      contractNo: detail.contractNo + '-R' + Date.now().toString().slice(-6),
-      projectId: detail.projectId,
-      startDate: todayStr(),
+    await renewContract(selectedId.value, {
+      startDate: renewModel.value.start,
       endDate: renewModel.value.end,
-      amount: renewModel.value.amount,
-      elevatorIds: Array.isArray(detail.elevators) ? detail.elevators : []
+      amount: renewModel.value.amount
     }, renewKey.value)
     toast.success('续签合同已创建')
     showRenew.value = false

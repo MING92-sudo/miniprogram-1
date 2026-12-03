@@ -92,7 +92,7 @@ async function checkContractRoutes() {
   let rejected = null
   try {
     await mockRequest({ method: 'POST', url: '/contracts', data: {
-      contractNo: 'HT-TEST-CONFLICT', projectId: 'pj_1', startDate: today, endDate
+      contractNo: 'HT-TEST-CONFLICT', projectId: 'pj_1', startDate: today, endDate, amount: 1000
     } })
   } catch (e) { rejected = e }
   assert.strictEqual(rejected && rejected.code, 422, '同项目生效合同应拒绝')
@@ -101,16 +101,17 @@ async function checkContractRoutes() {
   rejected = null
   try {
     await mockRequest({ method: 'POST', url: '/contracts', data: {
-      contractNo: 'HT-TEST-CROSS', projectId: 'pj_2', elevatorIds: ['el_1'], startDate: today, endDate
+      contractNo: 'HT-TEST-CROSS', projectId: 'pj_2', elevatorIds: ['el_1'], startDate: today, endDate, amount: 1000
     } })
   } catch (e) { rejected = e }
   assert.strictEqual(rejected && rejected.code, 422, '跨项目电梯应拒绝')
   assert.strictEqual(rejected.message, '电梯不属于该项目')
 
   const created = await mockRequest({ method: 'POST', url: '/contracts', data: {
-    contractNo: 'HT-TEST-NEW', projectId: 'pj_3', startDate: today, endDate
+    contractNo: 'HT-TEST-NEW', projectId: 'pj_3', startDate: today, endDate, amount: 1000
   } })
   assert.strictEqual(created.projectId, 'pj_3')
+  assert.ok(/^WB-\d{6}-\d{3}$/.test(created.contractNo), '合同号应由系统生成 WB-yyyyMM-序号')
   assert.strictEqual(created.useUnitId, 'uu_1', '使用单位应从项目抄快照')
   assert.strictEqual(created.projectName, '待签项目')
 }

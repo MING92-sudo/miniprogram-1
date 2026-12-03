@@ -13,7 +13,7 @@ const STATUS = {
   REFUSED_RETURNED: '拒签退回',
   // 通用
   ACTIVE: '启用', DISABLED: '停用', INACTIVE: '停用', NORMAL: '正常', PENDING: '待执行', IN_PROGRESS: '进行中',
-  APPROVED: '已批准', EXPIRED: '已过期', REVOKED: '已回收', VOID: '已作废', SCRAPPED: '已报废', TRANSFER: '已移交',
+  APPROVED: '已批准', EXPIRED: '已过期', TERMINATED: '已终止', REVOKED: '已回收', VOID: '已作废', SCRAPPED: '已报废', TRANSFER: '已移交',
   SUCCESS: '成功', BLOCKED: '已拦截', UNKNOWN: '上报待核对',
   // 检查项结果 / 判定结论 / 复验
   PASS: '合格', FAIL: '不合格', NA: '不适用',
@@ -22,6 +22,22 @@ const STATUS = {
 export function statusLabel(v) {
   if (v == null || v === '') return ''
   return STATUS[String(v).toUpperCase()] || String(v)
+}
+
+// 合同生命周期状态（EXPIRED/TERMINATED 是合同专属语义）
+export function contractStatusLabel(v) {
+  const s = String(v || '').toUpperCase()
+  if (s === 'ACTIVE') return '生效中'
+  if (s === 'EXPIRED') return '已到期'
+  if (s === 'TERMINATED') return '已终止'
+  return statusLabel(v)
+}
+
+export function contractStatusTone(v) {
+  const s = String(v || '').toUpperCase()
+  if (s === 'TERMINATED') return 'signal'
+  if (s === 'EXPIRED') return 'dim'
+  return 'ok'
 }
 
 // 急修七态（与小程序 FAULT_STATUS_TEXT 一致）：PENDING_CONFIRM/PROCESSING 与工单、移交撞码，急修列必须走这里

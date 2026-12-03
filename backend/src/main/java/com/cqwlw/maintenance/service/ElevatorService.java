@@ -310,16 +310,30 @@ public class ElevatorService {
         String contractNo = "";
         String contractPeriod = "";
         if (contractElevatorMapper != null && contractMapper != null) {
-            com.cqwlw.maintenance.entity.ContractElevator ce = contractElevatorMapper.selectOne(
-                    new LambdaQueryWrapper<com.cqwlw.maintenance.entity.ContractElevator>()
-                            .eq(com.cqwlw.maintenance.entity.ContractElevator::getElevatorId, el.id)
-                            .last("LIMIT 1"));
-            if (ce != null) {
-                com.cqwlw.maintenance.entity.MaintenanceContract ct = contractMapper.selectById(ce.contractId);
-                if (ct != null) {
-                    contractNo = nz(ct.contractNo);
-                    contractPeriod = ct.startDate + " ~ " + ct.endDate;
+            java.time.LocalDate today = TimeUtil.now().toLocalDate();
+            java.util.List<com.cqwlw.maintenance.entity.ContractElevator> links =
+                    contractElevatorMapper.selectList(
+                            new LambdaQueryWrapper<com.cqwlw.maintenance.entity.ContractElevator>()
+                                    .eq(com.cqwlw.maintenance.entity.ContractElevator::getElevatorId, el.id));
+            com.cqwlw.maintenance.entity.MaintenanceContract current = null;
+            if (links != null) {
+                for (com.cqwlw.maintenance.entity.ContractElevator ce : links) {
+                    com.cqwlw.maintenance.entity.MaintenanceContract ct =
+                            contractMapper.selectById(ce.contractId);
+                    if (ct == null || !"ACTIVE".equals(ct.status)
+                            || ct.startDate == null || ct.endDate == null
+                            || ct.startDate.isAfter(today) || ct.endDate.isBefore(today)) {
+                        continue;
+                    }
+                    // 续签会同时关联新旧合同，取当前生效且开始日最晚的一份
+                    if (current == null || ct.startDate.isAfter(current.startDate)) {
+                        current = ct;
+                    }
                 }
+            }
+            if (current != null) {
+                contractNo = nz(current.contractNo);
+                contractPeriod = current.startDate + " ~ " + current.endDate;
             }
         }
 

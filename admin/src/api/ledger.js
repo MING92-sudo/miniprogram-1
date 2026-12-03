@@ -37,6 +37,10 @@ export const createContract = (data, key) => http.post('/contracts', data, key ?
 
 const idemConfig = (key) => key ? { headers: { 'X-Idempotency-Key': key } } : undefined
 
+export const updateContract = (id, data, key) => http.put(`/contracts/${id}`, data, idemConfig(key))
+export const terminateContract = (id, data, key) => http.post(`/contracts/${id}/terminate`, data, idemConfig(key))
+export const renewContract = (id, data, key) => http.post(`/contracts/${id}/renew`, data, idemConfig(key))
+
 export const getBillingPlan = (id) => http.get(`/contracts/${id}/billing-plan`)
 export const generateBillingPlan = (id, data, key) => http.post(`/contracts/${id}/billing-plan`, data, idemConfig(key))
 export const getBillingLedger = (id) => http.get(`/contracts/${id}/ledger`)
