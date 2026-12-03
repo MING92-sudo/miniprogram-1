@@ -47,11 +47,12 @@ definePage(ROUTES['/pkg-maintenance/pages/checkout/index'], {
 
   onLoad(query) {
     this.setData({ orderId: query.orderId || '' })
-    this.fetchOrder()
   },
 
   onShow() {
-    if (this.data.orderId) this.refreshCheckState()
+    if (!this.data.orderId) return
+    this.fetchOrder()
+    this.refreshCheckState()
   },
 
   async refreshCheckState() {

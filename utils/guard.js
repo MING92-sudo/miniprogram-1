@@ -29,7 +29,7 @@ function canAccess(meta, session) {
   if (!session || !session.token) return false
   const roles = session.roles || []
   const perms = session.perms || []
-  if (meta.roles && !meta.roles.some((r) => roles.indexOf(r) > -1)) return false
+  if (meta.roles && meta.roles.length && !meta.roles.some((r) => roles.indexOf(r) > -1)) return false
   if (meta.perm) {
     const need = Array.isArray(meta.perm) ? meta.perm : [meta.perm]
     if (!need.some((p) => perms.indexOf(p) > -1)) return false

@@ -40,6 +40,7 @@ public class MiniappMenuService {
 
     /** 扩展角色归属最近工作台（规格 §3.6）：只读投影，写按钮由 actions 隐藏 */
     private static final Map<String, String> TABS_ALIAS = Map.of(
+            "LEADER", "MAINT_SUP",
             "MAINT_QUALITY", "MAINT_SUP",
             "MAINT_BIZ", "MAINT_SUP",
             "INSTALLER", "INST_CLERK");
@@ -177,7 +178,15 @@ public class MiniappMenuService {
                     qa("emergency", "急修单", "bolt", "/pages/order/list/index?state=urgent"),
                     qa("report", "报修接单", "wrench", "/pages/order/list/index?state=pending"),
                     qa("handover", "移交验收", "file-signature", "/pkg-handover/pages/list/index")));
-            if (roles.contains("MAINT_SUP") || roles.contains("MAINT_MGR")) {
+            boolean canViewPlan = roles.stream().anyMatch(r -> {
+                String role = RoleCatalog.canonical(r);
+                if (role == null) {
+                    return false;
+                }
+                PermissionMatrix.TriState state = PermissionMatrix.state(role, "plan:view");
+                return state == PermissionMatrix.TriState.Y || state == PermissionMatrix.TriState.C;
+            });
+            if (canViewPlan) {
                 list.add(qa("plan", "维保计划", "calendar-check-r", "/pkg-maintenance/pages/plan/index"));
             }
             return list;
@@ -205,7 +214,7 @@ public class MiniappMenuService {
         long pendingOrders = 0;
         long pendingSigns = 0;
         if (me != null) {
-            if (roles.stream().anyMatch(r -> r.startsWith("MAINT"))) {
+            if (roles.stream().anyMatch(r -> r.startsWith("MAINT") || "LEADER".equals(r))) {
                 pendingOrders = workOrderService == null ? 0 : workOrderService.countActionableOrders(me.id);
             }
             if (roles.stream().anyMatch(r -> RoleCatalog.principalTypeOf(r) == RoleCatalog.PrincipalType.CUSTOMER)) {

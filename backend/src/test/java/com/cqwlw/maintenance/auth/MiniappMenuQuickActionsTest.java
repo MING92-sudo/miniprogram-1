@@ -64,9 +64,9 @@ class MiniappMenuQuickActionsTest {
     }
 
     @Test
-    void maintTechExcludesPlan() {
+    void maintTechIncludesReadonlyPlan() {
         List<String> paths = qaPaths(Set.of("MAINT_TECH"));
-        assertTrue(paths.stream().noneMatch(p -> p.contains("/plan/index")), "TECH 无 plan:view");
+        assertTrue(paths.contains("/pkg-maintenance/pages/plan/index"), "TECH 有 plan:view=C，可看只读计划");
     }
 
     @Test

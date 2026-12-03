@@ -116,10 +116,13 @@ const POOL_TEXT = {
   CLAIMED_GUIDE: '你已成为本单主检人。请在作业页选择配合人员（维保记录上报需两名维保人员），指定后自动登记其签到，签退前可改选。',
   CLAIMED_GUIDE_CONFIRM: '去选择配合人',
   PARTNER_TITLE: '选择配合人员',
+  PARTNER_CURRENT_TITLE: '配合人员',
   PARTNER_TIP: '候选为本区域已完成平台人员登记的维保员；签退前可改选，指定后自动登记其签到',
   PARTNER_PH: '请选择配合人员',
   PARTNER_EMPTY: '本区域暂无可选配合人（需持平台ID）',
   PARTNER_BTN: '确认配合人',
+  PARTNER_CHANGE_BTN: '确认改选',
+  PARTNER_SAME: '该员工已是当前配合人',
   PARTNER_DONE: '已指定配合人'
 }
 

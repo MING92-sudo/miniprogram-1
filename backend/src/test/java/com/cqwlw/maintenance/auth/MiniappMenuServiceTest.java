@@ -121,6 +121,17 @@ class MiniappMenuServiceTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void leaderProjectsToMaintenanceWorkbench() {
+        Map<String, Object> out = svc().menusOf(Set.of("LEADER"), null, null);
+        assertEquals("/pages/maint/home/index", out.get("home"));
+        assertEquals("MAINT_SUP", out.get("activeWorkspace"));
+        assertEquals(List.of("maint-home", "maint-orders", "maint-projects", "stats", "profile"), keys(out));
+        List<Map<String, Object>> quick = (List<Map<String, Object>>) out.get("quickActions");
+        assertTrue(quick.stream().anyMatch(q -> "plan".equals(q.get("key"))));
+    }
+
+    @Test
     void multiRoleUnionDedupAtMostFive() {
         Map<String, Object> out = svc().menusOf(Set.of("MAINT_TECH", "CLIENT_ADMIN"), null, null);
         assertTrue(tabs(out).size() <= 5);

@@ -83,7 +83,7 @@ definePage(ROUTES['/pkg-maintenance/pages/task/index'], {
     workTypeCode: '', workType: '', elevatorName: '', projectName: '',
     sections: [], photos: [], doneCount: 0, requiredTotal: 0, normalCount: 0, abnormalCount: 0, naCount: 0, pendingCount: 0, progress: 0,
     loading: true, error: '',
-    poolText: POOL_TEXT, needPartner: false, partnerList: [], partnerOptions: [], partnerIndex: -1, partnerName: '', assigning: false,
+    poolText: POOL_TEXT, needPartner: false, partnerAssigned: false, partnerList: [], partnerOptions: [], partnerIndex: -1, partnerName: '', assigning: false,
     // edit 态字段（迁自 item-form）
     itemId: '', item: null, result: '', value: '', valueText: '', abnormalDesc: '', problemCode: '', problemDesc: '',
     problemKeys: PROBLEM_KEYS, problemOptions: PROBLEM_KEYS.map((k) => k + ' ' + PROBLEM_CODES[k]),
@@ -94,7 +94,12 @@ definePage(ROUTES['/pkg-maintenance/pages/task/index'], {
     this.fetchOrder()
     this.fetchChecklist()
   },
-  onShow() { if (this.data.orderId) this.fetchChecklist() },
+  onShow() {
+    if (this.data.orderId) {
+      this.fetchOrder()
+      this.fetchChecklist()
+    }
+  },
   onBack() { nav.back() },
   fetchOrder() {
     getOrderDetail(this.data.orderId).then((order) => {
@@ -108,11 +113,17 @@ definePage(ROUTES['/pkg-maintenance/pages/task/index'], {
     // 签退前可改选：已指定配合人后仍保留入口，改选会重写自动签到留痕并清旧签名
     const assignable = !!order && (order.status === 'PENDING' || order.status === 'PROCESSING')
     const needPartner = isPrincipal && assignable
-    this.setData({ needPartner, partnerName: '' })
+    const hasAssistant = !!(order && order.assistantName && order.assistantName !== '无')
+    this.setData({
+      needPartner, partnerAssigned: needPartner && hasAssistant,
+      partnerIndex: -1, partnerName: hasAssistant ? order.assistantName : ''
+    })
     if (!needPartner) return
     partnerCandidates(this.data.orderId).then((r) => {
       const list = (r && r.list) || []
-      this.setData({ partnerList: list, partnerOptions: list.map((c) => c.name + '（' + (c.phone || '—') + '）') })
+      const options = list.map((c) => c.name + '（' + (c.phone || '—') + '）')
+      const idx = list.findIndex((c) => c.platformId && order.assistantPlatformId && c.platformId === order.assistantPlatformId)
+      this.setData({ partnerList: list, partnerOptions: options, partnerName: idx >= 0 ? options[idx] : this.data.partnerName })
     }).catch(() => {
       // 非主维保/越权（1403）或网络异常：隐藏卡片，不阻断作业页
       this.setData({ needPartner: false })
@@ -125,11 +136,15 @@ definePage(ROUTES['/pkg-maintenance/pages/task/index'], {
   onAssignPartner() {
     const cand = this.data.partnerList[this.data.partnerIndex]
     if (!cand) return wx.showToast({ title: TOAST_TEXT.PARTNER_REQUIRED, icon: 'none' })
+    const order = this.data.order || {}
+    if (cand.platformId && cand.platformId === order.assistantPlatformId) {
+      return wx.showToast({ title: POOL_TEXT.PARTNER_SAME, icon: 'none' })
+    }
     this.setData({ assigning: true })
     assignPartner(this.data.orderId, cand.id)
       .then(() => {
         wx.showToast({ title: POOL_TEXT.PARTNER_DONE + '：' + cand.name, icon: 'success' })
-        this.setData({ assigning: false, needPartner: false, partnerIndex: -1, partnerName: '' })
+        this.setData({ assigning: false, partnerIndex: -1, partnerName: '' })
         this.fetchOrder()
       })
       .catch((e) => {

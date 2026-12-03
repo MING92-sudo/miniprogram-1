@@ -20,6 +20,7 @@ const ROLE_HOME = {
 
 // 扩展角色归属最近工作台只读投影（规格 §3.6，后端 TABS_ALIAS 镜像）
 const TABS_ALIAS = {
+  LEADER: 'MAINT_SUP',
   MAINT_QUALITY: 'MAINT_SUP',
   MAINT_BIZ: 'MAINT_SUP',
   INSTALLER: 'INST_CLERK'
