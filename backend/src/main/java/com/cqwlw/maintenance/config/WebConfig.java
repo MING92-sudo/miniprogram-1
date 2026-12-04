@@ -5,6 +5,7 @@ import com.cqwlw.maintenance.auth.AuditInterceptor;
 import com.cqwlw.maintenance.auth.AuthInterceptor;
 import com.cqwlw.maintenance.auth.LegacyModuleInterceptor;
 import com.cqwlw.maintenance.auth.PermissionInterceptor;
+import com.cqwlw.maintenance.auth.PublicPaths;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -32,22 +33,8 @@ public class WebConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(authInterceptor)
                 .addPathPatterns("/**")
-                .excludePathPatterns(
-                        "/health", "/health/ready",
-                "/auth/login", "/auth/wx-login", "/auth/logout",
-                "/auth/reset-password-by-wechat",
-                // select-unit 不在此列——必须经 AuthInterceptor 校验短时 sel 令牌（sel=1 仅可用于该端点）
-
-                        // bind-* 是登录后写操作，统一走 AuthInterceptor（校验 JWT + 单端会话 sid），AuthController 内仍保留 currentUser 防御，避免未来路由配置回退时越权
-                        "/unit/records/*/sign-view", "/unit/records/*/confirm-by-token",
-                        "/unit/records/*/refuse-by-token",
-                        // 免登录 token 链签名图上传：service 内 shareToken + requireSignable 校验先于写盘
-                        "/unit/records/*/signature-upload",
-                        // 使用单位 H5 签署页（匿名；token 只在 URL hash，接口仍走 X-Share-Token 校验）
-                        "/sign", "/sign/",
-                        // 文件写侧（upload/sts）必须登录；
-                        "/", "/index.html", "/assets/**", "/favicon.ico"
-                );
+                // select-unit 不在此列：必须经 AuthInterceptor 校验短时 sel 令牌
+                .excludePathPatterns(PublicPaths.patterns());
         // 注解权限判定在鉴权之后、粗粒度门禁之前，避免细粒度结果被 console:* 提前覆盖
         registry.addInterceptor(permissionInterceptor)
                 .addPathPatterns("/**");
