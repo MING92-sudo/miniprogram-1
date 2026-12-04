@@ -1,6 +1,5 @@
 package com.cqwlw.maintenance.config;
 
-import com.cqwlw.maintenance.auth.AdminRoleInterceptor;
 import com.cqwlw.maintenance.auth.AuditInterceptor;
 import com.cqwlw.maintenance.auth.AuthInterceptor;
 import com.cqwlw.maintenance.auth.JwtService;
@@ -34,7 +33,6 @@ class LocationEndpointSecurityTest {
         when(registration.addPathPatterns(any(String[].class))).thenReturn(registration);
         when(registration.excludePathPatterns(any(String[].class))).thenReturn(registration);
         WebConfig config = new WebConfig(auth, mock(com.cqwlw.maintenance.auth.PermissionInterceptor.class),
-                mock(AdminRoleInterceptor.class),
                 mock(AuditInterceptor.class), mock(LegacyModuleInterceptor.class));
 
         config.addInterceptors(registry);

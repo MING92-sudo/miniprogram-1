@@ -13,6 +13,7 @@ import com.cqwlw.maintenance.mapper.HandoverRectificationMapper;
 import com.cqwlw.maintenance.mapper.HandoverSignMapper;
 import com.cqwlw.maintenance.service.HandoverChecklistTemplate;
 import com.cqwlw.maintenance.service.HandoverService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
@@ -45,13 +46,15 @@ class HandoverGateTest {
         HandoverController c = new HandoverController(svc);
         for (String role : new String[]{"MAINT_TECH", "MAINT_SUP", "MAINT_MGR", "MAINT_QUALITY", "MAINT_BIZ",
                 "INST_MGR", "INSTALLER"}) {
-            BizException ex = assertThrows(BizException.class,
-                    () -> c.init(Map.of("projectName", "演示项目"), req(role), null), role);
+            BizException ex = PermissionProbe.deny(c, "init", req(role),
+                    Map.class, HttpServletRequest.class, String.class);
             assertEquals(403, ex.getCode(), role);
         }
         verify(svc, never()).init(any());
         when(svc.init(any())).thenReturn(new HandoverOrder());
+        PermissionProbe.allow(c, "init", req("INST_PM"), Map.class, HttpServletRequest.class, String.class);
         assertNotNull(c.init(Map.of("projectName", "演示项目"), req("INST_PM"), null));
+        PermissionProbe.allow(c, "init", req("INST_CLERK"), Map.class, HttpServletRequest.class, String.class);
         assertNotNull(c.init(Map.of("projectName", "演示项目"), req("INST_CLERK"), null));
         verify(svc, times(2)).init(any());
     }
@@ -60,16 +63,11 @@ class HandoverGateTest {
     void everyLegacyHandoverWriteRequiresItsOwnCapability() {
         HandoverService svc = mock(HandoverService.class);
         HandoverController c = new HandoverController(svc);
-        List<Runnable> calls = List.of(
-                () -> c.submitDocs("h1", Map.of(), req("CLIENT_ADMIN")),
-                () -> c.assignReceiver("h1", Map.of(), req("CLIENT_ADMIN")),
-                () -> c.submitInspect("h1", Map.of(), req("CLIENT_ADMIN")),
-                () -> c.submitRectify("h1", Map.of(), req("CLIENT_ADMIN")),
-                () -> c.recheckRectify("h1", Map.of(), req("CLIENT_ADMIN")),
-                () -> c.confirm("h1", Map.of(), req("CLIENT_ADMIN")));
-        for (Runnable call : calls) {
-            BizException ex = assertThrows(BizException.class, call::run);
-            assertEquals(403, ex.getCode());
+        for (String method : List.of("submitDocs", "assignReceiver", "submitInspect",
+                "submitRectify", "recheckRectify", "confirm")) {
+            BizException ex = PermissionProbe.deny(c, method, req("CLIENT_ADMIN"),
+                    String.class, Map.class, HttpServletRequest.class);
+            assertEquals(403, ex.getCode(), method);
         }
         org.mockito.Mockito.verifyNoInteractions(svc);
     }
@@ -79,10 +77,14 @@ class HandoverGateTest {
         HandoverService handover = mock(HandoverService.class);
         HandoverController legacy = new HandoverController(handover);
         when(handover.recheckRectify(any(), any())).thenReturn(new HandoverOrder());
+        PermissionProbe.allow(legacy, "recheckRectify", req("MAINT_TECH"),
+                String.class, Map.class, HttpServletRequest.class);
         assertNotNull(legacy.recheckRectify("h1", Map.of(), req("MAINT_TECH")));
+        PermissionProbe.allow(legacy, "recheckRectify", req("INSTALLER"),
+                String.class, Map.class, HttpServletRequest.class);
         assertNotNull(legacy.recheckRectify("h1", Map.of(), req("INSTALLER")));
-        BizException denied = assertThrows(BizException.class,
-                () -> legacy.recheckRectify("h1", Map.of(), req("INST_MGR")));
+        BizException denied = PermissionProbe.deny(legacy, "recheckRectify", req("INST_MGR"),
+                String.class, Map.class, HttpServletRequest.class);
         assertEquals(403, denied.getCode());
         verify(handover, times(2)).recheckRectify(any(), any());
 
@@ -92,10 +94,14 @@ class HandoverGateTest {
                 mock(com.cqwlw.maintenance.service.HandoverPdfService.class),
                 mock(com.cqwlw.maintenance.mapper.HandoverRectificationMapper.class));
         when(checklist.recheckItem(any(), any(), any())).thenReturn(new HandoverOrder());
+        PermissionProbe.allow(items, "recheck", req("MAINT_TECH"),
+                String.class, String.class, Map.class, HttpServletRequest.class);
         assertNotNull(items.recheck("h1", "r1", Map.of(), req("MAINT_TECH")));
+        PermissionProbe.allow(items, "recheck", req("INSTALLER"),
+                String.class, String.class, Map.class, HttpServletRequest.class);
         assertNotNull(items.recheck("h1", "r1", Map.of(), req("INSTALLER")));
-        BizException itemDenied = assertThrows(BizException.class,
-                () -> items.recheck("h1", "r1", Map.of(), req("INST_MGR")));
+        BizException itemDenied = PermissionProbe.deny(items, "recheck", req("INST_MGR"),
+                String.class, String.class, Map.class, HttpServletRequest.class);
         assertEquals(403, itemDenied.getCode());
         verify(checklist, times(2)).recheckItem(any(), any(), any());
     }
@@ -108,9 +114,11 @@ class HandoverGateTest {
                 mock(com.cqwlw.maintenance.service.HandoverPdfService.class),
                 mock(com.cqwlw.maintenance.mapper.HandoverRectificationMapper.class));
         when(checklist.naApprove(any(), any())).thenReturn(new com.cqwlw.maintenance.entity.HandoverSign());
+        PermissionProbe.allow(items, "naApprove", req("INST_MGR"),
+                String.class, Map.class, HttpServletRequest.class);
         assertNotNull(items.naApprove("h1", Map.of(), req("INST_MGR")));
-        BizException denied = assertThrows(BizException.class,
-                () -> items.naApprove("h1", Map.of(), req("MAINT_TECH")));
+        BizException denied = PermissionProbe.deny(items, "naApprove", req("MAINT_TECH"),
+                String.class, Map.class, HttpServletRequest.class);
         assertEquals(403, denied.getCode());
     }
 
@@ -148,6 +156,8 @@ class HandoverGateTest {
                 mock(com.cqwlw.maintenance.service.DispatchService.class),
                 mock(com.cqwlw.maintenance.service.HandoverArchiveSupport.class));
         HandoverController controller = new HandoverController(service);
+        PermissionProbe.allow(controller, "submitInspect", req("MAINT_TECH"),
+                String.class, Map.class, HttpServletRequest.class);
 
         BizException empty = assertThrows(BizException.class,
                 () -> controller.submitInspect("h1", Map.of("items", List.of()), req("MAINT_TECH")));
@@ -173,6 +183,8 @@ class HandoverGateTest {
         MockHttpServletRequest handoverRequest = req("MAINT_MGR");
         handoverRequest.setAttribute(AuthInterceptor.ATTR_EMP_ID, "emp_manager");
         when(handover.confirm(any(), any(), any())).thenReturn(new HandoverOrder());
+        PermissionProbe.allow(handoverController, "confirm", handoverRequest,
+                String.class, Map.class, HttpServletRequest.class);
         handoverController.confirm("h1", Map.of("confirmedById", "forged"), handoverRequest);
         verify(handover).confirm("h1", Map.of("confirmedById", "forged"), "emp_manager");
     }

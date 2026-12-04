@@ -135,12 +135,9 @@ class PermissionMatrixV2Test {
     }
 
     @Test
-    void legacyConstantsAndCapabilitiesPreserved() {
-        // RbacMatrixTest 锁定：除外接建档两个旧码随模块移除外，其余旧码保留
-        assertEquals(22, PermissionMatrix.capabilities().size());
-        assertEquals("region:write", PermissionMatrix.REGION_WRITE);
+    void transitionalConsoleConstantsKept() {
         assertEquals("console:read", PermissionMatrix.CONSOLE_READ);
-        assertThrows(IllegalArgumentException.class, () -> PermissionMatrix.requireKnownCapability("filing:read"));
-        assertThrows(IllegalArgumentException.class, () -> PermissionMatrix.requireKnownCapability("filing:write"));
+        assertEquals("console:write", PermissionMatrix.CONSOLE_WRITE);
+        assertEquals("region:write", PermissionMatrix.REGION_WRITE_NEW);
     }
 }

@@ -48,7 +48,7 @@ class LegacyUnitEndpointsRemovedTest {
         InterceptorRegistration otherRegistration = mock(InterceptorRegistration.class, RETURNS_SELF);
         when(registry.addInterceptor(any())).thenReturn(otherRegistration);
         when(registry.addInterceptor(authInterceptor)).thenReturn(authRegistration);
-        new WebConfig(authInterceptor, mock(PermissionInterceptor.class), mock(AdminRoleInterceptor.class),
+        new WebConfig(authInterceptor, mock(PermissionInterceptor.class),
                 mock(AuditInterceptor.class), mock(LegacyModuleInterceptor.class))
                 .addInterceptors(registry);
         ArgumentCaptor<String[]> captor = ArgumentCaptor.forClass(String[].class);

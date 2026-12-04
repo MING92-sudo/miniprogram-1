@@ -12,6 +12,7 @@ import com.cqwlw.maintenance.service.FileStorageService;
 import com.cqwlw.maintenance.service.UnitRecordService;
 import com.cqwlw.maintenance.service.WorkOrderService;
 import com.cqwlw.maintenance.util.JsonUtil;
+import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -203,8 +204,8 @@ class RecordControllerTest {
     @Test
     void rolesWithoutRecordViewDenied403() {
         for (Set<String> roles : List.of(Set.of("INSTALLER"), Set.of("MAINT_BIZ"), Set.of("CLIENT_ADMIN"))) {
-            BizException ex = assertThrows(BizException.class,
-                    () -> controller.get("ur_1", req(roles, "emp_x")), String.valueOf(roles));
+            BizException ex = PermissionProbe.deny(controller, "get", req(roles, "emp_x"),
+                    String.class, HttpServletRequest.class);
             assertEquals(403, ex.getCode(), String.valueOf(roles));
             assertTrue(ex.getMessage().contains("record:view"), String.valueOf(roles));
         }

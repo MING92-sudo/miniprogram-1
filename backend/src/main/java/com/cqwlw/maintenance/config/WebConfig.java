@@ -1,6 +1,5 @@
 package com.cqwlw.maintenance.config;
 
-import com.cqwlw.maintenance.auth.AdminRoleInterceptor;
 import com.cqwlw.maintenance.auth.AuditInterceptor;
 import com.cqwlw.maintenance.auth.AuthInterceptor;
 import com.cqwlw.maintenance.auth.LegacyModuleInterceptor;
@@ -15,16 +14,13 @@ public class WebConfig implements WebMvcConfigurer {
 
     private final AuthInterceptor authInterceptor;
     private final PermissionInterceptor permissionInterceptor;
-    private final AdminRoleInterceptor adminRoleInterceptor;
     private final AuditInterceptor auditInterceptor;
     private final LegacyModuleInterceptor legacyModuleInterceptor;
 
     public WebConfig(AuthInterceptor authInterceptor, PermissionInterceptor permissionInterceptor,
-                     AdminRoleInterceptor adminRoleInterceptor,
                      AuditInterceptor auditInterceptor, LegacyModuleInterceptor legacyModuleInterceptor) {
         this.authInterceptor = authInterceptor;
         this.permissionInterceptor = permissionInterceptor;
-        this.adminRoleInterceptor = adminRoleInterceptor;
         this.auditInterceptor = auditInterceptor;
         this.legacyModuleInterceptor = legacyModuleInterceptor;
     }
@@ -38,14 +34,9 @@ public class WebConfig implements WebMvcConfigurer {
         // 注解权限判定在鉴权之后、粗粒度门禁之前，避免细粒度结果被 console:* 提前覆盖
         registry.addInterceptor(permissionInterceptor)
                 .addPathPatterns("/**");
-        // 顺序在鉴权之后：依赖 AuthInterceptor 写入的 role attribute
-        registry.addInterceptor(adminRoleInterceptor)
-                .addPathPatterns(
-                        "/admin/**", "/reg/**", "/platform/**",
-                        "/company/**", "/use-units/**", "/employees/**", "/elevators/**");
         // 审计：管理端写操作留痕（afterCompletion 按方法过滤 GET）。
         // 覆盖全部高敏感写操作：角色/账号变更、系统设置、区域/合同/移交、项目/邀请/授权等。
-        // 注意：这里只扩展审计路径，不改变 AuthInterceptor 与 AdminRoleInterceptor 的鉴权边界。
+        // 注意：这里只扩展审计路径，不改变 AuthInterceptor 与 PermissionInterceptor 的鉴权边界。
         registry.addInterceptor(auditInterceptor)
                 .addPathPatterns(
                         "/admin/**", "/reg/**", "/platform/**",

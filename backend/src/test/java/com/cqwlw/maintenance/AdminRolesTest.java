@@ -10,15 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AdminRolesTest {
 
     @Test
-    void roleMatrix() {
-        assertTrue(AdminRoles.canRead("LEADER"));
-        assertTrue(AdminRoles.canRead("ADMIN"));
-        assertTrue(AdminRoles.canRead("SYS_ADMIN"));
-        assertFalse(AdminRoles.canWrite("LEADER"));
-        assertTrue(AdminRoles.canWrite("ADMIN"));
-        assertTrue(AdminRoles.canWrite("SYS_ADMIN"));
-        assertFalse(AdminRoles.canRead("WORKER"));
-        assertFalse(AdminRoles.canRead("UNIT_ADMIN"));
+    void adminConsoleLoginWhitelist() {
         assertFalse(AdminRoles.canUseAdminConsole("WORKER"));
         assertFalse(AdminRoles.canUseAdminConsole(null));
     }

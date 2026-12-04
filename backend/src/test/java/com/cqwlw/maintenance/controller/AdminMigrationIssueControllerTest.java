@@ -2,6 +2,7 @@ package com.cqwlw.maintenance.controller;
 
 import com.cqwlw.maintenance.auth.AuthInterceptor;
 import com.cqwlw.maintenance.common.BizException;
+import jakarta.servlet.http.HttpServletRequest;
 import com.cqwlw.maintenance.service.MigrationIssueService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,8 +54,8 @@ class AdminMigrationIssueControllerTest {
     void listRequiresAuditViewDeny403() {
         MockHttpServletRequest r = req("GET", "/admin/migration-issues", UNPRIVILEGED, "emp_x");
 
-        BizException ex = assertThrows(BizException.class,
-                () -> controller.list(null, null, 1, 20, r));
+        BizException ex = PermissionProbe.deny(controller, "list", r,
+                String.class, String.class, int.class, int.class, HttpServletRequest.class);
         assertEquals(403, ex.getCode());
         verifyNoInteractions(svc);
     }
@@ -64,8 +65,8 @@ class AdminMigrationIssueControllerTest {
     void resolveRequiresConfigManageDeny403() {
         MockHttpServletRequest r = req("POST", "/admin/migration-issues/mi1/resolve", UNPRIVILEGED, "emp_x");
 
-        BizException ex = assertThrows(BizException.class,
-                () -> controller.resolve("mi1", new LinkedHashMap<>(), r));
+        BizException ex = PermissionProbe.deny(controller, "resolve", r,
+                String.class, Map.class, HttpServletRequest.class);
         assertEquals(403, ex.getCode());
         verifyNoInteractions(svc);
     }
@@ -81,6 +82,7 @@ class AdminMigrationIssueControllerTest {
         when(svc.resolve(eq("mi1"), eq("BACKFILLED"), eq("uu1"), isNull(), eq("已核对"), eq("emp1")))
                 .thenReturn(Map.of("ok", true));
         MockHttpServletRequest r = req("POST", "/admin/migration-issues/mi1/resolve", PRIVILEGED, "emp1");
+        PermissionProbe.allow(controller, "resolve", r, String.class, Map.class, HttpServletRequest.class);
 
         assertEquals(Map.of("ok", true), controller.resolve("mi1", body, r).getData());
 
@@ -96,6 +98,8 @@ class AdminMigrationIssueControllerTest {
         page.put("pending", 3);
         when(svc.list("UNMATCHED", "PENDING", 2, 5)).thenReturn(page);
         MockHttpServletRequest r = req("GET", "/admin/migration-issues", PRIVILEGED, "emp1");
+        PermissionProbe.allow(controller, "list", r,
+                String.class, String.class, int.class, int.class, HttpServletRequest.class);
 
         assertEquals(page, controller.list("UNMATCHED", "PENDING", 2, 5, r).getData());
 

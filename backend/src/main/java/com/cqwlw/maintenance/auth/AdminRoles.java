@@ -14,16 +14,6 @@ public final class AdminRoles {
     private AdminRoles() {
     }
 
-    /** 档案维护/手动重报/触发同步等写操作 */
-    public static boolean canWrite(String role) {
-        return PermissionMatrix.allows(role, PermissionMatrix.CONSOLE_WRITE);
-    }
-
-    /** 管理端读操作 */
-    public static boolean canRead(String role) {
-        return PermissionMatrix.allows(role, PermissionMatrix.CONSOLE_READ);
-    }
-
     /** 登录接口 client=admin 时允许签发管理端会话的角色 */
     public static boolean canUseAdminConsole(String role) {
         return RoleCatalog.canUseAdminConsole(role);
