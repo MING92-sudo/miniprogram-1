@@ -88,7 +88,7 @@ y('order:escalate', MM)
 y('order:export', MS, LD, MM, PA)
 // evaluate/user_manage 默认关闭，invite 仅 MS。
 y('client:invite', MS)
-y('client:user_manage')
+y('client:user_manage', MB); c('client:user_manage', MM)
 y('client:elevator_view', CA, CS)
 y('client:report', CA, CS)
 y('client:sign', CA, CS)

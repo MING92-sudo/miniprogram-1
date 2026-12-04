@@ -209,7 +209,7 @@ public class DirectoryController {
         return ApiResponse.ok(directoryService.closeFault(id, body, empId(request)));
     }
 
-    @RequirePerm(value = PermissionMatrix.FAULT_READ, access = RequirePerm.Access.READ)
+    @RequirePerm(value = PermissionMatrix.ORDER_VIEW_POOL, access = RequirePerm.Access.READ)
     @GetMapping("/admin/faults/{id}/export-pdf")
     public ResponseEntity<byte[]> exportFaultPdf(@PathVariable String id, HttpServletRequest request) {
         Map<String, Object> view = directoryService.getFault(id, empId(request));

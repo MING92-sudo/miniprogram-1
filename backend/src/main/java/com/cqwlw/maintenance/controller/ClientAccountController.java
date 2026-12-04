@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
+@RequirePerm(PermissionMatrix.CLIENT_USER_MANAGE)
 public class ClientAccountController {
 
     private final ClientAccountService service;
@@ -36,13 +37,11 @@ public class ClientAccountController {
     }
 
     @GetMapping("/use-units/{id}/accounts")
-    @RequirePerm(PermissionMatrix.USEUNIT_READ)
     public ApiResponse<List<Map<String, Object>>> list(@PathVariable("id") String useUnitId) {
         return ApiResponse.ok(service.listByUnit(useUnitId));
     }
 
     @PostMapping("/use-units/{id}/accounts")
-    @RequirePerm(PermissionMatrix.USEUNIT_WRITE)
     public ApiResponse<Object> create(@PathVariable("id") String useUnitId,
                                       @RequestBody Map<String, Object> body,
                                       @RequestHeader(value = "X-Idempotency-Key", required = false) String idemKey,
@@ -52,7 +51,6 @@ public class ClientAccountController {
     }
 
     @PutMapping("/use-units/{unitId}/accounts/{accountId}")
-    @RequirePerm(PermissionMatrix.USEUNIT_WRITE)
     public ApiResponse<Object> update(@PathVariable("unitId") String unitId,
                                       @PathVariable("accountId") String accountId,
                                       @RequestBody Map<String, Object> body,
@@ -61,7 +59,6 @@ public class ClientAccountController {
     }
 
     @PatchMapping("/use-units/{unitId}/accounts/{accountId}/disable")
-    @RequirePerm(PermissionMatrix.USEUNIT_WRITE)
     public ApiResponse<Object> disable(@PathVariable("unitId") String unitId,
                                        @PathVariable("accountId") String accountId,
                                        @RequestBody(required = false) Map<String, Object> body,
@@ -71,7 +68,6 @@ public class ClientAccountController {
     }
 
     @PatchMapping("/use-units/{unitId}/accounts/{accountId}/enable")
-    @RequirePerm(PermissionMatrix.USEUNIT_WRITE)
     public ApiResponse<Object> enable(@PathVariable("unitId") String unitId,
                                       @PathVariable("accountId") String accountId,
                                       HttpServletRequest request) {
@@ -79,7 +75,6 @@ public class ClientAccountController {
     }
 
     @PostMapping("/use-units/{unitId}/accounts/{accountId}/reset-password")
-    @RequirePerm(PermissionMatrix.USEUNIT_WRITE)
     public ApiResponse<Object> resetPassword(@PathVariable("unitId") String unitId,
                                              @PathVariable("accountId") String accountId,
                                              @RequestBody(required = false) Map<String, Object> body,
@@ -90,7 +85,6 @@ public class ClientAccountController {
 
     /** 换绑微信：code 经服务端 jscode2session 换真实 openid（AGENTS §2：禁止信任客户端 openid） */
     @PostMapping("/use-units/{unitId}/accounts/{accountId}/bind-wechat")
-    @RequirePerm(PermissionMatrix.USEUNIT_WRITE)
     public ApiResponse<Object> bindWechat(@PathVariable("unitId") String unitId,
                                           @PathVariable("accountId") String accountId,
                                           @RequestBody Map<String, Object> body,
@@ -101,7 +95,6 @@ public class ClientAccountController {
     }
 
     @PostMapping("/use-units/{unitId}/accounts/{accountId}/restore-grace")
-    @RequirePerm(PermissionMatrix.USEUNIT_WRITE)
     public ApiResponse<Object> restoreGrace(@PathVariable("unitId") String unitId,
                                             @PathVariable("accountId") String accountId,
                                             @RequestBody(required = false) Map<String, Object> body,

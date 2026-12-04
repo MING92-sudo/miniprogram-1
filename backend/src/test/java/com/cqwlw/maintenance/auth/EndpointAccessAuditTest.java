@@ -17,7 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class EndpointAccessAuditTest {
 
     private static final Path MAIN = Paths.get("src/main/java/com/cqwlw/maintenance");
-    private static final Pattern MAPPING = Pattern.compile("@(Get|Post|Put|Patch|Delete)Mapping\\(\"([^\"]+)\"\\)");
+    private static final Pattern MAPPING_START =
+            Pattern.compile("@(Get|Post|Put|Patch|Delete)Mapping\\s*\\(|@RequestMapping\\s*\\(");
+    private static final Pattern QUOTED = Pattern.compile("\"([^\"]+)\"");
     private static final Pattern CLASS_DECL = Pattern.compile("\\bpublic\\s+(final\\s+)?class\\s+\\w+");
 
     @Test
@@ -31,43 +33,82 @@ class EndpointAccessAuditTest {
                 }
                 boolean classAnnotated = classHasRequirePerm(lines);
                 for (int i = 0; i < lines.size(); i++) {
-                    Matcher matcher = MAPPING.matcher(lines.get(i));
-                    if (!matcher.find()) {
+                    Matcher start = MAPPING_START.matcher(lines.get(i));
+                    if (!start.find()) {
                         continue;
                     }
-                    String path = matcher.group(2);
-                    if (classAnnotated || methodHasRequirePerm(lines, i)
-                            || PublicPaths.isPublic(path) || ServiceGatedPaths.reason(path) != null) {
+                    int end = annotationEnd(lines, i, start.end() - 1);
+                    List<String> paths = quoted(String.join("\n", lines.subList(i, end + 1)));
+                    if (paths.isEmpty()) {
                         continue;
                     }
-                    missing.add(MAIN.relativize(file) + " " + path);
+                    int method = end + 1;
+                    while (method < lines.size() && isAnnotationOrComment(lines.get(method))) {
+                        method++;
+                    }
+                    boolean methodAnnotated = classAnnotated
+                            || methodHasRequirePerm(lines, i, end, method);
+                    for (String path : paths) {
+                        if (methodAnnotated || PublicPaths.isPublic(path)
+                                || ServiceGatedPaths.reason(path) != null) {
+                            continue;
+                        }
+                        missing.add(MAIN.relativize(file) + " " + path);
+                    }
                 }
             }
         }
         assertTrue(missing.isEmpty(), "未声明的端点:\n" + String.join("\n", missing));
     }
 
-    private static boolean methodHasRequirePerm(List<String> lines, int mappingIndex) {
-        int method = mappingIndex + 1;
-        while (method < lines.size() && isAnnotationOrComment(lines.get(method))) {
-            method++;
+    /** 返回注解右括号所在行号；字符串内的括号忽略。 */
+    private static int annotationEnd(List<String> lines, int startLine, int openIndex) {
+        int depth = 0;
+        boolean inString = false;
+        for (int i = startLine; i < lines.size(); i++) {
+            String line = lines.get(i);
+            for (int k = i == startLine ? openIndex : 0; k < line.length(); k++) {
+                char c = line.charAt(k);
+                if (c == '"') {
+                    inString = !inString;
+                } else if (!inString && c == '(') {
+                    depth++;
+                } else if (!inString && c == ')') {
+                    depth--;
+                    if (depth == 0) {
+                        return i;
+                    }
+                }
+            }
         }
-        for (int i = method - 1; i >= 0 && method - i <= 15; i--) {
+        return startLine;
+    }
+
+    private static List<String> quoted(String text) {
+        List<String> out = new ArrayList<>();
+        Matcher matcher = QUOTED.matcher(text);
+        while (matcher.find()) {
+            out.add(matcher.group(1));
+        }
+        return out;
+    }
+
+    private static boolean methodHasRequirePerm(List<String> lines, int mappingStart, int mappingEnd, int method) {
+        for (int i = mappingStart - 1; i >= 0; i--) {
             String line = lines.get(i).trim();
             if (line.startsWith("@RequirePerm")) {
                 return true;
             }
             if (!isAnnotationOrComment(line)) {
-                return false;
+                break;
+            }
+        }
+        for (int i = mappingEnd + 1; i < method; i++) {
+            if (lines.get(i).trim().startsWith("@RequirePerm")) {
+                return true;
             }
         }
         return false;
-    }
-
-    private static boolean isAnnotationOrComment(String raw) {
-        String line = raw.trim();
-        return line.startsWith("@") || line.startsWith("//") || line.startsWith("*")
-                || line.startsWith("/**") || line.isEmpty();
     }
 
     private static boolean classHasRequirePerm(List<String> lines) {
@@ -87,5 +128,11 @@ class EndpointAccessAuditTest {
             return false;
         }
         return false;
+    }
+
+    private static boolean isAnnotationOrComment(String raw) {
+        String line = raw.trim();
+        return line.startsWith("@") || line.startsWith("//") || line.startsWith("*")
+                || line.startsWith("/**") || line.isEmpty();
     }
 }

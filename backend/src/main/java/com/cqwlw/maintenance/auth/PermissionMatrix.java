@@ -213,7 +213,7 @@ public final class PermissionMatrix {
         y(ORDER_EXPORT, MS, LD, MM, PA);
         // evaluate/user_manage 默认关闭，invite 仅 MS。
         y(CLIENT_INVITE, MS);
-        y(CLIENT_USER_MANAGE);
+        y(CLIENT_USER_MANAGE, MB); c(CLIENT_USER_MANAGE, MM);
         y(CLIENT_ELEVATOR_VIEW, CA, CS);
         y(CLIENT_REPORT, CA, CS);
         y(CLIENT_SIGN, CA, CS);

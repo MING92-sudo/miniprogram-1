@@ -42,6 +42,12 @@ class StaticPermissionServiceTest {
     }
 
     @Test
+    void consoleReadCannotWrite() {
+        assertThrows(BizException.class,
+                () -> service.require(Set.of("INST_MGR"), "console:read", true));
+    }
+
+    @Test
     void unknownCodeFailsLoudly() {
         assertThrows(IllegalArgumentException.class,
                 () -> service.require(Set.of("PLATFORM_ADMIN"), "no:such:code", true));
