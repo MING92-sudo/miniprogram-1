@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cqwlw.maintenance.auth.AuthInterceptor;
 import com.cqwlw.maintenance.auth.MultiRoleGate;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
+import com.cqwlw.maintenance.auth.RequirePerm;
 import com.cqwlw.maintenance.auth.RoleCatalog;
 import com.cqwlw.maintenance.common.ApiResponse;
 import com.cqwlw.maintenance.common.BizException;
@@ -118,9 +119,9 @@ public class UserController {
         }
     }
 
+    @RequirePerm(value = PermissionMatrix.USER_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/users")
     public ApiResponse<List<Map<String, Object>>> list(HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.USER_VIEW);
         List<Employee> employees = employeeMapper.selectList(new LambdaQueryWrapper<Employee>().orderByAsc(Employee::getId));
         // 所属区域名与未闭环工单数（在途工单按主/配合人 platformId 归集）一次性批量取，避免逐行查询
         Map<String, String> regionNames = new java.util.HashMap<>();
@@ -172,10 +173,10 @@ public class UserController {
         return ApiResponse.ok(out);
     }
 
+    @RequirePerm(value = PermissionMatrix.USER_CREATE, access = RequirePerm.Access.WRITE)
     @PostMapping("/users")
     @Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> create(@RequestBody Map<String, Object> body, HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.USER_CREATE);
         String name = str(body, "name");
         String phone = str(body, "phone");
         List<String> roles = strList(body, "roles");
@@ -209,11 +210,11 @@ public class UserController {
         return ApiResponse.ok(out);
     }
 
+    @RequirePerm(value = PermissionMatrix.USER_SIGNATURE, access = RequirePerm.Access.WRITE)
     @PostMapping("/users/{id}/signature")
     public ApiResponse<Map<String, Object>> uploadSignature(@PathVariable String id,
                                                             @RequestBody Map<String, Object> body,
                                                             HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.USER_SIGNATURE);
         Employee e = employeeMapper.selectById(id);
         if (e == null) {
             throw new BizException(404, "账号不存在");
@@ -265,9 +266,9 @@ public class UserController {
         return v == null ? "" : v;
     }
 
+    @RequirePerm(value = PermissionMatrix.USER_DISABLE, access = RequirePerm.Access.WRITE)
     @PostMapping("/users/{id}/disable")
     public ApiResponse<Map<String, Object>> disable(@PathVariable String id, HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.USER_DISABLE);
         Employee e = employeeMapper.selectById(id);
         if (e == null) {
             throw new BizException(404, "账号不存在");
@@ -280,11 +281,11 @@ public class UserController {
         return ApiResponse.ok(Map.of("ok", true));
     }
 
+    @RequirePerm(value = PermissionMatrix.USER_DISABLE, access = RequirePerm.Access.WRITE)
     @PostMapping("/users/{id}/resign")
     @Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> resign(@PathVariable String id, @RequestBody Map<String, Object> body,
                                                    HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.USER_DISABLE);
         Employee e = employeeMapper.selectById(id);
         if (e == null) {
             throw new BizException(404, "账号不存在");
@@ -295,10 +296,10 @@ public class UserController {
         return ApiResponse.ok(result);
     }
 
+    @RequirePerm(value = PermissionMatrix.ROLE_ASSIGN, access = RequirePerm.Access.WRITE)
     @PostMapping("/users/{id}/roles")
     @Transactional(rollbackFor = Exception.class)
     public ApiResponse<Map<String, Object>> assignRoles(@PathVariable String id, @RequestBody Map<String, Object> body, HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.ROLE_ASSIGN);
         List<String> roles = strList(body, "roles");
         if (roles.isEmpty()) {
             throw new BizException(422, "至少一个角色");

@@ -1,8 +1,8 @@
 package com.cqwlw.maintenance.controller;
 
 import com.cqwlw.maintenance.auth.AuthInterceptor;
-import com.cqwlw.maintenance.auth.MultiRoleGate;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
+import com.cqwlw.maintenance.auth.RequirePerm;
 import com.cqwlw.maintenance.common.ApiResponse;
 import com.cqwlw.maintenance.service.MigrationIssueService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,6 +30,7 @@ public class AdminMigrationIssueController {
     }
 
     /** query 参数 type 映射到 service 的 issueType（列表筛选语义） */
+    @RequirePerm(value = PermissionMatrix.AUDIT_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/admin/migration-issues")
     public ApiResponse<Map<String, Object>> list(
             @RequestParam(required = false) String type,
@@ -37,17 +38,16 @@ public class AdminMigrationIssueController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size,
             HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.AUDIT_VIEW);
         return ApiResponse.ok(service.list(type, resolution, page, size));
     }
 
     /** 单条裁定；backfillUnitId/decision 可为 null，不用 String.valueOf(null) 造字面字符串 "null" */
     @SuppressWarnings("unchecked")
+    @RequirePerm(value = PermissionMatrix.CONFIG_MANAGE, access = RequirePerm.Access.WRITE)
     @PostMapping("/admin/migration-issues/{id}/resolve")
     public ApiResponse<Map<String, Object>> resolve(@PathVariable String id,
                                                      @RequestBody Map<String, Object> body,
                                                      HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.CONFIG_MANAGE);
         // decision 是对象（按对象类型下发的裁定项）；用 instanceof 判型，错误类型按缺省处理而不是 500
         Object rawDecision = body == null ? null : body.get("decision");
         Map<String, Object> decision = rawDecision instanceof Map ? (Map<String, Object>) rawDecision : null;

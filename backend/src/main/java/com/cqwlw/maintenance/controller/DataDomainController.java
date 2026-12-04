@@ -1,8 +1,8 @@
 package com.cqwlw.maintenance.controller;
 
 import com.cqwlw.maintenance.auth.AuthInterceptor;
-import com.cqwlw.maintenance.auth.MultiRoleGate;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
+import com.cqwlw.maintenance.auth.RequirePerm;
 import com.cqwlw.maintenance.common.ApiResponse;
 import com.cqwlw.maintenance.entity.BizExportApproval;
 import com.cqwlw.maintenance.entity.SysAuditLog;
@@ -33,45 +33,45 @@ public class DataDomainController {
         return String.valueOf(req.getAttribute(AuthInterceptor.ATTR_EMP_ID));
     }
 
+    @RequirePerm(value = PermissionMatrix.STATS_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/stats")
     public ApiResponse<Map<String, Object>> stats(HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.STATS_VIEW);
         return ApiResponse.ok(service.stats());
     }
 
+    @RequirePerm(value = PermissionMatrix.AUDIT_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/audit")
     public ApiResponse<List<SysAuditLog>> audit(@RequestParam(defaultValue = "100") int limit, HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.AUDIT_VIEW);
         return ApiResponse.ok(service.auditLog(limit));
     }
 
+    @RequirePerm(value = PermissionMatrix.CONFIG_MANAGE, access = RequirePerm.Access.READ)
     @GetMapping("/settings")
     public ApiResponse<Map<String, String>> settings(HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.CONFIG_MANAGE);
         return ApiResponse.ok(service.config());
     }
 
+    @RequirePerm(value = PermissionMatrix.CONFIG_MANAGE, access = RequirePerm.Access.WRITE)
     @PutMapping("/settings/{key}")
     public ApiResponse<SysConfig> setSetting(@PathVariable String key, @RequestBody Map<String, Object> body, HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.CONFIG_MANAGE);
         return ApiResponse.ok(service.setConfig(key, String.valueOf(body.get("value")), actor(req)));
     }
 
+    @RequirePerm(value = PermissionMatrix.DATA_EXPORT_SENSITIVE, access = RequirePerm.Access.READ)
     @GetMapping("/export-approvals")
     public ApiResponse<List<BizExportApproval>> approvals(HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.DATA_EXPORT_SENSITIVE);
         return ApiResponse.ok(service.approvals());
     }
 
+    @RequirePerm(value = PermissionMatrix.DATA_EXPORT_SENSITIVE, access = RequirePerm.Access.WRITE)
     @PostMapping("/export-approvals")
     public ApiResponse<BizExportApproval> requestExport(@RequestBody Map<String, Object> body, HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.DATA_EXPORT_SENSITIVE);
         return ApiResponse.ok(service.requestExport(str(body, "purpose"), str(body, "scope"), actor(req)));
     }
 
+    @RequirePerm(value = PermissionMatrix.DATA_EXPORT_SENSITIVE, access = RequirePerm.Access.WRITE)
     @PostMapping("/export-approvals/{id}/approve")
     public ApiResponse<BizExportApproval> approve(@PathVariable String id, HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.DATA_EXPORT_SENSITIVE);
         return ApiResponse.ok(service.approveExport(id, actor(req)));
     }
 

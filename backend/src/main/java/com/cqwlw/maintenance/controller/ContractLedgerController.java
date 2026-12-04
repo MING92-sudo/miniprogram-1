@@ -3,6 +3,7 @@ package com.cqwlw.maintenance.controller;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cqwlw.maintenance.auth.MultiRoleGate;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
+import com.cqwlw.maintenance.auth.RequirePerm;
 import com.cqwlw.maintenance.common.ApiResponse;
 import com.cqwlw.maintenance.entity.BizProject;
 import com.cqwlw.maintenance.entity.MaintenanceContract;
@@ -44,9 +45,9 @@ public class ContractLedgerController {
         this.projectMapper = projectMapper;
     }
 
+    @RequirePerm(value = PermissionMatrix.CONTRACT_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/contracts-ledger")
     public ApiResponse<List<Map<String, Object>>> list(HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.CONTRACT_VIEW);
         boolean full = AmountMask.full(MultiRoleGate.roles(req));
         List<MaintenanceContract> contracts = contractMapper.selectList(
                 new LambdaQueryWrapper<MaintenanceContract>().orderByDesc(MaintenanceContract::getEndDate));

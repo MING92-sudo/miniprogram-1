@@ -1,8 +1,8 @@
 package com.cqwlw.maintenance.controller;
 
 import com.cqwlw.maintenance.auth.AuthInterceptor;
-import com.cqwlw.maintenance.auth.MultiRoleGate;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
+import com.cqwlw.maintenance.auth.RequirePerm;
 import com.cqwlw.maintenance.common.ApiResponse;
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.entity.Employee;
@@ -29,9 +29,9 @@ public class RecordController {
         this.scopeService = scopeService;
     }
 
+    @RequirePerm(value = PermissionMatrix.RECORD_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/records/{id}")
     public ApiResponse<Map<String, Object>> get(@PathVariable String id, HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.RECORD_VIEW);
         Object empId = req.getAttribute(AuthInterceptor.ATTR_EMP_ID);
         Employee e = scopeService.require(empId == null ? null : String.valueOf(empId));
         Set<String> ids = scopeService.visibleReadPlatformIds(e);

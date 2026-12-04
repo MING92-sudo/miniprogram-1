@@ -3,6 +3,7 @@ package com.cqwlw.maintenance.controller;
 import com.cqwlw.maintenance.auth.AuthInterceptor;
 import com.cqwlw.maintenance.auth.MultiRoleGate;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
+import com.cqwlw.maintenance.auth.RequirePerm;
 import com.cqwlw.maintenance.common.ApiResponse;
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.service.BillingScopeService;
@@ -47,6 +48,7 @@ public class ContractBillingController {
         }
     }
 
+    @RequirePerm(value = PermissionMatrix.CONTRACT_BILLING_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/contracts/{id}/billing-plan")
     public ApiResponse<Map<String, Object>> plan(@PathVariable String id, HttpServletRequest req) {
         boolean full = requireRead(req);
@@ -56,6 +58,7 @@ public class ContractBillingController {
         return ApiResponse.ok(data);
     }
 
+    @RequirePerm(PermissionMatrix.CONTRACT_BILLING_EDIT)
     @PostMapping("/contracts/{id}/billing-plan")
     public ApiResponse<Map<String, Object>> generatePlan(@PathVariable String id,
                                                          @RequestBody(required = false) Map<String, Object> body,
@@ -69,6 +72,7 @@ public class ContractBillingController {
         return ApiResponse.ok(data);
     }
 
+    @RequirePerm(value = PermissionMatrix.CONTRACT_BILLING_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/contracts/{id}/ledger")
     public ApiResponse<Map<String, Object>> ledger(@PathVariable String id, HttpServletRequest req) {
         boolean full = requireRead(req);
@@ -83,6 +87,7 @@ public class ContractBillingController {
         return ApiResponse.ok(data);
     }
 
+    @RequirePerm(PermissionMatrix.CONTRACT_BILLING_EDIT)
     @PostMapping("/contracts/{id}/receipts")
     public ApiResponse<Map<String, Object>> addReceipt(@PathVariable String id,
                                                        @RequestBody(required = false) Map<String, Object> body,
@@ -96,6 +101,7 @@ public class ContractBillingController {
         return ApiResponse.ok(data);
     }
 
+    @RequirePerm(PermissionMatrix.CONTRACT_BILLING_EDIT)
     @PostMapping("/receipts/{id}/void")
     public ApiResponse<Map<String, Object>> voidReceipt(@PathVariable String id,
                                                         @RequestHeader(value = "X-Idempotency-Key", required = false) String idemKey,
@@ -111,6 +117,7 @@ public class ContractBillingController {
         return ApiResponse.ok(data);
     }
 
+    @RequirePerm(PermissionMatrix.CONTRACT_BILLING_EDIT)
     @PostMapping("/contracts/{id}/remind")
     public ApiResponse<Map<String, Object>> remind(@PathVariable String id,
                                                    @RequestBody(required = false) Map<String, Object> body,
@@ -122,6 +129,7 @@ public class ContractBillingController {
                 req, () -> billingService.remind(id, body, actor(req))));
     }
 
+    @RequirePerm(value = PermissionMatrix.CONTRACT_BILLING_EDIT, access = RequirePerm.Access.WRITE)
     @GetMapping("/contracts/{id}/remind-text")
     public ApiResponse<Map<String, Object>> remindText(@PathVariable String id,
                                                        @RequestParam(required = false) String planId,
@@ -131,6 +139,7 @@ public class ContractBillingController {
         return ApiResponse.ok(billingService.remindText(id, planId, full));
     }
 
+    @RequirePerm(value = PermissionMatrix.CONTRACT_BILLING_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/billing/summary")
     public ApiResponse<Map<String, Object>> summary(HttpServletRequest req) {
         boolean full = requireRead(req);
@@ -142,13 +151,12 @@ public class ContractBillingController {
         return ApiResponse.ok(data);
     }
 
+    /** 金额是否可见；权限判定已上移到 @RequirePerm。 */
     private boolean requireRead(HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.CONTRACT_BILLING_VIEW);
         return AmountMask.full(MultiRoleGate.roles(req));
     }
 
     private boolean requireWrite(HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.CONTRACT_BILLING_EDIT);
         return AmountMask.full(MultiRoleGate.roles(req));
     }
 

@@ -1,8 +1,8 @@
 package com.cqwlw.maintenance.controller;
 
 import com.cqwlw.maintenance.auth.AuthInterceptor;
-import com.cqwlw.maintenance.auth.MultiRoleGate;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
+import com.cqwlw.maintenance.auth.RequirePerm;
 import com.cqwlw.maintenance.auth.RoleCatalog;
 import com.cqwlw.maintenance.common.ApiResponse;
 import com.cqwlw.maintenance.entity.BizElevatorChange;
@@ -45,75 +45,75 @@ public class LedgerController {
         return String.valueOf(req.getAttribute(AuthInterceptor.ATTR_EMP_ID));
     }
 
+    @RequirePerm(value = PermissionMatrix.USER_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/org")
     public ApiResponse<List<Map<String, Object>>> org(HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.USER_VIEW);
         return ApiResponse.ok(ledger.orgTree());
     }
 
+    @RequirePerm(value = PermissionMatrix.USER_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/org/{id}/members")
     public ApiResponse<List<Map<String, Object>>> orgMembers(@PathVariable String id, HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.USER_VIEW);
         return ApiResponse.ok(ledger.orgMembers(id));
     }
 
+    @RequirePerm(value = PermissionMatrix.ROLE_ASSIGN, access = RequirePerm.Access.WRITE)
     @PostMapping("/org")
     public ApiResponse<SysOrg> createOrg(@RequestBody Map<String, Object> body, HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.ROLE_ASSIGN);
         return ApiResponse.ok(ledger.createOrg(body, actor(req)));
     }
 
+    @RequirePerm(value = PermissionMatrix.ROLE_ASSIGN, access = RequirePerm.Access.WRITE)
     @PutMapping("/org/{id}")
     public ApiResponse<SysOrg> updateOrg(@PathVariable String id, @RequestBody Map<String, Object> body, HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.ROLE_ASSIGN);
         return ApiResponse.ok(ledger.updateOrg(id, body, actor(req)));
     }
 
+    @RequirePerm(value = PermissionMatrix.PROJECT_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/projects")
     public ApiResponse<List<BizProject>> projects(HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.PROJECT_VIEW);
         return ApiResponse.ok(ledger.projects());
     }
 
+    @RequirePerm(value = PermissionMatrix.PROJECT_EDIT, access = RequirePerm.Access.WRITE)
     @PostMapping("/projects")
     public ApiResponse<BizProject> createProject(@RequestBody Map<String, Object> body, HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.PROJECT_EDIT);
         return ApiResponse.ok(ledger.createProject(body, actor(req)));
     }
 
+    @RequirePerm(value = PermissionMatrix.PROJECT_EDIT, access = RequirePerm.Access.WRITE)
     @PutMapping("/projects/{id}")
     public ApiResponse<BizProject> updateProject(@PathVariable String id, @RequestBody Map<String, Object> body, HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.PROJECT_EDIT);
         return ApiResponse.ok(ledger.updateProject(id, body, actor(req)));
     }
 
+    @RequirePerm(value = PermissionMatrix.INVITE_MANAGE, access = RequirePerm.Access.READ)
     @GetMapping("/invites")
     public ApiResponse<List<SysInvite>> invites(HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.INVITE_MANAGE);
         return ApiResponse.ok(ledger.invites());
     }
 
+    @RequirePerm(value = PermissionMatrix.INVITE_MANAGE, access = RequirePerm.Access.WRITE)
     @PostMapping("/invites")
     public ApiResponse<SysInvite> createInvite(@RequestBody Map<String, Object> body, HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.INVITE_MANAGE);
         return ApiResponse.ok(ledger.createInvite(body, actor(req)));
     }
 
+    @RequirePerm(value = PermissionMatrix.INVITE_MANAGE, access = RequirePerm.Access.WRITE)
     @PostMapping("/invites/{id}/withdraw")
     public ApiResponse<SysInvite> withdrawInvite(@PathVariable String id, HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.INVITE_MANAGE);
         return ApiResponse.ok(ledger.withdrawInvite(id, actor(req)));
     }
 
+    @RequirePerm(value = PermissionMatrix.INVITE_MANAGE, access = RequirePerm.Access.READ)
     @GetMapping("/grants")
     public ApiResponse<List<SysGrant>> grants(HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.INVITE_MANAGE);
         return ApiResponse.ok(grantMapper.selectList(new LambdaQueryWrapper<SysGrant>().orderByDesc(SysGrant::getCreatedAt)));
     }
 
+    @RequirePerm(value = PermissionMatrix.ROLE_ASSIGN, access = RequirePerm.Access.WRITE)
     @PostMapping("/grants")
     public ApiResponse<SysGrant> createGrant(@RequestBody Map<String, Object> body, HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.ROLE_ASSIGN);
         // 授权必须有起止时间：缺字段/格式错按业务 422 返回，不能 String.valueOf(null) 抛解析异常（500）
         LocalDateTime start = requireDateTime(body, "startAt", "授权生效时间");
         LocalDateTime end = requireDateTime(body, "endAt", "授权失效时间");
@@ -137,34 +137,34 @@ public class LedgerController {
         }
     }
 
+    @RequirePerm(value = PermissionMatrix.ROLE_ASSIGN, access = RequirePerm.Access.WRITE)
     @PostMapping("/grants/{id}/withdraw")
     public ApiResponse<Map<String, Object>> withdrawGrant(@PathVariable String id, HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.ROLE_ASSIGN);
         grantService.withdraw(id, actor(req));
         return ApiResponse.ok(Map.of("ok", true));
     }
 
+    @RequirePerm(value = PermissionMatrix.ELEVATOR_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/elevator-changes")
     public ApiResponse<List<BizElevatorChange>> changes(HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.ELEVATOR_VIEW);
         return ApiResponse.ok(ledger.changes());
     }
 
+    @RequirePerm(value = PermissionMatrix.ELEVATOR_TRANSFER, access = RequirePerm.Access.WRITE)
     @PostMapping("/elevator-changes")
     public ApiResponse<BizElevatorChange> initiateChange(@RequestBody Map<String, Object> body, HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.ELEVATOR_TRANSFER);
         return ApiResponse.ok(ledger.initiateChange(body, actor(req)));
     }
 
+    @RequirePerm(value = PermissionMatrix.ELEVATOR_TRANSFER, access = RequirePerm.Access.WRITE)
     @PostMapping("/elevator-changes/{id}/confirm")
     public ApiResponse<BizElevatorChange> confirmChange(@PathVariable String id, HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.ELEVATOR_TRANSFER);
         return ApiResponse.ok(ledger.confirmChange(id, actor(req)));
     }
 
+    @RequirePerm(value = PermissionMatrix.ROLE_ASSIGN, access = RequirePerm.Access.READ)
     @GetMapping("/roles-matrix")
     public ApiResponse<List<Map<String, Object>>> rolesMatrix(HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.ROLE_ASSIGN);
         List<String> roles = new ArrayList<>(RoleCatalog.canonicalCodes());
         List<Map<String, Object>> rows = new ArrayList<>();
         for (String code : PermissionMatrix.canonicalCapabilities()) {

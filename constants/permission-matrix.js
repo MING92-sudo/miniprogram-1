@@ -48,7 +48,7 @@ y('handover:notify_client', MS)
 // §4.2 项目合同电梯（11）
 y('project:view', MS, LD, MM, PA); c('project:view', IC, IP, IM)
 y('project:edit', MM, PA)
-y('contract:view', MM, PA, MB); c('contract:view', MS, LD)
+y('contract:view', MM, PA, MB, IP); c('contract:view', MS, LD)
 y('contract:edit', MM, PA, MB)
 y('contract:billing_view', MM, PA, MB); c('contract:billing_view', MS, LD)
 y('contract:billing_edit', MM, PA, MB)

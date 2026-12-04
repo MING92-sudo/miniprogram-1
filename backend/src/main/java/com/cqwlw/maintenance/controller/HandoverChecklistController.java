@@ -1,8 +1,8 @@
 package com.cqwlw.maintenance.controller;
 
 import com.cqwlw.maintenance.auth.AuthInterceptor;
-import com.cqwlw.maintenance.auth.MultiRoleGate;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
+import com.cqwlw.maintenance.auth.RequirePerm;
 import com.cqwlw.maintenance.common.ApiResponse;
 import com.cqwlw.maintenance.entity.HandoverArchive;
 import com.cqwlw.maintenance.entity.HandoverOrder;
@@ -38,15 +38,15 @@ public class HandoverChecklistController {
         this.rectMapper = rectMapper;
     }
 
+    @RequirePerm(value = PermissionMatrix.HANDOVER_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/handovers/{id}/checklist")
     public ApiResponse<Map<String, Object>> getChecklist(@PathVariable String id, HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.HANDOVER_VIEW);
         return ApiResponse.ok(checklist.getChecklist(id));
     }
 
+    @RequirePerm(value = PermissionMatrix.HANDOVER_INSPECT, access = RequirePerm.Access.WRITE)
     @PostMapping("/handovers/{id}/checklist/submit")
     public ApiResponse<HandoverOrder> submit(@PathVariable String id, @RequestBody Map<String, Object> body, HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.HANDOVER_INSPECT);
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> items = (List<Map<String, Object>>) body.get("items");
         @SuppressWarnings("unchecked")
@@ -54,39 +54,39 @@ public class HandoverChecklistController {
         return ApiResponse.ok(checklist.submitChecklist(id, items == null ? List.of() : items, cond));
     }
 
+    @RequirePerm(value = PermissionMatrix.HANDOVER_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/handovers/{id}/rectifications")
     public ApiResponse<List<HandoverRectification>> rectifications(@PathVariable String id, HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.HANDOVER_VIEW);
         return ApiResponse.ok(rectMapper.selectList(
                 new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<HandoverRectification>()
                         .eq(HandoverRectification::getHandoverId, id)
                         .orderByAsc(HandoverRectification::getItemNo)));
     }
 
+    @RequirePerm(value = PermissionMatrix.HANDOVER_RECTIFY, access = RequirePerm.Access.WRITE)
     @PostMapping("/handovers/{id}/rectifications/{rectId}/rectify")
     public ApiResponse<HandoverRectification> rectify(@PathVariable String id, @PathVariable String rectId,
                                                       @RequestBody Map<String, Object> body, HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.HANDOVER_RECTIFY);
         return ApiResponse.ok(checklist.rectifyItem(id, rectId, body));
     }
 
+    @RequirePerm(value = PermissionMatrix.HANDOVER_INSPECT, access = RequirePerm.Access.WRITE)
     @PostMapping("/handovers/{id}/rectifications/{rectId}/recheck")
     public ApiResponse<HandoverOrder> recheck(@PathVariable String id, @PathVariable String rectId,
                                               @RequestBody Map<String, Object> body, HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.HANDOVER_INSPECT);
         return ApiResponse.ok(checklist.recheckItem(id, rectId, body));
     }
 
+    @RequirePerm(value = PermissionMatrix.HANDOVER_REVIEW, access = RequirePerm.Access.WRITE)
     @PostMapping("/handovers/{id}/na-approve")
     public ApiResponse<HandoverSign> naApprove(@PathVariable String id, @RequestBody Map<String, Object> body, HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.HANDOVER_REVIEW);
         return ApiResponse.ok(checklist.naApprove(id, body));
     }
 
+    @RequirePerm(value = PermissionMatrix.HANDOVER_EXPORT, access = RequirePerm.Access.READ)
     @GetMapping("/handovers/{id}/export-pdf")
     public ResponseEntity<byte[]> exportPdf(@PathVariable String id, @RequestParam(defaultValue = "CHECK") String form,
                                             HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.HANDOVER_EXPORT);
         byte[] data = pdf.export(id, form);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=handover-" + form + ".pdf")
@@ -94,16 +94,16 @@ public class HandoverChecklistController {
                 .body(data);
     }
 
+    @RequirePerm(value = PermissionMatrix.HANDOVER_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/elevators/{id}/archive")
     public ApiResponse<List<HandoverArchive>> archive(@PathVariable String id, HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.HANDOVER_VIEW);
         return ApiResponse.ok(checklist.archiveByElevator(id));
     }
 
     /** 按移交单取一梯一档归档目录（管理端移交详情用，幂等生成 7 条 + SHA-256）。 */
+    @RequirePerm(value = PermissionMatrix.HANDOVER_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/handovers/{id}/archive")
     public ApiResponse<List<HandoverArchive>> handoverArchive(@PathVariable String id, HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.HANDOVER_VIEW);
         return ApiResponse.ok(checklist.archive(id));
     }
 }

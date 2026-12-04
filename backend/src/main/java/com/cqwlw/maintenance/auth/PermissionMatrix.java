@@ -321,7 +321,7 @@ public final class PermissionMatrix {
         // §4.2 项目合同电梯（11）
         y(PROJECT_VIEW, MS, LD, MM, PA); c(PROJECT_VIEW, IC, IP, IM);
         y(PROJECT_EDIT, MM, PA);
-        y(CONTRACT_VIEW, MM, PA, MB); c(CONTRACT_VIEW, MS, LD);
+        y(CONTRACT_VIEW, MM, PA, MB, IP); c(CONTRACT_VIEW, MS, LD);
         y(CONTRACT_EDIT, MM, PA, MB);
         y(CONTRACT_BILLING_VIEW, MM, PA, MB); c(CONTRACT_BILLING_VIEW, MS, LD);
         y(CONTRACT_BILLING_EDIT, MM, PA, MB);

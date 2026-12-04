@@ -4,6 +4,7 @@ import com.cqwlw.maintenance.common.ApiResponse;
 import com.cqwlw.maintenance.auth.AuthInterceptor;
 import com.cqwlw.maintenance.auth.MultiRoleGate;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
+import com.cqwlw.maintenance.auth.RequirePerm;
 import com.cqwlw.maintenance.service.DirectoryService;
 import com.cqwlw.maintenance.service.RecordPdfService;
 import com.cqwlw.maintenance.service.IdempotencyService;
@@ -156,12 +157,12 @@ public class DirectoryController {
     }
 
     /** 管理端代报修：一次请求原子完成建单 + 来源登记 + 审计。 */
+    @RequirePerm(value = PermissionMatrix.ORDER_CREATE_PROXY, access = RequirePerm.Access.WRITE)
     @PostMapping("/faults/proxy")
     public ApiResponse<Object> createProxyFault(@RequestBody Map<String, Object> body,
                                                 HttpServletRequest request,
                                                 @org.springframework.web.bind.annotation.RequestHeader(
                                                         value = "X-Idempotency-Key", required = false) String idemKey) {
-        MultiRoleGate.requireWrite(request, PermissionMatrix.ORDER_CREATE_PROXY);
         return ApiResponse.ok(idempotencyService.executeDb(idemKey, body, request,
                 () -> workDomainService.createProxyFault(body, empId(request))));
     }

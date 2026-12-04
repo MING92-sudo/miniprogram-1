@@ -1,7 +1,7 @@
 package com.cqwlw.maintenance.controller;
 
-import com.cqwlw.maintenance.auth.MultiRoleGate;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
+import com.cqwlw.maintenance.auth.RequirePerm;
 import com.cqwlw.maintenance.common.ApiResponse;
 import com.cqwlw.maintenance.entity.HandoverOrder;
 import com.cqwlw.maintenance.entity.HandoverSign;
@@ -34,19 +34,19 @@ public class HandoverController {
     }
 
     /** 起草选项：与小程序/管理端共用使用单位档案，避免两套自由文本。 */
+    @RequirePerm(value = PermissionMatrix.HANDOVER_CREATE, access = RequirePerm.Access.WRITE)
     @GetMapping("/handovers/options")
     public ApiResponse<Map<String, Object>> options(HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.HANDOVER_CREATE);
         return ApiResponse.ok(handoverService.options());
     }
 
     /** 安装部发起移交（资料齐全后进入 PENDING_INST_REVIEW） */
+    @RequirePerm(value = PermissionMatrix.HANDOVER_CREATE, access = RequirePerm.Access.WRITE)
     @PostMapping("/handovers")
     public ApiResponse<HandoverOrder> init(@RequestBody(required = false) Map<String, Object> body,
                                            HttpServletRequest req,
                                            @org.springframework.web.bind.annotation.RequestHeader(
                                                    value = "X-Idempotency-Key", required = false) String idemKey) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.HANDOVER_CREATE);
         // executeDb 重放时把缓存 JSON 反序列化为 Map，action 必须返回 Map 才能同构重放；
         // 首次执行也统一走 Map，再转回实体，保证首次/重放响应结构一致。
         Map<String, Object> result = idempotencyService == null
@@ -61,12 +61,12 @@ public class HandoverController {
                 });
     }
 
+    @RequirePerm(value = PermissionMatrix.HANDOVER_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/handovers")
     public ApiResponse<Map<String, Object>> list(@RequestParam(required = false) String status,
                                                  @RequestParam(required = false) String page,
                                                  @RequestParam(required = false) String size,
                                                  HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.HANDOVER_VIEW);
         Map<String, String> query = new java.util.HashMap<>();
         query.put("status", status == null ? "" : status);
         query.put("page", page == null ? "" : page);
@@ -78,63 +78,63 @@ public class HandoverController {
     }
 
     /** 移交单详情 */
+    @RequirePerm(value = PermissionMatrix.HANDOVER_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/handovers/{id}")
     public ApiResponse<Map<String, Object>> get(@PathVariable String id, HttpServletRequest req) {
-        MultiRoleGate.requireRead(req, PermissionMatrix.HANDOVER_VIEW);
         return ApiResponse.ok(handoverService.detail(id));
     }
 
     /** 提交 3 必传资料（缺一 422） */
+    @RequirePerm(value = PermissionMatrix.HANDOVER_DOC_UPLOAD, access = RequirePerm.Access.WRITE)
     @PostMapping("/handovers/{id}/submit-docs")
     public ApiResponse<HandoverOrder> submitDocs(@PathVariable String id,
                                                  @RequestBody(required = false) Map<String, Object> body,
                                                  HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.HANDOVER_DOC_UPLOAD);
         return ApiResponse.ok(handoverService.submitDocs(id, body));
     }
 
     /** 维保部经理分配接收工程师 */
+    @RequirePerm(value = PermissionMatrix.HANDOVER_RECEIVE, access = RequirePerm.Access.WRITE)
     @PostMapping("/handovers/{id}/assign-receiver")
     public ApiResponse<HandoverOrder> assignReceiver(@PathVariable String id,
                                                      @RequestBody(required = false) Map<String, Object> body,
                                                      HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.HANDOVER_RECEIVE);
         return ApiResponse.ok(handoverService.assignReceiver(id, body));
     }
 
     /** 兼容入口：与 checklist/submit 共用 74 项查验校验。 */
+    @RequirePerm(value = PermissionMatrix.HANDOVER_INSPECT, access = RequirePerm.Access.WRITE)
     @PostMapping("/handovers/{id}/inspect")
     public ApiResponse<HandoverOrder> submitInspect(@PathVariable String id,
                                                     @RequestBody(required = false) Map<String, Object> body,
                                                     HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.HANDOVER_INSPECT);
         return ApiResponse.ok(handoverService.submitInspect(id, body));
     }
 
     /** 安装部上传整改前后照片 */
+    @RequirePerm(value = PermissionMatrix.HANDOVER_RECTIFY, access = RequirePerm.Access.WRITE)
     @PostMapping("/handovers/{id}/rectify")
     public ApiResponse<HandoverOrder> submitRectify(@PathVariable String id,
                                                     @RequestBody(required = false) Map<String, Object> body,
                                                     HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.HANDOVER_RECTIFY);
         return ApiResponse.ok(handoverService.submitRectify(id, body));
     }
 
     /** 复验（通过回待确认） */
+    @RequirePerm(value = PermissionMatrix.HANDOVER_INSPECT, access = RequirePerm.Access.WRITE)
     @PostMapping("/handovers/{id}/recheck-rectify")
     public ApiResponse<HandoverOrder> recheckRectify(@PathVariable String id,
                                                      @RequestBody(required = false) Map<String, Object> body,
                                                      HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.HANDOVER_INSPECT);
         return ApiResponse.ok(handoverService.recheckRectify(id, body));
     }
 
     /** 确认后归档。 */
+    @RequirePerm(value = PermissionMatrix.HANDOVER_SIGN_MAINT, access = RequirePerm.Access.WRITE)
     @PostMapping("/handovers/{id}/confirm")
     public ApiResponse<HandoverOrder> confirm(@PathVariable String id,
                                               @RequestBody(required = false) Map<String, Object> body,
                                               HttpServletRequest req) {
-        MultiRoleGate.requireWrite(req, PermissionMatrix.HANDOVER_SIGN_MAINT);
         return ApiResponse.ok(handoverService.confirm(id, body, empId(req)));
     }
 
@@ -146,24 +146,19 @@ public class HandoverController {
         return ApiResponse.ok(handoverService.signNode(id, body, empId(request)));
     }
 
+    @RequirePerm(value = PermissionMatrix.HANDOVER_REVIEW, access = RequirePerm.Access.WRITE)
     @PostMapping("/handovers/{id}/review")
     public ApiResponse<HandoverOrder> review(@PathVariable String id,
                                              @RequestBody(required = false) Map<String, Object> body,
                                              HttpServletRequest request) {
-        String action = body == null || body.get("action") == null ? "" : String.valueOf(body.get("action")).trim().toUpperCase();
-        if ("REJECT".equals(action)) {
-            com.cqwlw.maintenance.auth.MultiRoleGate.requireWrite(request, com.cqwlw.maintenance.auth.PermissionMatrix.HANDOVER_REVIEW_RETURN);
-        } else {
-            com.cqwlw.maintenance.auth.MultiRoleGate.requireWrite(request, com.cqwlw.maintenance.auth.PermissionMatrix.HANDOVER_REVIEW);
-        }
         return ApiResponse.ok(handoverService.review(id, body, empId(request)));
     }
 
+    @RequirePerm(value = PermissionMatrix.HANDOVER_VOID, access = RequirePerm.Access.WRITE)
     @PostMapping("/handovers/{id}/void")
     public ApiResponse<HandoverOrder> voidHandover(@PathVariable String id,
                                                    @RequestBody(required = false) Map<String, Object> body,
                                                    HttpServletRequest request) {
-        com.cqwlw.maintenance.auth.MultiRoleGate.requireWrite(request, com.cqwlw.maintenance.auth.PermissionMatrix.HANDOVER_VOID);
         return ApiResponse.ok(handoverService.voidHandover(id, body, empId(request)));
     }
 

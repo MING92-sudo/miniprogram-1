@@ -1,7 +1,6 @@
 package com.cqwlw.maintenance.controller;
 
 import com.cqwlw.maintenance.auth.AuthInterceptor;
-import com.cqwlw.maintenance.auth.MultiRoleGate;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
 import com.cqwlw.maintenance.auth.RequirePerm;
 import com.cqwlw.maintenance.common.ApiResponse;
@@ -112,11 +111,10 @@ public class AdminScheduleController {
     }
 
     /** 未认领 PENDING 幂等 ok。 */
-    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
+    @RequirePerm(value = PermissionMatrix.ORDER_DISPATCH, access = RequirePerm.Access.WRITE)
     @PostMapping("/admin/orders/{id}/release-to-pool")
     public ApiResponse<Map<String, Object>> releaseToPool(@PathVariable String id,
                                                           HttpServletRequest request) {
-        MultiRoleGate.requireWrite(request, PermissionMatrix.ORDER_DISPATCH);
         return ApiResponse.ok(workOrderService.releaseToPool(id,
                 String.valueOf(request.getAttribute(AuthInterceptor.ATTR_EMP_ID))));
     }
