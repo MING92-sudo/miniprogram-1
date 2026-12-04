@@ -24,6 +24,9 @@ public class StaticPermissionService implements PermissionService {
     @Override
     public PermissionMatrix.TriState state(String role, String code) {
         if ("console:read".equals(code)) {
+            if (RoleCatalog.isPlatformRole(role)) {
+                return PermissionMatrix.TriState.Y;
+            }
             return RoleCatalog.canUseAdminConsole(role)
                     ? PermissionMatrix.TriState.C : PermissionMatrix.TriState.DENY;
         }

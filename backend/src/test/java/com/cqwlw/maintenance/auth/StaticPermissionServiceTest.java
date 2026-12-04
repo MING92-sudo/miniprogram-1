@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class StaticPermissionServiceTest {
@@ -45,6 +46,11 @@ class StaticPermissionServiceTest {
     void consoleReadCannotWrite() {
         assertThrows(BizException.class,
                 () -> service.require(Set.of("INST_MGR"), "console:read", true));
+    }
+
+    @Test
+    void platformAdminConsoleReadIsY() {
+        assertEquals(PermissionMatrix.TriState.Y, service.state("PLATFORM_ADMIN", "console:read"));
     }
 
     @Test

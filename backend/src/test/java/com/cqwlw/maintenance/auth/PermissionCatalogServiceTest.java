@@ -1,0 +1,160 @@
+package com.cqwlw.maintenance.auth;
+
+import com.cqwlw.maintenance.common.BizException;
+import com.cqwlw.maintenance.entity.SysCapability;
+import com.cqwlw.maintenance.entity.SysRoleCapability;
+import com.cqwlw.maintenance.entity.SysRoleDef;
+import com.cqwlw.maintenance.mapper.SysCapabilityMapper;
+import com.cqwlw.maintenance.mapper.SysRoleCapabilityMapper;
+import com.cqwlw.maintenance.mapper.SysRoleDefMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class PermissionCatalogServiceTest {
+
+    private static final StaticPermissionService STATICS = new StaticPermissionService();
+
+    private List<SysRoleDef> roleRows;
+    private List<SysCapability> capRows;
+    private List<SysRoleCapability> grantRows;
+    private PermissionCatalogService service;
+
+    @BeforeEach
+    void setUp() {
+        roleRows = roleRows();
+        capRows = capRows();
+        grantRows = grantRows();
+        SysRoleDefMapper roleMapper = mock(SysRoleDefMapper.class);
+        SysCapabilityMapper capabilityMapper = mock(SysCapabilityMapper.class);
+        SysRoleCapabilityMapper grantMapper = mock(SysRoleCapabilityMapper.class);
+        when(roleMapper.selectList(isNull())).thenReturn(roleRows);
+        when(capabilityMapper.selectList(isNull())).thenReturn(capRows);
+        when(grantMapper.selectList(isNull())).thenReturn(grantRows);
+        service = new PermissionCatalogService(roleMapper, capabilityMapper, grantMapper);
+    }
+
+    @Test
+    void snapshotParityWithStaticMatrix() {
+        service.load();
+        for (String role : RoleCatalog.canonicalCodes()) {
+            for (String code : allCodes()) {
+                assertEquals(STATICS.state(role, code), service.state(role, code), role + "/" + code);
+            }
+        }
+    }
+
+    @Test
+    void requireSemantics() {
+        service.load();
+        service.require(Set.of("LEADER"), "contract:view", false);
+        assertThrows(BizException.class, () -> service.require(Set.of("LEADER"), "contract:view", true));
+        service.require(Set.of("PLATFORM_ADMIN"), "handover:create", true);
+    }
+
+    @Test
+    void unknownCodeFailsLoudly() {
+        service.load();
+        assertThrows(IllegalArgumentException.class, () -> service.state("PLATFORM_ADMIN", "no:such"));
+    }
+
+    @Test
+    void unknownRoleDenied() {
+        service.load();
+        assertEquals(PermissionMatrix.TriState.DENY, service.state("HACKER", "handover:view"));
+    }
+
+    @Test
+    void loadFailsWhenCapabilityHasNoHolder() {
+        grantRows.removeIf(g -> "client:evaluate".equals(g.capCode));
+        assertThrows(IllegalStateException.class, service::load);
+    }
+
+    @Test
+    void loadFailsWhenGrantReferencesUnknownCapability() {
+        SysRoleCapability bad = new SysRoleCapability();
+        bad.roleCode = "PLATFORM_ADMIN";
+        bad.capCode = "no:such";
+        bad.state = "Y";
+        grantRows.add(bad);
+        assertThrows(IllegalStateException.class, service::load);
+    }
+
+    @Test
+    void loadFailsWhenPlatformAdminMissingY() {
+        for (SysRoleCapability grant : grantRows) {
+            if ("PLATFORM_ADMIN".equals(grant.roleCode) && "handover:view".equals(grant.capCode)) {
+                grant.state = "C";
+            }
+        }
+        assertThrows(IllegalStateException.class, service::load);
+    }
+
+    private static List<String> allCodes() {
+        List<String> codes = new ArrayList<>(PermissionMatrix.canonicalCapabilities());
+        codes.add(PermissionMatrix.CONSOLE_READ);
+        codes.add(PermissionMatrix.CONSOLE_WRITE);
+        return codes;
+    }
+
+    private static List<SysRoleDef> roleRows() {
+        List<SysRoleDef> rows = new ArrayList<>();
+        int sort = 0;
+        for (String code : RoleCatalog.canonicalCodes()) {
+            SysRoleDef role = new SysRoleDef();
+            role.roleCode = code;
+            role.name = code;
+            role.department = RoleCatalog.departmentOf(code);
+            role.principalType = RoleCatalog.principalTypeOf(code).name();
+            role.adminConsole = RoleCatalog.canUseAdminConsole(code) ? 1 : 0;
+            role.parentRole = null;
+            role.builtin = "PLATFORM_ADMIN".equals(code) ? 1 : 0;
+            role.status = 1;
+            role.sort = sort++;
+            rows.add(role);
+        }
+        return rows;
+    }
+
+    private static List<SysCapability> capRows() {
+        List<SysCapability> rows = new ArrayList<>();
+        int sort = 0;
+        for (String code : allCodes()) {
+            SysCapability capability = new SysCapability();
+            capability.code = code;
+            capability.module = code.split(":")[0];
+            capability.name = code;
+            capability.access = "ACTION";
+            capability.status = 1;
+            capability.sort = sort++;
+            rows.add(capability);
+        }
+        return rows;
+    }
+
+    private static List<SysRoleCapability> grantRows() {
+        List<SysRoleCapability> rows = new ArrayList<>();
+        for (String role : RoleCatalog.canonicalCodes()) {
+            for (String code : allCodes()) {
+                PermissionMatrix.TriState state = STATICS.state(role, code);
+                if (state != PermissionMatrix.TriState.DENY) {
+                    SysRoleCapability grant = new SysRoleCapability();
+                    grant.roleCode = role;
+                    grant.capCode = code;
+                    grant.state = state.name();
+                    rows.add(grant);
+                }
+            }
+        }
+        return rows;
+    }
+}
