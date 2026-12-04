@@ -23,7 +23,7 @@ class HealthReadyAuthExemptionTest {
         InterceptorRegistry registry = mock(InterceptorRegistry.class);
         InterceptorRegistration registration = mock(InterceptorRegistration.class, RETURNS_SELF);
         when(registry.addInterceptor(any())).thenReturn(registration);
-        new WebConfig(mock(AuthInterceptor.class), mock(AdminRoleInterceptor.class),
+        new WebConfig(mock(AuthInterceptor.class), mock(PermissionInterceptor.class), mock(AdminRoleInterceptor.class),
                 mock(AuditInterceptor.class), mock(LegacyModuleInterceptor.class))
                 .addInterceptors(registry);
 

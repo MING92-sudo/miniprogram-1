@@ -113,14 +113,12 @@ class AdminRoleInterceptorCompatTest {
     }
 
     @Test
-    void requirePermAnnotationOverridesTierRules() throws Exception {
+    void requirePermAnnotationIsDelegatedToPermissionInterceptor() throws Exception {
         Method method = PermAnnotated.class.getMethod("handler");
         HandlerMethod annotated = new HandlerMethod(new PermAnnotated(), method);
 
-        // GET /admin/dashboard 对 LEADER 是"读"放行；标注 region:write 后只有平台层可过
+        // 注解判定已由 PermissionInterceptor 完成，本拦截器不再按 console:* 二次拒绝
         assertDoesNotThrow(() -> interceptor.preHandle(
-                request("GET", "/admin/dashboard", "ADMIN"), response, annotated));
-        assertThrows(BizException.class, () -> interceptor.preHandle(
                 request("GET", "/admin/dashboard", "LEADER"), response, annotated));
     }
 
@@ -132,7 +130,7 @@ class AdminRoleInterceptorCompatTest {
         // 先通配后精确：Mockito 后注册的 stub 优先，确保门禁实例拿到自己的 registration。
         when(registry.addInterceptor(any())).thenReturn(otherRegistration);
         when(registry.addInterceptor(interceptor)).thenReturn(adminGateRegistration);
-        new WebConfig(mock(AuthInterceptor.class), interceptor, mock(AuditInterceptor.class),
+        new WebConfig(mock(AuthInterceptor.class), mock(PermissionInterceptor.class), interceptor, mock(AuditInterceptor.class),
                 mock(LegacyModuleInterceptor.class))
                 .addInterceptors(registry);
 

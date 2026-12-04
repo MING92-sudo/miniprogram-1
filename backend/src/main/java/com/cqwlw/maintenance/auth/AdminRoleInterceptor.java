@@ -30,16 +30,7 @@ public class AdminRoleInterceptor implements HandlerInterceptor {
         } else if (write && WORKER_WRITABLE_ELEVATOR.matcher(path).matches()) {
             return true; // 维保人员现场更正电梯本地信息，越权由 ElevatorService 归属校验兜底（1403）
         } else if (required != null) {
-            // 旧 24 码走兼容 allows。
-            if (PermissionMatrix.canonicalCapabilities().contains(required)) {
-                if (write) {
-                    MultiRoleGate.requireWrite(request, required);
-                } else {
-                    MultiRoleGate.requireRead(request, required);
-                }
-                return true;
-            }
-            allowed = PermissionMatrix.allows(role, required); // docs/14 §9.3：端点按能力码授权
+            return true; // 已由 PermissionInterceptor 判定
         } else if (write) {
             allowed = PermissionMatrix.allows(role, PermissionMatrix.CONSOLE_WRITE);
         } else {

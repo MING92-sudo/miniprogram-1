@@ -4,6 +4,7 @@ import com.cqwlw.maintenance.auth.AdminRoleInterceptor;
 import com.cqwlw.maintenance.auth.AuditInterceptor;
 import com.cqwlw.maintenance.auth.AuthInterceptor;
 import com.cqwlw.maintenance.auth.LegacyModuleInterceptor;
+import com.cqwlw.maintenance.auth.PermissionInterceptor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -12,13 +13,16 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebConfig implements WebMvcConfigurer {
 
     private final AuthInterceptor authInterceptor;
+    private final PermissionInterceptor permissionInterceptor;
     private final AdminRoleInterceptor adminRoleInterceptor;
     private final AuditInterceptor auditInterceptor;
     private final LegacyModuleInterceptor legacyModuleInterceptor;
 
-    public WebConfig(AuthInterceptor authInterceptor, AdminRoleInterceptor adminRoleInterceptor,
+    public WebConfig(AuthInterceptor authInterceptor, PermissionInterceptor permissionInterceptor,
+                     AdminRoleInterceptor adminRoleInterceptor,
                      AuditInterceptor auditInterceptor, LegacyModuleInterceptor legacyModuleInterceptor) {
         this.authInterceptor = authInterceptor;
+        this.permissionInterceptor = permissionInterceptor;
         this.adminRoleInterceptor = adminRoleInterceptor;
         this.auditInterceptor = auditInterceptor;
         this.legacyModuleInterceptor = legacyModuleInterceptor;
@@ -44,6 +48,9 @@ public class WebConfig implements WebMvcConfigurer {
                         // 文件写侧（upload/sts）必须登录；
                         "/", "/index.html", "/assets/**", "/favicon.ico"
                 );
+        // 注解权限判定在鉴权之后、粗粒度门禁之前，避免细粒度结果被 console:* 提前覆盖
+        registry.addInterceptor(permissionInterceptor)
+                .addPathPatterns("/**");
         // 顺序在鉴权之后：依赖 AuthInterceptor 写入的 role attribute
         registry.addInterceptor(adminRoleInterceptor)
                 .addPathPatterns(
