@@ -14,6 +14,9 @@ public class PermissionSnapshotLoader implements ApplicationRunner {
 
     public PermissionSnapshotLoader(PermissionCatalogService catalog,
                                     @Value("${app.rbac.source:db}") String source) {
+        if (!"db".equals(source) && !"static".equals(source)) {
+            throw new IllegalStateException("APP_RBAC_SOURCE 只能是 db 或 static: " + source);
+        }
         this.catalog = catalog;
         this.dbSource = "db".equals(source);
     }

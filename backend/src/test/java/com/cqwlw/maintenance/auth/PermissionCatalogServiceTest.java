@@ -121,15 +121,31 @@ class PermissionCatalogServiceTest {
                 grant.state = "C";
             }
         }
+        assertThrows(IllegalStateException.class, strictService()::load);
+    }
+
+    @Test
+    void loadFailsWhenRoleMissingFromDb() {
+        roleRows.removeIf(role -> "INSTALLER".equals(role.roleCode));
+        grantRows.removeIf(grant -> "INSTALLER".equals(grant.roleCode));
+        assertThrows(IllegalStateException.class, strictService()::load);
+    }
+
+    @Test
+    void loadFailsWhenCapabilityMissingFromDb() {
+        capRows.removeIf(capability -> "client:download".equals(capability.code));
+        grantRows.removeIf(grant -> "client:download".equals(grant.capCode));
+        assertThrows(IllegalStateException.class, strictService()::load);
+    }
+
+    private PermissionCatalogService strictService() {
         SysRoleDefMapper roleMapper = mock(SysRoleDefMapper.class);
         SysCapabilityMapper capabilityMapper = mock(SysCapabilityMapper.class);
         SysRoleCapabilityMapper grantMapper = mock(SysRoleCapabilityMapper.class);
         when(roleMapper.selectList(isNull())).thenReturn(roleRows);
         when(capabilityMapper.selectList(isNull())).thenReturn(capRows);
         when(grantMapper.selectList(isNull())).thenReturn(grantRows);
-        PermissionCatalogService strict = new PermissionCatalogService(
-                roleMapper, capabilityMapper, grantMapper, configMapper, "db", true);
-        assertThrows(IllegalStateException.class, strict::load);
+        return new PermissionCatalogService(roleMapper, capabilityMapper, grantMapper, configMapper, "db", true);
     }
 
     private static SysConfig config(String value) {

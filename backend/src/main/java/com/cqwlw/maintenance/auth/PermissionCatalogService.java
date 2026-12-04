@@ -129,6 +129,21 @@ public class PermissionCatalogService implements PermissionService {
             }
         }
         if (assertStatic) {
+            Set<String> dbRoles = new java.util.HashSet<>();
+            for (RoleDef role : roles) {
+                dbRoles.add(role.code());
+            }
+            if (!dbRoles.equals(RoleCatalog.canonicalCodes())) {
+                throw new IllegalStateException("角色目录与静态不一致: db=" + dbRoles
+                        + " static=" + RoleCatalog.canonicalCodes());
+            }
+            Set<String> expectedCaps = new java.util.HashSet<>(PermissionMatrix.canonicalCapabilities());
+            expectedCaps.add(PermissionMatrix.CONSOLE_READ);
+            expectedCaps.add(PermissionMatrix.CONSOLE_WRITE);
+            if (!states.keySet().equals(expectedCaps)) {
+                throw new IllegalStateException("能力目录与静态不一致: db=" + states.keySet()
+                        + " static=" + expectedCaps);
+            }
             StaticPermissionService statics = new StaticPermissionService();
             for (RoleDef role : roles) {
                 for (String code : states.keySet()) {
