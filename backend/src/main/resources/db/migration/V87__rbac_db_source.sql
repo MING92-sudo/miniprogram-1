@@ -1,5 +1,6 @@
 -- 权限数据库事实源：角色目录、能力目录、角色×能力三态授权。
 -- 种子由 scripts/generate-permission-seed.js 生成，请勿手改。
+-- V87 一经发布即冻结；后续矩阵变更请追加 V88+ 迁移，不要重写本文件。
 
 CREATE TABLE sys_role (
   role_code      VARCHAR(32)  NOT NULL PRIMARY KEY,

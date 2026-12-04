@@ -140,6 +140,7 @@ function build() {
 
   const sql = `-- 权限数据库事实源：角色目录、能力目录、角色×能力三态授权。
 -- 种子由 scripts/generate-permission-seed.js 生成，请勿手改。
+-- V87 一经发布即冻结；后续矩阵变更请追加 V88+ 迁移，不要重写本文件。
 
 ${DDL}
 
@@ -157,12 +158,16 @@ ${grantValues};
 
 const result = build()
 if (process.argv.includes('--write')) {
+  if (fs.existsSync(OUT) && !process.argv.includes('--force')) {
+    console.error('V87 已存在且可能已执行；禁止原地重写。请追加 V88+ 迁移，首次生成才可显式 --force。')
+    process.exit(1)
+  }
   fs.writeFileSync(OUT, result.sql, 'utf8')
   console.log(`wrote ${path.relative(ROOT, OUT)}: ${result.roles} roles, ${result.caps} caps, ${result.grants} grants`)
 } else if (process.argv.includes('--check')) {
   const current = read(OUT)
   if (current !== result.sql) {
-    console.error('V87 种子与静态矩阵不一致，请运行 node scripts/generate-permission-seed.js --write')
+    console.error('V87 种子与静态矩阵不一致。V87 已发布时请追加 V88+ 迁移并更新 PermissionSeedEquivalenceTest；首次生成才使用 --write。')
     process.exit(1)
   }
   console.log(`verified V87: ${result.roles} roles, ${result.caps} caps, ${result.grants} grants`)
