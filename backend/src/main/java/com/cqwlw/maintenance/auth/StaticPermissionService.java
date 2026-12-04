@@ -1,12 +1,10 @@
 package com.cqwlw.maintenance.auth;
 
 import com.cqwlw.maintenance.common.BizException;
-import org.springframework.stereotype.Service;
 
 import java.util.Set;
 
 /** 过渡实现：以静态三态矩阵为准，console:* 由管理端登录口径推导。 */
-@Service
 public class StaticPermissionService implements PermissionService {
 
     @Override
