@@ -2,9 +2,11 @@ package com.cqwlw.maintenance.auth;
 
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.entity.SysCapability;
+import com.cqwlw.maintenance.entity.SysConfig;
 import com.cqwlw.maintenance.entity.SysRoleCapability;
 import com.cqwlw.maintenance.entity.SysRoleDef;
 import com.cqwlw.maintenance.mapper.SysCapabilityMapper;
+import com.cqwlw.maintenance.mapper.SysConfigMapper;
 import com.cqwlw.maintenance.mapper.SysRoleCapabilityMapper;
 import com.cqwlw.maintenance.mapper.SysRoleDefMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +18,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -27,6 +30,7 @@ class PermissionCatalogServiceTest {
     private List<SysRoleDef> roleRows;
     private List<SysCapability> capRows;
     private List<SysRoleCapability> grantRows;
+    private SysConfigMapper configMapper;
     private PermissionCatalogService service;
 
     @BeforeEach
@@ -37,10 +41,12 @@ class PermissionCatalogServiceTest {
         SysRoleDefMapper roleMapper = mock(SysRoleDefMapper.class);
         SysCapabilityMapper capabilityMapper = mock(SysCapabilityMapper.class);
         SysRoleCapabilityMapper grantMapper = mock(SysRoleCapabilityMapper.class);
+        configMapper = mock(SysConfigMapper.class);
         when(roleMapper.selectList(isNull())).thenReturn(roleRows);
         when(capabilityMapper.selectList(isNull())).thenReturn(capRows);
         when(grantMapper.selectList(isNull())).thenReturn(grantRows);
-        service = new PermissionCatalogService(roleMapper, capabilityMapper, grantMapper);
+        when(configMapper.selectOne(any())).thenReturn(config("1"));
+        service = new PermissionCatalogService(roleMapper, capabilityMapper, grantMapper, configMapper, "db", false);
     }
 
     @Test
@@ -97,6 +103,40 @@ class PermissionCatalogServiceTest {
             }
         }
         assertThrows(IllegalStateException.class, service::load);
+    }
+
+    @Test
+    void refreshReloadsWhenVersionChanges() {
+        service.load();
+        assertEquals("1", service.loadedVersion());
+        when(configMapper.selectOne(any())).thenReturn(config("2"));
+        service.refreshIfVersionChanged();
+        assertEquals("2", service.loadedVersion());
+    }
+
+    @Test
+    void loadFailsWhenDbDiffersFromStatic() {
+        for (SysRoleCapability grant : grantRows) {
+            if ("LEADER".equals(grant.roleCode) && "handover:view".equals(grant.capCode)) {
+                grant.state = "C";
+            }
+        }
+        SysRoleDefMapper roleMapper = mock(SysRoleDefMapper.class);
+        SysCapabilityMapper capabilityMapper = mock(SysCapabilityMapper.class);
+        SysRoleCapabilityMapper grantMapper = mock(SysRoleCapabilityMapper.class);
+        when(roleMapper.selectList(isNull())).thenReturn(roleRows);
+        when(capabilityMapper.selectList(isNull())).thenReturn(capRows);
+        when(grantMapper.selectList(isNull())).thenReturn(grantRows);
+        PermissionCatalogService strict = new PermissionCatalogService(
+                roleMapper, capabilityMapper, grantMapper, configMapper, "db", true);
+        assertThrows(IllegalStateException.class, strict::load);
+    }
+
+    private static SysConfig config(String value) {
+        SysConfig config = new SysConfig();
+        config.cfgKey = "permission.version";
+        config.cfgValue = value;
+        return config;
     }
 
     private static List<String> allCodes() {

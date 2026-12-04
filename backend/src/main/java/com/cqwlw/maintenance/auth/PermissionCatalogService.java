@@ -1,12 +1,17 @@
 package com.cqwlw.maintenance.auth;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.entity.SysCapability;
+import com.cqwlw.maintenance.entity.SysConfig;
 import com.cqwlw.maintenance.entity.SysRoleCapability;
 import com.cqwlw.maintenance.entity.SysRoleDef;
 import com.cqwlw.maintenance.mapper.SysCapabilityMapper;
+import com.cqwlw.maintenance.mapper.SysConfigMapper;
 import com.cqwlw.maintenance.mapper.SysRoleCapabilityMapper;
 import com.cqwlw.maintenance.mapper.SysRoleDefMapper;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -14,23 +19,33 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /** 从 sys_role / sys_capability / sys_role_capability 加载三态快照；本阶段不替换运行时判定。 */
 @Service
-public class PermissionCatalogService {
+public class PermissionCatalogService implements PermissionService {
 
     private final SysRoleDefMapper roleMapper;
     private final SysCapabilityMapper capabilityMapper;
     private final SysRoleCapabilityMapper grantMapper;
+    private final SysConfigMapper configMapper;
+    private final String source;
+    private final boolean assertStatic;
 
     private volatile Snapshot snapshot;
+    private volatile String loadedVersion = "0";
 
     public PermissionCatalogService(SysRoleDefMapper roleMapper, SysCapabilityMapper capabilityMapper,
-                                    SysRoleCapabilityMapper grantMapper) {
+                                    SysRoleCapabilityMapper grantMapper, SysConfigMapper configMapper,
+                                    @Value("${app.rbac.source:db}") String source,
+                                    @Value("${app.rbac.assert-static:true}") boolean assertStatic) {
         this.roleMapper = roleMapper;
         this.capabilityMapper = capabilityMapper;
         this.grantMapper = grantMapper;
+        this.configMapper = configMapper;
+        this.source = source;
+        this.assertStatic = assertStatic;
     }
 
     public record RoleDef(String code, String name, String department, String principalType,
@@ -113,9 +128,24 @@ public class PermissionCatalogService {
                 throw new IllegalStateException("PLATFORM_ADMIN 必须对能力为 Y: " + code);
             }
         }
+        if (assertStatic) {
+            StaticPermissionService statics = new StaticPermissionService();
+            for (RoleDef role : roles) {
+                for (String code : states.keySet()) {
+                    PermissionMatrix.TriState expected = statics.state(role.code(), code);
+                    PermissionMatrix.TriState actual = states.get(code)
+                            .getOrDefault(role.code(), PermissionMatrix.TriState.DENY);
+                    if (expected != actual) {
+                        throw new IllegalStateException("DB 与静态矩阵不一致: " + role.code() + "/" + code
+                                + " db=" + actual + " static=" + expected);
+                    }
+                }
+            }
+        }
 
         Map<String, Map<String, PermissionMatrix.TriState>> immutable = new LinkedHashMap<>();
         states.forEach((code, row) -> immutable.put(code, Map.copyOf(row)));
+        loadedVersion = readVersion();
         Snapshot loaded = new Snapshot(List.copyOf(roles), List.copyOf(capabilities), Map.copyOf(immutable));
         snapshot = loaded;
         return loaded;
@@ -156,5 +186,27 @@ public class PermissionCatalogService {
             }
         }
         throw new BizException(403, "无权限: " + code);
+    }
+
+    @Scheduled(fixedDelay = 10_000)
+    public void refreshIfVersionChanged() {
+        if (!"db".equals(source) || snapshot == null) {
+            return;
+        }
+        String current = readVersion();
+        if (!Objects.equals(current, loadedVersion)) {
+            load();
+        }
+    }
+
+    String loadedVersion() {
+        return loadedVersion;
+    }
+
+    private String readVersion() {
+        SysConfig config = configMapper.selectOne(new LambdaQueryWrapper<SysConfig>()
+                .eq(SysConfig::getCfgKey, "permission.version")
+                .last("LIMIT 1"));
+        return config == null || config.cfgValue == null || config.cfgValue.isBlank() ? "0" : config.cfgValue;
     }
 }
