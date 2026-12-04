@@ -53,7 +53,7 @@ definePage(ROUTES['/pages/offline/index'], {
   },
   onDemoEnqueue() {
     offline.cacheOrderSnapshot({
-      id: 'wo_2', orderNo: 'WO20260929-002', elevatorName: '蓝湾国际 A 座货梯',
+      id: 'wo_2', orderNo: 'WO20260929-002', elevatorName: 'HT-01',
       checklist: [{ id: 'ci_A-1-01', name: '机房、滑轮间环境', result: 'NORMAL', abnormalDesc: '', skipReason: '', photos: [] }]
     })
     offline.enqueue({

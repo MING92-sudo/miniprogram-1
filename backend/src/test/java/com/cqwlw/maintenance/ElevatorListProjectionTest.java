@@ -49,7 +49,7 @@ class ElevatorListProjectionTest {
         Elevator el = new Elevator();
         el.id = "el_1";
         el.elevatorCode = "EM-2024-001";
-        el.elevatorName = "世纪大厦 1# 客梯";
+        el.insideNumber = "世纪大厦 1# 客梯";
         el.nextMaintenanceDate = nextMaintenanceDate;
         return el;
     }

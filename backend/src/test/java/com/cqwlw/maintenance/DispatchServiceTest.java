@@ -99,7 +99,7 @@ class DispatchServiceTest {
         Elevator el = new Elevator();
         el.id = id;
         el.elevatorCode = "EM-" + id;
-        el.elevatorName = "电梯" + id;
+        el.insideNumber = "电梯" + id;
         el.useUnitId = "uu_" + id;
         el.category = "曳引与强制驱动电梯";
         el.workTypeCode = "HM";

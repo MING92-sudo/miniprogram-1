@@ -89,6 +89,10 @@ function requirePortalUnit() {
   if (!unitId) throw { code: 403, message: '当前账号无使用单位数据权限' }
   return unitId
 }
+// 展示名：单位内编号，兜底电梯编码（与后端 Elevator.displayName 同口径）
+function elevatorDisplayName(el) {
+  return el ? (el.insideNumber || el.elevatorCode || '') : ''
+}
 function toClientRecord(r) {
   return {
     id: r.id,
@@ -371,7 +375,7 @@ function seedDemoHandovers() {
     else { it.result = 'PASS' }
   })
   const base = {
-    elevatorId: 'el_2', elevatorCode: 'EM-2024-002', elevatorName: '世纪大厦 2# 客梯', projectName: '世纪大厦',
+    elevatorId: 'el_2', elevatorCode: 'EM-2024-002', insideNumber: 'KT-02', projectName: '世纪大厦',
     location: '渝北区龙山一路 88 号', category: '曳引与强制驱动电梯', deviceCode: 'DT-CB-0231', useUnitName: '启元物业',
     installUnitName: '中建安装', maintUnitName: '博威电梯', initiatorName: '王强 · 中建安装', uploaderName: '刘倩 · 安装部资料员',
     ratedLoad: 1050, ratedLoadUnit: 'kg', ratedSpeed: 1.75, ratedSpeedUnit: 'm/s', stationsDoors: '18 / 18',
@@ -478,7 +482,7 @@ function contractView(c) {
     remark: c.remark || '',
     projectName: project.name || '',
     useUnitName: unit.unitName || '',
-    elevators: elevators.map(e => ({ id: e.id, elevatorCode: e.elevatorCode, elevatorName: e.elevatorName }))
+    elevators: elevators.map(e => ({ id: e.id, elevatorCode: e.elevatorCode, elevatorName: elevatorDisplayName(e) }))
   })
 }
 function nextMockContractNo() {
@@ -1290,7 +1294,7 @@ const routes = [
     return {
       id: el.id,
       elevatorCode: el.elevatorCode,
-      elevatorName: el.elevatorName,
+      elevatorName: elevatorDisplayName(el),
       location: el.location,
       regCode: el.regCode,
       deviceCode: el.deviceCode,
@@ -1330,7 +1334,6 @@ const routes = [
     const v = String((body && body.projectName) || '').trim()
     if (!v) throw { code: 422, message: '项目名称不能为空' }
     el.projectName = v
-    el.elevatorName = v // 电梯名称 = 项目名称（小区），合并
     return { ok: true }
   }],
   ['PUT', '/elevators/:id/local', ({ params, body }) => {
@@ -1350,12 +1353,11 @@ const routes = [
       el.location = String(body.address || '')
       any = true
     }
-    // 项目名称：空校验 + 同步电梯名称（电梯名称 = 项目名称，合并）
+    // 项目名称：空校验；电梯名称不随项目名合并，统一口径恒等于单位内编号
     if (body && body.projectName !== undefined) {
       const v = String(body.projectName || '').trim()
       if (!v) throw { code: 422, message: '项目名称不能为空' }
       el.projectName = v
-      el.elevatorName = v
       any = true
     }
     if (!any) throw { code: 422, message: '无可更新的设备信息' }
@@ -1455,7 +1457,7 @@ const routes = [
       checklistId: o.id,
       workTypeCode: o.workTypeCode || '',
       workType: o.workType || '',
-      elevatorName: el.elevatorName || '',
+      elevatorName: elevatorDisplayName(el),
       projectName: el.projectName || '',
       items: o.checklist
     }
@@ -2028,7 +2030,7 @@ const routes = [
   ['GET', '/unit/elevators', () => {
     const unitId = requirePortalUnit()
     return (d.db.elevators || []).filter((el) => el.useUnitId === unitId && el.status !== 'INACTIVE').map((el) => ({
-      id: el.id, elevatorCode: el.elevatorCode, elevatorName: el.elevatorName, projectName: el.projectName,
+      id: el.id, elevatorCode: el.elevatorCode, elevatorName: elevatorDisplayName(el), projectName: el.projectName,
       location: el.location, insideNumber: el.insideNumber, regCode: el.regCode, deviceCode: el.deviceCode,
       nextMaintenanceDate: el.nextMaintenanceDate || '', nextCheckDate: el.nextCheckDate || ''
     }))
@@ -2176,7 +2178,7 @@ const routes = [
         const order = (d.db.orders || []).find((o) => sameDay(o) && o.status === 'DONE') || (d.db.orders || []).find(sameDay)
         const status = order && order.status === 'DONE' ? 'DONE' : order ? 'DISPATCHED' : date < today ? 'OVERDUE' : 'PLANNED'
         entries.push({
-          date, elevatorId: el.id, elevatorCode: el.elevatorCode, elevatorName: el.elevatorName,
+          date, elevatorId: el.id, elevatorCode: el.elevatorCode, elevatorName: elevatorDisplayName(el),
           projectName: el.projectName || '', location: el.location || '', anchorDate: anchor,
           workTypeCode: code, workType: TYPE_TEXT[code],
           status, statusText: STATUS_TEXT[status],

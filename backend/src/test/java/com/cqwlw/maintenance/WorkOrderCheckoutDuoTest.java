@@ -420,7 +420,7 @@ class WorkOrderCheckoutDuoTest {
     private static Elevator completeElevator() {
         Elevator el = new Elevator();
         el.id = "el_1";
-        el.elevatorName = "1号楼客梯";
+        el.insideNumber = "KT-01";
         el.elevatorCode = "EM-001";
         el.deviceCode = "DT-CQ-2024-001";
         el.regCode = "TSCQ5001120001";

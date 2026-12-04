@@ -473,12 +473,11 @@ public class DemoDataSeeder implements ApplicationRunner {
         Elevator el = new Elevator();
         el.id = id;
         el.elevatorCode = code;
-        el.elevatorName = name;
+        el.insideNumber = insideNumber;
         el.projectName = projectName;
         el.location = location;
         el.regCode = regCode;
         el.deviceCode = deviceCode;
-        el.insideNumber = insideNumber;
         el.model = model;
         el.useUnitId = useUnitId;
         el.category = "曳引与强制驱动电梯";

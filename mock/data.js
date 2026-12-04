@@ -11,6 +11,11 @@ const {
 const DEMO_PHOTO = 'https://picsum.photos/seed/em-elev/600/450'
 const DEMO_SIGNATURE = 'https://picsum.photos/seed/em-sig/480/180'
 
+// 展示名：单位内编号，兜底电梯编码（与后端 Elevator.displayName 同口径）
+function elevatorDisplayName(el) {
+  return el ? (el.insideNumber || el.elevatorCode || '') : ''
+}
+
 function buildChecklist(workTypeCode, categoryCode) {
   const chain = FREQ_CHAIN[workTypeCode] || FREQ_CHAIN.HM
   const appendix = CATEGORY_APPENDIX[categoryCode] || 'A'
@@ -169,7 +174,7 @@ const db = {
   },
 
   elevators: [
-    { id: 'el_1', elevatorCode: 'EM-2024-001', elevatorName: '世纪大厦 1# 客梯', projectId: 'pj_1', projectName: '世纪大厦', location: '渝北区龙山一路 88 号世纪大厦', regCode: 'TSCQ5001120001', deviceCode: 'DT-CQ-2024-001', insideNumber: 'KT-01', model: 'OTIS 300VF', useUnitId: 'uu_1', category: '曳引与强制驱动电梯', nextCheckDate: addDays(45), regionId: 'rg_yubei',
+    { id: 'el_1', elevatorCode: 'EM-2024-001', projectId: 'pj_1', projectName: '世纪大厦', location: '渝北区龙山一路 88 号世纪大厦', regCode: 'TSCQ5001120001', deviceCode: 'DT-CQ-2024-001', insideNumber: 'KT-01', model: 'OTIS 300VF', useUnitId: 'uu_1', category: '曳引与强制驱动电梯', nextCheckDate: addDays(45), regionId: 'rg_yubei',
       // 下次维保日期（上次 addDays(-3) + 半月周期 15 天，与 ensureDueOrders 到期口径一致）
       nextMaintenanceDate: addDays(12),
       // ── 平台 2.7 自动获取字段（8 个，电话未脱敏，可直接回填用于 2.6 上报）──
@@ -182,7 +187,7 @@ const db = {
       driveMode: '曳引驱动', ratedLoad: 1000, ratedLoadUnit: 'kg', ratedSpeed: 1.75, ratedSpeedUnit: 'm/s', stationsDoors: '11/11',
       // 维保绑定配置：到期自动派单的人员与频次（正式版为维保合同 + 排班表）
       maintenance: { workTypeCode: 'HM', intervalDays: 15, workerName: '张伟', workerPhone: '13800000001', workerPlatformId: '6901282369105174537', assistantName: '李强', assistantPlatformId: '6901284774286860288', lastMaintenanceAt: addDays(-3) } },
-    { id: 'el_2', elevatorCode: 'EM-2024-002', elevatorName: '世纪大厦 2# 客梯', projectId: 'pj_1', projectName: '世纪大厦', location: '渝北区龙山一路 88 号世纪大厦', regCode: 'TSCQ5001120002', deviceCode: 'DT-CQ-2024-002', insideNumber: 'KT-02', model: 'OTIS 300VF', useUnitId: 'uu_1', category: '曳引与强制驱动电梯', nextCheckDate: addDays(18), regionId: 'rg_yubei',
+    { id: 'el_2', elevatorCode: 'EM-2024-002', projectId: 'pj_1', projectName: '世纪大厦', location: '渝北区龙山一路 88 号世纪大厦', regCode: 'TSCQ5001120002', deviceCode: 'DT-CQ-2024-002', insideNumber: 'KT-02', model: 'OTIS 300VF', useUnitId: 'uu_1', category: '曳引与强制驱动电梯', nextCheckDate: addDays(18), regionId: 'rg_yubei',
       nextMaintenanceDate: addDays(12), // 上次 addDays(-3) + 半月周期 15 天
       factoryNumber: 'SGL20131212-2', useUnitEntityId: '5633318206815862786',
       elevatorAdminister: '王芳', elevatorAdministerPhone: '13800000003', emergencyPhone: '023-67612345',
@@ -191,7 +196,7 @@ const db = {
       brand: '奥的斯', manufacturer: '奥的斯电梯（中国）有限公司',
       driveMode: '曳引驱动', ratedLoad: 1000, ratedLoadUnit: 'kg', ratedSpeed: 1.75, ratedSpeedUnit: 'm/s', stationsDoors: '11/11',
       maintenance: { workTypeCode: 'HM', intervalDays: 15, workerName: '张伟', workerPlatformId: '6901282369105174537', assistantName: '李强', assistantPlatformId: '6901284774286860288', lastMaintenanceAt: addDays(-3) } },
-    { id: 'el_3', elevatorCode: 'EM-2024-003', elevatorName: '蓝湾国际 A 座货梯', projectId: 'pj_2', projectName: '蓝湾国际', location: '江北区滨江路 6 号蓝湾国际', regCode: 'TSCQ5001120003', deviceCode: 'DT-CQ-2024-003', insideNumber: 'HT-01', model: '三菱 GPS-III', useUnitId: 'uu_2', category: '曳引与强制驱动电梯', nextCheckDate: addDays(200), regionId: 'rg_jiangbei',
+    { id: 'el_3', elevatorCode: 'EM-2024-003', projectId: 'pj_2', projectName: '蓝湾国际', location: '江北区滨江路 6 号蓝湾国际', regCode: 'TSCQ5001120003', deviceCode: 'DT-CQ-2024-003', insideNumber: 'HT-01', model: '三菱 GPS-III', useUnitId: 'uu_2', category: '曳引与强制驱动电梯', nextCheckDate: addDays(200), regionId: 'rg_jiangbei',
       factoryNumber: 'MITS-2018-0331', useUnitEntityId: '5633318206815862790',
       elevatorAdminister: '吴静', elevatorAdministerPhone: '13800003005', emergencyPhone: '023-67991234',
       platformSyncedAt: '2026-09-29 14:25:00',
@@ -199,7 +204,7 @@ const db = {
       brand: '三菱', manufacturer: '上海三菱电梯有限公司',
       driveMode: '曳引驱动', ratedLoad: 2000, ratedLoadUnit: 'kg', ratedSpeed: 1.0, ratedSpeedUnit: 'm/s', stationsDoors: '6/6',
       maintenance: { workTypeCode: 'FM', intervalDays: 30, workerName: '张伟', workerPhone: '13800000001', workerPlatformId: '6901282369105174537', assistantName: '', assistantPlatformId: '', lastMaintenanceAt: addDays(-10) } },
-    { id: 'el_4', elevatorCode: 'EM-2024-004', elevatorName: '蓝湾国际 B 座客梯', projectId: 'pj_2', projectName: '蓝湾国际', location: '江北区滨江路 6 号蓝湾国际', regCode: 'TSCQ5001120004', deviceCode: 'DT-CQ-2024-004', insideNumber: 'KT-01', model: '日立 YK', useUnitId: 'uu_2', category: '曳引与强制驱动电梯', nextCheckDate: addDays(240), regionId: 'rg_jiangbei',
+    { id: 'el_4', elevatorCode: 'EM-2024-004', projectId: 'pj_2', projectName: '蓝湾国际', location: '江北区滨江路 6 号蓝湾国际', regCode: 'TSCQ5001120004', deviceCode: 'DT-CQ-2024-004', insideNumber: 'KT-01', model: '日立 YK', useUnitId: 'uu_2', category: '曳引与强制驱动电梯', nextCheckDate: addDays(240), regionId: 'rg_jiangbei',
       factoryNumber: 'HIT-2021-1102', useUnitEntityId: '5633318206815862790',
       elevatorAdminister: '吴静', elevatorAdministerPhone: '13800003005', emergencyPhone: '023-67991234',
       platformSyncedAt: '2026-09-29 14:25:00',
@@ -264,7 +269,7 @@ const db = {
     { id: 'msg_1', title: '今日维保任务提醒', content: '您今日有 2 条维保任务，请按时到场扫码签到', createdAt: today('07:30:00'), read: false },
     { id: 'msg_2', title: '排班确认通知', content: '下周排班表已发布，请确认后回复', createdAt: today('06:10:00'), read: false },
     { id: 'msg_3', title: '平台对接公告', content: '监管平台业务接口已开放至 2.7，详见联调记录', createdAt: today('08:00:00'), read: true },
-    { id: 'msg_cu_1', title: '签字临期提醒', content: '世纪大厦 1# 客梯 半月维保记录即将到达签字截止时间，请及时到「待办签字」完成确认。', createdAt: today('09:10:00'), useUnitId: 'uu_1', readFlag: false }
+    { id: 'msg_cu_1', title: '签字临期提醒', content: 'KT-01 半月维保记录即将到达签字截止时间，请及时到「待办签字」完成确认。', createdAt: today('09:10:00'), useUnitId: 'uu_1', readFlag: false }
   ],
 
   rescues: [
@@ -272,10 +277,10 @@ const db = {
   ],
 
   faults: [
-    { id: 'ft_1', elevatorCode: 'EM-2024-002', elevatorName: '世纪大厦 2# 客梯', desc: '轿厢 3 层停梯困人 2 人，已接警', photos: [], status: 'OPEN', createdAt: today('10:15:00'), result: '', signature: '', confirmedAt: '',
+    { id: 'ft_1', elevatorCode: 'EM-2024-002', elevatorName: 'KT-02', desc: '轿厢 3 层停梯困人 2 人，已接警', photos: [], status: 'OPEN', createdAt: today('10:15:00'), result: '', signature: '', confirmedAt: '',
       faultType: '困人（紧急）', trappedCount: 2, useUnitId: 'uu_1',
       priority: 'P1', source: '使用单位电话报修', floor: '3', reporter: '张伟（物业）', expectBefore: '10:45', distanceKm: 1.2 },
-    { id: 'ft_2', elevatorCode: 'EM-2024-001', elevatorName: '世纪大厦 1# 客梯', desc: '门锁回路断开 · 轿厢停于 12F', photos: [DEMO_PHOTO, DEMO_PHOTO, DEMO_PHOTO], status: 'CLOSED', createdAt: today('07:58:00'), result: '门锁触点氧化导致接触不良、门锁回路断开。清洁触点并更换门锁触点 1 只，恢复运行后连续观察 3 次开关门正常。', signature: 'mock_sign_1', confirmedAt: today('08:47:00'),
+    { id: 'ft_2', elevatorCode: 'EM-2024-001', elevatorName: 'KT-01', desc: '门锁回路断开 · 轿厢停于 12F', photos: [DEMO_PHOTO, DEMO_PHOTO, DEMO_PHOTO], status: 'CLOSED', createdAt: today('07:58:00'), result: '门锁触点氧化导致接触不良、门锁回路断开。清洁触点并更换门锁触点 1 只，恢复运行后连续观察 3 次开关门正常。', signature: 'mock_sign_1', confirmedAt: today('08:47:00'),
       priority: 'P1', rescue: true, trappedCount: 2, useUnitId: 'uu_1', floor: '12', source: '使用单位电话报修', reporter: '张伟（物业）',
       reportedAt: today('07:58:00'), arrivedAt: today('08:10:00'), rescuedAt: today('08:22:00'), finishedAt: today('08:47:00'), responseMinutes: 12,
       workerName: '李振国', workerNo: 'T3101', actions: ['清洁触点', '更换配件', '调整门锁'], parts: [{ name: '门锁触点', qty: 1 }],
@@ -305,7 +310,7 @@ const db = {
   // 使用单位待确认记录（签退时冻结的维保记录快照）
   unitRecords: [
     {
-      id: 'ur_1', elevatorName: '世纪大厦 1# 客梯', elevatorCode: 'EM-2024-001', shareToken: 'sg-mock-1', recordVersion: 'v1', hashPrefix: '9F3C7A21', frozenAt: today('10:06:00'), assistantSignatureUrl: DEMO_SIGNATURE,
+      id: 'ur_1', elevatorName: 'KT-01', elevatorCode: 'EM-2024-001', shareToken: 'sg-mock-1', recordVersion: 'v1', hashPrefix: '9F3C7A21', frozenAt: today('10:06:00'), assistantSignatureUrl: DEMO_SIGNATURE,
       useUnitName: '重庆世纪物业管理有限公司',
       workType: '半月维保', workTypeCode: 'HM',
       workerName: '张伟', assistantName: '李强', workerPlatformId: '6901282369105174537', assistantPlatformId: '6901284774286860288',
@@ -320,7 +325,7 @@ const db = {
       signRequestedAt: formatTime(new Date(Date.now() - 48 * 3600000))
     },
     {
-      id: 'ur_2', elevatorName: '蓝湾国际 A 座货梯', elevatorCode: 'EM-2024-003', shareToken: 'sg-mock-2', recordVersion: 'v1', hashPrefix: '9F3C7A21', frozenAt: today('18:10:00'), assistantSignatureUrl: '',
+      id: 'ur_2', elevatorName: 'HT-01', elevatorCode: 'EM-2024-003', shareToken: 'sg-mock-2', recordVersion: 'v1', hashPrefix: '9F3C7A21', frozenAt: today('18:10:00'), assistantSignatureUrl: '',
       useUnitName: '重庆蓝湾物业服务有限公司',
       workType: '困人救援', workTypeCode: 'FM',
       workerName: '张伟', assistantName: '', workerPlatformId: '6901282369105174537', assistantPlatformId: '',
@@ -462,7 +467,7 @@ function ensureDueOrders() {
     db.messages.unshift({
       id: nextId('msg'),
       title: '自动派单通知',
-      content: el.elevatorName + ' ' + order.workType + '已到维保周期（上次维保 ' +
+      content: elevatorDisplayName(el) + ' ' + order.workType + '已到维保周期（上次维保 ' +
         formatTime(last).slice(0, 10) + '），已发布到区域池，请同区域维保员到场签到接单。',
       createdAt: formatTime(),
       read: false
@@ -529,7 +534,7 @@ function getElevatorProfile(id) {
   const REGION_NAMES = { rg_yubei: '渝北区', rg_jiangbei: '江北区' }
   return {
     elevatorId: el.id,
-    elevatorName: el.elevatorName,
+    elevatorName: elevatorDisplayName(el),
     category: el.category || '',
     insideNumber: el.insideNumber || '',
     model: el.model || '',
@@ -572,7 +577,7 @@ function listElevators() {
   return db.elevators.filter(function (el) { return el.status !== 'INACTIVE' }).map(function (el) {
     return {
       id: el.id,
-      elevatorName: el.elevatorName || '',
+      elevatorName: elevatorDisplayName(el),
       elevatorCode: el.elevatorCode || '',
       deviceCode: el.deviceCode || '',
       regCode: el.regCode || '',
@@ -678,7 +683,6 @@ function listOrders(query) {
       const el = getElevator(o.elevatorId) || {}
       return (
         (o.orderNo || '').toLowerCase().indexOf(k) > -1 ||
-        (el.elevatorName || '').toLowerCase().indexOf(k) > -1 ||
         (el.elevatorCode || '').toLowerCase().indexOf(k) > -1 ||
         (el.deviceCode || '').toLowerCase().indexOf(k) > -1 ||
         (el.regCode || '').toLowerCase().indexOf(k) > -1 ||
@@ -687,7 +691,7 @@ function listOrders(query) {
     })
   }
   return list.map((o) => Object.assign({}, o, {
-    elevatorName: (getElevator(o.elevatorId) || {}).elevatorName || ''
+    elevatorName: elevatorDisplayName(getElevator(o.elevatorId))
     // 工单卡片展示字段（对齐无纸化维保工单卡：设备代码/登记证号/内部编号/型号/项目名称）
     , elevatorCode: (getElevator(o.elevatorId) || {}).elevatorCode || ''
     , deviceCode: (getElevator(o.elevatorId) || {}).deviceCode || ''
@@ -758,7 +762,7 @@ function markCheckout(orderId, body) {
 
   const record = {
     id: nextId('ur'),
-    elevatorName: el.elevatorName || '',
+    elevatorName: elevatorDisplayName(el),
     elevatorCode: el.elevatorCode || '',
     workType: o.workType,
     workTypeCode: o.workTypeCode,
@@ -1022,7 +1026,7 @@ function listInspects() {
     }
     return {
       elevatorId: el.id,
-      elevatorName: el.elevatorName,
+      elevatorName: elevatorDisplayName(el),
       elevatorCode: el.elevatorCode,
       category: el.category || '',
       nextCheckDate: el.nextCheckDate || '',

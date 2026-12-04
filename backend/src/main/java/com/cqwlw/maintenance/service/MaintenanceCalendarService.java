@@ -154,7 +154,7 @@ public class MaintenanceCalendarService {
                 row.put("date", d.toString());
                 row.put("elevatorId", el.id);
                 row.put("elevatorCode", el.elevatorCode);
-                row.put("elevatorName", el.elevatorName);
+                row.put("elevatorName", el.displayName());
                 row.put("projectName", el.projectName);
                 row.put("location", el.location);
                 row.put("anchorDate", anchor.toString());

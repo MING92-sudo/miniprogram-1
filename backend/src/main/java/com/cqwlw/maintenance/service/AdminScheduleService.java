@@ -225,7 +225,7 @@ public class AdminScheduleService {
         p.orderId = o.id;
         planMapper.updateById(p);
 
-        notify(el, "人工派单通知", el.elevatorName + " " + o.workType + " 已排班（计划 "
+        notify(el, "人工派单通知", el.displayName() + " " + o.workType + " 已排班（计划 "
                 + date + "），维保人员 " + principal.name + "，请按时扫码签到。");
 
         Map<String, Object> out = new LinkedHashMap<>();
@@ -438,7 +438,7 @@ public class AdminScheduleService {
         }
         Long active = orderMapper.selectCount(q);
         if (active != null && active > 0) {
-            throw new BizException(1007, "配置冲突：" + el.elevatorName + " 已有未完成工单，一次只派一单");
+            throw new BizException(1007, "配置冲突：" + el.displayName() + " 已有未完成工单，一次只派一单");
         }
     }
 
@@ -485,7 +485,7 @@ public class AdminScheduleService {
     private Map<String, Object> skip(Elevator el, String reason) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("elevatorCode", el.elevatorCode);
-        m.put("elevatorName", el.elevatorName);
+        m.put("elevatorName", el.displayName());
         m.put("reason", reason);
         return m;
     }
@@ -500,7 +500,7 @@ public class AdminScheduleService {
         m.put("id", p.id);
         m.put("elevatorId", p.elevatorId);
         m.put("elevatorCode", el == null ? "" : nz(el.elevatorCode));
-        m.put("elevatorName", el == null ? "" : nz(el.elevatorName));
+        m.put("elevatorName", el == null ? "" : nz(el.displayName()));
         m.put("useUnitName", uu == null ? "" : nz(uu.unitName));
         m.put("planDate", TimeUtil.formatDate(p.planDate));
         m.put("workTypeCode", nz(p.workTypeCode));
@@ -537,7 +537,7 @@ public class AdminScheduleService {
 
     private String planElevatorName(MaintainPlan p) {
         Elevator el = elevatorMapper.selectById(p.elevatorId);
-        return el == null ? "" : nz(el.elevatorName);
+        return el == null ? "" : nz(el.displayName());
     }
 
     private static boolean notBlank(String s) {

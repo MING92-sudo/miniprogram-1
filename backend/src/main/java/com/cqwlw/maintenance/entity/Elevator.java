@@ -16,7 +16,6 @@ public class Elevator {
     @TableId
     public String id;
     public String elevatorCode;
-    public String elevatorName;
     public String projectId;
     public String projectName;
     public String regionId;
@@ -66,4 +65,8 @@ public class Elevator {
     public String assistantName;
     public String assistantPlatformId;
     public LocalDateTime lastMaintenanceAt;
+    /** 展示名：单位内编号，兜底电梯编码 */
+    public String displayName() {
+        return insideNumber == null || insideNumber.isBlank() ? elevatorCode : insideNumber;
+    }
 }

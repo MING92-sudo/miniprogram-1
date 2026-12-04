@@ -139,6 +139,9 @@ async function runAuthCases(ctx) {
   record('临时令牌 GET /home/summary', await get('/home/summary', tmp.token), 'ok')
   record('POST /auth/logout', await post('/auth/logout', {}, tmp.token), 'ok')
   record('登出后旧令牌 → 401', await get('/home/summary', tmp.token), 401)
+
+  // 上面的重复登录会踢掉预登录的 worker 会话，重建以供后续套件（C17/C21）使用
+  ctx.tokens.worker = (await login(accounts.worker.phone, accounts.worker.password)).token
 }
 
 module.exports = { runAuthCases }

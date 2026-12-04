@@ -375,12 +375,11 @@ class AdminArchiveServiceTest {
         Elevator el = new Elevator();
         el.id = "el_9";
         el.elevatorCode = "EM-1";
-        el.elevatorName = "测试梯";
         el.lng = new java.math.BigDecimal("106.1");
         el.lat = new java.math.BigDecimal("29.2");
         when(elevatorMapper.selectById("el_9")).thenReturn(el);
 
-        service.updateElevator("el_9", Map.of("elevatorName", "测试梯", "lng", "", "lat", ""));
+        service.updateElevator("el_9", Map.of("lng", "", "lat", ""));
         verify(elevatorMapper).update(isNull(), any(LambdaUpdateWrapper.class));
     }
 
@@ -407,7 +406,6 @@ class AdminArchiveServiceTest {
         Elevator elevator = new Elevator();
         elevator.id = "el_clear_tx";
         elevator.elevatorCode = "EM-CLEAR-TX";
-        elevator.elevatorName = "原名称";
         when(elevatorMapper.selectById(elevator.id)).thenReturn(elevator);
         when(elevatorMapper.update(isNull(), any(LambdaUpdateWrapper.class)))
                 .thenThrow(new IllegalStateException("clear failed"));
@@ -415,7 +413,7 @@ class AdminArchiveServiceTest {
         AdminArchiveService proxy = transactionalProxy(transactionManager);
 
         assertThrows(IllegalStateException.class, () -> proxy.updateElevator(elevator.id,
-                Map.of("elevatorName", "新名称", "lng", "", "lat", "")));
+                Map.of("lng", "", "lat", "")));
 
         verify(elevatorMapper).updateById(elevator);
         verifyRollback(transactionManager);
@@ -440,7 +438,6 @@ class AdminArchiveServiceTest {
         Elevator el = new Elevator();
         el.id = "el_9";
         el.elevatorCode = "EM-1";
-        el.elevatorName = "测试梯";
         when(elevatorMapper.selectById("el_9")).thenReturn(el);
 
         BizException e = assertThrows(BizException.class,
@@ -456,7 +453,6 @@ class AdminArchiveServiceTest {
         Elevator el = new Elevator();
         el.id = "el_9";
         el.elevatorCode = "EM-1";
-        el.elevatorName = "测试梯";
         when(elevatorMapper.selectById("el_9")).thenReturn(el);
 
         BizException badLng = assertThrows(BizException.class,
@@ -476,7 +472,6 @@ class AdminArchiveServiceTest {
         Elevator el = new Elevator();
         el.id = "el_9";
         el.elevatorCode = "EM-1";
-        el.elevatorName = "测试梯";
         when(elevatorMapper.selectById("el_9")).thenReturn(el);
 
         BizException e = assertThrows(BizException.class,
@@ -512,7 +507,6 @@ class AdminArchiveServiceTest {
         Elevator el = new Elevator();
         el.id = "el_9";
         el.elevatorCode = "EM-1";
-        el.elevatorName = "测试梯";
         when(elevatorMapper.selectById("el_9")).thenReturn(el);
 
         service.updateElevator("el_9", Map.of("status", "INACTIVE"));

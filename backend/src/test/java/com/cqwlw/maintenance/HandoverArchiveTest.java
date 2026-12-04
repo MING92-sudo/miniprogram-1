@@ -83,7 +83,6 @@ class HandoverArchiveTest {
         o.id = id;
         o.projectName = "渝北区某项目";
         o.elevatorCode = "EM-001";
-        o.elevatorName = "1号楼客梯";
         o.category = "曳引与强制驱动电梯";
         o.regCode = "REG-001";
         o.deviceCode = "DEV-001";
@@ -123,7 +122,7 @@ class HandoverArchiveTest {
         assertNull(el.workerName, "归档建梯不写主维保绑定（区域抢单池 D2/M6）");
         assertNull(el.workerPlatformId, "归档建梯不写主维保平台ID（区域抢单池 D2/M6）");
         assertEquals("EM-001", el.elevatorCode);
-        assertEquals("1号楼客梯", el.elevatorName);
+        assertEquals("KT-01", el.insideNumber, "归档建梯承接移交单单位内编号");
         assertEquals("曳引与强制驱动电梯", el.category);
         assertEquals("HM", el.workTypeCode);
         assertEquals("渝北区某项目", el.projectName);
@@ -226,7 +225,7 @@ class HandoverArchiveTest {
 
         Elevator el = new Elevator();
         el.id = "el_archived";
-        el.elevatorName = "1号楼客梯";
+        el.insideNumber = "KT-01";
         el.workTypeCode = "HM";
         el.workerName = "李工";
         el.workerPlatformId = "pid_li";

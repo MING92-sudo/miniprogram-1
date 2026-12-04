@@ -20,7 +20,8 @@ const colors = {
 /** 单次 HTTP 调用。返回 { http, code, message, data, ms, text } */
 async function call(method, path, opts = {}) {
   const { token, body, headers = {}, timeout = 20000 } = opts
-  const h = { 'Content-Type': 'application/json', ...headers }
+  const isForm = body instanceof FormData
+  const h = isForm ? { ...headers } : { 'Content-Type': 'application/json', ...headers }
   if (token) h.Authorization = 'Bearer ' + token
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), timeout)
@@ -29,7 +30,7 @@ async function call(method, path, opts = {}) {
     const res = await fetch(BASE + path, {
       method,
       headers: h,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: isForm ? body : body === undefined ? undefined : JSON.stringify(body),
       signal: ctrl.signal
     })
     const text = await res.text()
@@ -62,6 +63,7 @@ async function call(method, path, opts = {}) {
 }
 
 const get = (p, t, o = {}) => call('GET', p, { token: t, ...o })
+const postForm = (p, fd, t, o = {}) => call('POST', p, { token: t, body: fd, ...o })
 const post = (p, b, t, o = {}) => call('POST', p, { token: t, body: b === undefined ? {} : b, ...o })
 const put = (p, b, t, o = {}) => call('PUT', p, { token: t, body: b === undefined ? {} : b, ...o })
 const del = (p, t, o = {}) => call('DELETE', p, { token: t, ...o })
@@ -170,6 +172,7 @@ module.exports = {
   call,
   get,
   post,
+  postForm,
   put,
   del,
   patch,

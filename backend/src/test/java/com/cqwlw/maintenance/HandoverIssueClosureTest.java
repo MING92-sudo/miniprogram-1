@@ -101,7 +101,6 @@ class HandoverIssueClosureTest {
         when(orderMapper.selectById(ORDER)).thenReturn(order(true));
         Elevator el = new Elevator();
         el.id = "el_1";
-        el.elevatorName = "1号楼客梯";
         el.elevatorCode = "EM-001";
         el.deviceCode = "DT-CQ-2024-001";
         el.regCode = "TSCQ5001120001";

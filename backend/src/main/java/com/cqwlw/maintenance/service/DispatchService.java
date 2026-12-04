@@ -186,7 +186,7 @@ public class DispatchService {
         Message msg = new Message();
         msg.id = Ids.next("msg");
         msg.title = msgTitle;
-        msg.content = el.elevatorName + " " + o.workType + msgReason
+        msg.content = el.displayName() + " " + o.workType + msgReason
                 + "，已发布到区域池，请同区域维保员到场签到接单。";
         msg.createdAt = TimeUtil.now();
         msg.readFlag = false;
@@ -246,7 +246,7 @@ public class DispatchService {
             Map<String, Object> row = new java.util.LinkedHashMap<>();
             row.put("elevatorId", el.id);
             row.put("elevatorCode", el.elevatorCode);
-            row.put("elevatorName", el.elevatorName);
+            row.put("elevatorName", el.displayName());
             row.put("projectId", el.projectId);
             row.put("projectName", el.projectName);
             row.put("regionId", el.regionId);

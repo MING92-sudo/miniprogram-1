@@ -347,7 +347,7 @@ public class AdminService {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("id", e.id);
                     m.put("elevatorCode", nz(e.elevatorCode));
-                    m.put("elevatorName", nz(e.elevatorName));
+                    m.put("elevatorName", nz(e.displayName()));
                     return m;
                 }).toList();
 
@@ -383,7 +383,7 @@ public class AdminService {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("id", e.id);
                     m.put("elevatorCode", e.elevatorCode == null ? "" : e.elevatorCode);
-                    m.put("elevatorName", e.elevatorName == null ? "" : e.elevatorName);
+                    m.put("elevatorName", nz(e.displayName()));
                     m.put("specialType", e.specialType);
                     return m;
                 }).toList();

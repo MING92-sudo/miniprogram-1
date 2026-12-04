@@ -170,7 +170,6 @@ class WorkOrderListSqlPageTest {
         Elevator e = new Elevator();
         e.id = id;
         e.elevatorCode = "EM-" + id;
-        e.elevatorName = "测试梯";
         e.regCode = "REG-9";
         return e;
     }

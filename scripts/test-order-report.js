@@ -7,8 +7,8 @@ const Module = require('module')
 const root = path.resolve(__dirname, '..')
 const pagePath = path.join(root, 'pages/order/report/index.js')
 const ownElevators = [
-  { id: 'el_1', elevatorCode: 'EL-001', elevatorName: '1 栋客梯', projectName: '启元小区' },
-  { id: 'el_2', elevatorCode: 'EL-002', elevatorName: '2 栋客梯', projectName: '启元小区' }
+  { id: 'el_1', elevatorCode: 'EL-001', insideNumber: '1 栋客梯', projectName: '启元小区' },
+  { id: 'el_2', elevatorCode: 'EL-002', insideNumber: '2 栋客梯', projectName: '启元小区' }
 ]
 let definition
 let loadCalls = 0

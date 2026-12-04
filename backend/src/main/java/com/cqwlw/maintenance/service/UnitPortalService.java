@@ -62,7 +62,7 @@ public class UnitPortalService {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", el.id);
             m.put("elevatorCode", el.elevatorCode);
-            m.put("elevatorName", el.elevatorName);
+            m.put("elevatorName", el.displayName());
             m.put("projectName", el.projectName);
             m.put("location", el.location);
             m.put("insideNumber", el.insideNumber);
@@ -150,8 +150,9 @@ public class UnitPortalService {
         // 电梯名 map 仅由本单位在保档案建成（他单位/停用同码电梯不进入，数据域较旧 codes 重查更严格）；
         Map<String, String> elevatorNames = new LinkedHashMap<>();
         for (Elevator el : own) {
-            if (el.elevatorCode != null && el.elevatorName != null && !el.elevatorName.isBlank()) {
-                elevatorNames.putIfAbsent(el.elevatorCode, el.elevatorName);
+            String name = el.displayName();
+            if (el.elevatorCode != null && name != null && !name.isBlank()) {
+                elevatorNames.putIfAbsent(el.elevatorCode, name);
             }
         }
         List<Map<String, Object>> out = new ArrayList<>();

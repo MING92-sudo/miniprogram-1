@@ -39,7 +39,6 @@ public class HandoverOrder {
     public String confirmedByName;
     public LocalDateTime confirmedAt;
     public String elevatorCode;
-    public String elevatorName;
     public String category;
     public String location;
     public String regCode;
@@ -68,4 +67,8 @@ public class HandoverOrder {
     public String voidById;
     public String voidByName;
     public LocalDateTime voidedAt;
+    /** 展示名：单位内编号，兜底电梯编码 */
+    public String displayName() {
+        return insideNumber == null || insideNumber.isBlank() ? elevatorCode : insideNumber;
+    }
 }

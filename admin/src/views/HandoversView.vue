@@ -17,7 +17,7 @@
         </template>
         <template #cell-elevatorCode="{ row }">
           <span class="mono f12">{{ row.elevatorCode || '—' }}</span>
-          <div class="cell-2">{{ row.elevatorName || '' }}</div>
+          <div class="cell-2">{{ row.insideNumber || row.elevatorCode || '' }}</div>
         </template>
         <template #cell-createdAt="{ value }"><span class="mono f12">{{ fmtTime(value) }}</span></template>
         <template #cell-status="{ value }"><StatusTag :status="value" :label="hoStatusLabel(value)" /></template>
@@ -49,7 +49,7 @@
           <div class="sec-t"><svg class="ic" aria-hidden="true"><use href="#i-building" /></svg>单据信息</div>
           <div class="kv-grid">
             <div class="kv"><span class="k">设备码</span><span class="v mono">{{ detail.elevatorCode || '—' }}</span></div>
-            <div class="kv"><span class="k">梯号</span><span class="v">{{ detail.elevatorName || '—' }}</span></div>
+            <div class="kv"><span class="k">梯号（单位内编号）</span><span class="v">{{ detail.insideNumber || detail.elevatorCode || '—' }}</span></div>
             <div class="kv"><span class="k">品种</span><span class="v">{{ detail.category || '—' }}</span></div>
             <div class="kv"><span class="k">安装地址</span><span class="v">{{ detail.location || '—' }}</span></div>
             <div class="kv"><span class="k">安装竣工日期</span><span class="v mono">{{ detail.installCompleteDate || '—' }}</span></div>
@@ -253,7 +253,7 @@
             <FormField label="项目名称" required :error="createErr.projectName"><input v-model="createModel.projectName" class="ctl" placeholder="如：江北城三期" /></FormField>
             <FormField label="使用单位" required><select v-model="createModel.useUnitId" class="ctl"><option value="">请选择使用单位档案</option><option v-for="u in useUnits" :key="u.id" :value="u.id">{{ u.unitName }}</option></select></FormField>
             <FormField label="厂家出厂编号" required hint="归档时用于 2.7 查询"><input v-model="createModel.factoryNumber" class="ctl mono" /></FormField>
-            <FormField label="单位内编号" required><input v-model="createModel.insideNumber" class="ctl mono" placeholder="如：KT-01" /></FormField>
+            <FormField label="单位内编号" required hint="归档后即台账中的电梯名称"><input v-model="createModel.insideNumber" class="ctl mono" placeholder="如：KT-01" /></FormField>
             <FormField label="电梯编码（可空，归档回填）"><input v-model="createModel.elevatorCode" class="ctl mono" placeholder="未注册可留空" /></FormField>
             <FormField label="注册代码（可空，归档回填）"><input v-model="createModel.regCode" class="ctl mono" placeholder="未注册可留空" /></FormField>
             <FormField label="设备代码（可空，归档回填）"><input v-model="createModel.deviceCode" class="ctl mono" placeholder="未获取可留空" /></FormField>
@@ -262,8 +262,7 @@
         <section class="draft-col">
           <h4>设备档案</h4>
           <div class="form-grid">
-            <FormField label="电梯名称"><input v-model="createModel.elevatorName" class="ctl" placeholder="如：1# 客梯" /></FormField>
-            <FormField label="电梯品种"><input v-model="createModel.category" class="ctl" placeholder="如：曳引与强制驱动电梯" /></FormField>
+            <FormField label="电梯品种"><select v-model="createModel.category" class="ctl"><option value="">请选择电梯品种</option><option v-for="c in categories" :key="c" :value="c">{{ c }}</option></select></FormField>
             <FormField label="安装地址"><input v-model="createModel.location" class="ctl" /></FormField>
             <FormField label="型号"><input v-model="createModel.model" class="ctl" /></FormField>
             <FormField label="品牌"><input v-model="createModel.brand" class="ctl" /></FormField>
@@ -509,10 +508,11 @@ async function loadEmployees() {
 onMounted(() => { loadList(); loadEmployees(); loadElevatorOptions() })
 
 // ── 移交单起草（handover:create=INST_PM/PLATFORM_ADMIN）──
+const categories = ['曳引与强制驱动电梯', '液压驱动电梯', '杂物电梯', '自动扶梯与自动人行道']
 function emptyCreateModel() {
   return {
     projectName: '', useUnitId: '', factoryNumber: '', insideNumber: '',
-    elevatorCode: '', regCode: '', deviceCode: '', elevatorName: '', category: '', location: '',
+    elevatorCode: '', regCode: '', deviceCode: '', category: '', location: '',
     model: '', brand: '', manufacturer: '', driveMode: '', ratedLoad: '', ratedLoadUnit: 'kg',
     ratedSpeed: '', ratedSpeedUnit: 'm/s', stationsDoors: '', workTypeCode: 'HM',
     supervisionPassDate: '', installCompleteDate: '', installUnitName: '', specialType: ''

@@ -244,9 +244,8 @@ public class WorkOrderService {
         if (keyword != null && !keyword.isEmpty()) {
             String k = escapeLikeLiteral(keyword.toLowerCase());
             List<Elevator> matches = elevatorMapper.selectList(new LambdaQueryWrapper<Elevator>()
-                    .and(x -> x.like(Elevator::getElevatorName, k).or().like(Elevator::getElevatorCode, k)
-                            .or().like(Elevator::getDeviceCode, k).or().like(Elevator::getRegCode, k)
-                            .or().like(Elevator::getInsideNumber, k)));
+                    .and(x -> x.like(Elevator::getInsideNumber, k).or().like(Elevator::getElevatorCode, k)
+                            .or().like(Elevator::getDeviceCode, k).or().like(Elevator::getRegCode, k)));
             Set<String> elevatorIds = new java.util.LinkedHashSet<>();
             for (Elevator el : matches == null ? List.<Elevator>of() : matches) {
                 if (el != null && el.id != null) {
@@ -806,7 +805,7 @@ public class WorkOrderService {
                 "checklistId", o.id,
                 "workTypeCode", nz(o.workTypeCode),
                 "workType", nz(o.workType),
-                "elevatorName", el == null ? "" : nz(el.elevatorName),
+                "elevatorName", el == null ? "" : nz(el.displayName()),
                 "projectName", el == null ? "" : nz(el.projectName),
                 "items", items(o));
     }
@@ -1035,7 +1034,7 @@ public class WorkOrderService {
 
         MaintainRecord r = new MaintainRecord();
         r.id = Ids.next("ur");
-        r.elevatorName = el == null ? "" : el.elevatorName;
+        r.elevatorName = el == null ? "" : el.displayName();
         r.elevatorCode = el == null ? "" : el.elevatorCode;
         r.workType = o.workType;
         r.workTypeCode = o.workTypeCode;
@@ -1286,7 +1285,7 @@ public class WorkOrderService {
                 }
             }
         } else {
-            m.put("elevatorName", el == null ? "" : nz(el.elevatorName));
+            m.put("elevatorName", el == null ? "" : nz(el.displayName()));
             m.put("elevatorCode", el == null ? "" : nz(el.elevatorCode));
             m.put("deviceCode", el == null ? "" : nz(el.deviceCode));
             m.put("regCode", el == null ? "" : nz(el.regCode));
@@ -1301,7 +1300,7 @@ public class WorkOrderService {
         Map<String, Object> e = new LinkedHashMap<>();
         e.put("id", el.id);
         e.put("elevatorCode", el.elevatorCode);
-        e.put("elevatorName", el.elevatorName);
+        e.put("elevatorName", el.displayName());
         e.put("location", el.location);
         e.put("regCode", el.regCode);
         e.put("deviceCode", el.deviceCode);

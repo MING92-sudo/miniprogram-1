@@ -669,7 +669,7 @@ public class DirectoryService {
                     ? "" : names.getOrDefault(dispatchId, dispatchId));
             v.put("companyName", comp == null || comp.name == null ? "" : comp.name);
             Elevator el = elevators.get(String.valueOf(v.get("elevatorCode")));
-            v.put("elevatorName", el == null || el.elevatorName == null ? "" : el.elevatorName);
+            v.put("elevatorName", el == null || el.displayName() == null ? "" : el.displayName());
             v.put("useUnitName", el == null || el.useUnitId == null ? "" : unitNames.getOrDefault(el.useUnitId, ""));
             v.put("regCode", el == null || el.regCode == null ? "" : el.regCode);
             v.put("model", el == null || el.model == null ? "" : el.model);
@@ -875,7 +875,7 @@ public class DirectoryService {
             }
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("elevatorId", el.id);
-            m.put("elevatorName", el.elevatorName);
+            m.put("elevatorName", el.displayName());
             m.put("elevatorCode", el.elevatorCode);
             m.put("category", el.category == null ? "" : el.category);
             m.put("nextCheckDate", TimeUtil.formatDate(el.nextCheckDate));

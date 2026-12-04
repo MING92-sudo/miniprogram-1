@@ -6,7 +6,7 @@ const now = Date.now()
 // 场景：同一项目（uu_1）6 台电梯同日到期（maintenance 里随意填了历史绑定字段——派单链路不再读取）→ 到期一次性全部派单，计划时间统一为当日 09:00:00，工单不带人、落 regionId 快照。
 for (let i = 1; i <= 6; i++) {
   d.db.elevators.push({
-    id: 'vt_' + i, elevatorCode: 'VT-' + i, elevatorName: '验证梯-' + i, useUnitId: 'uu_1', category: '曳引与强制驱动电梯',
+    id: 'vt_' + i, elevatorCode: 'VT-' + i, insideNumber: '验证梯-' + i, useUnitId: 'uu_1', category: '曳引与强制驱动电梯',
     regionId: 'rg_pool',
     maintenance: {
       intervalDays: 15, workerName: '李强', workerPhone: '13800000004',
@@ -20,7 +20,7 @@ const created = d.ensureDueOrders().filter(function (o) { return o.elevatorId.in
 console.log('== 同项目 6 台电梯同日到期，发布到区域池 ==')
 created.forEach(function (o) {
   const el = d.getElevator(o.elevatorId) || {}
-  console.log('  ' + (el.elevatorName || o.elevatorId) + '  →  ' + o.planTime + '  区域:' + o.regionId + '  认领人:' + (o.workerName || '（待接单）') + '  清单:' + o.checklist.length + '项')
+  console.log('  ' + (el.insideNumber || o.elevatorId) + '  →  ' + o.planTime + '  区域:' + o.regionId + '  认领人:' + (o.workerName || '（待接单）') + '  清单:' + o.checklist.length + '项')
 })
 const today = formatTime().slice(0, 10)
 const t1 = created.filter(function (o) { return o.planTime.slice(0, 10) === today })

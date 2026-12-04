@@ -168,7 +168,6 @@ public class HandoverService {
         o.initiatorId = trimToNull(str(body, "initiatorId"));
         o.initiatorName = trimToNull(str(body, "initiatorName"));
         o.elevatorCode = trimToNull(str(body, "elevatorCode"));
-        o.elevatorName = trimToNull(str(body, "elevatorName"));
         o.category = trimToNull(str(body, "category"));
         o.location = trimToNull(str(body, "location"));
         o.regCode = trimToNull(str(body, "regCode"));
@@ -388,7 +387,6 @@ public class HandoverService {
         Elevator el = new Elevator();
         el.id = Ids.next("el");
         el.elevatorCode = order.elevatorCode;
-        el.elevatorName = order.elevatorName;
         el.category = order.category;
         el.location = order.location;
         el.regCode = order.regCode;
@@ -414,10 +412,6 @@ public class HandoverService {
         el.archiveSource = 1;
         el.handoverAt = TimeUtil.now();
         archiveSupport.enrich(order, el);
-        if (el.elevatorName == null || el.elevatorName.isBlank()) {
-            el.elevatorName = el.insideNumber == null || el.insideNumber.isBlank()
-                    ? el.elevatorCode : el.insideNumber;
-        }
         DeviceProfileValidator.requireForCreate(el);
         // 首保工单进入区域池，不绑定维保人员。
         elevatorMapper.insert(el);

@@ -45,7 +45,7 @@ class UnitPortalServiceTest {
         Elevator el = new Elevator();
         el.id = id;
         el.elevatorCode = code;
-        el.elevatorName = code + " 梯";
+        el.insideNumber = code + " 梯";
         el.useUnitId = useUnitId;
         el.workerPlatformId = workerPlatformId;
         return el;
@@ -105,7 +105,7 @@ class UnitPortalServiceTest {
     @Test
     void faultsCarryElevatorNameFromBatchJoin() {
         Elevator nameless = elevator("el_2", "EM-2", "uu_1", null);
-        nameless.elevatorName = null; // 档案缺名：投影回退设备码
+        nameless.insideNumber = null; // 档案缺单位内编号：投影回退设备码
         when(elevatorMapper.selectList(any())).thenReturn(List.of(
                 elevator("el_1", "EM-1", "uu_1", null),
                 nameless,

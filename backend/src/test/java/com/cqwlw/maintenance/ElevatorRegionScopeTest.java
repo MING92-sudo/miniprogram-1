@@ -69,7 +69,7 @@ class ElevatorRegionScopeTest {
         Elevator el = new Elevator();
         el.id = id;
         el.elevatorCode = "CQ-" + id;
-        el.elevatorName = "验证梯 " + id;
+        el.insideNumber = "验证梯 " + id;
         el.regionId = regionId;
         return el;
     }

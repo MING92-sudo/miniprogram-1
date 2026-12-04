@@ -55,7 +55,7 @@ function withTimeout(p, ms, label) {
   const created = await mp.evaluate(async () => {
     const h = require('services/handover.js')
     try {
-      const o = await h.initHandover({ elevatorCode: 'EM-2024-002', elevatorName: '世纪大厦 2# 客梯', projectName: '世纪大厦', workTypeCode: 'HM' })
+      const o = await h.initHandover({ elevatorCode: 'EM-2024-002', insideNumber: 'KT-02', projectName: '世纪大厦', workTypeCode: 'HM' })
       return { id: o.id, status: o.status }
     } catch (e) { return { err: String(e && e.message) } }
   })

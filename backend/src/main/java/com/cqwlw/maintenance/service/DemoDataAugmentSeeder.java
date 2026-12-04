@@ -247,7 +247,6 @@ public class DemoDataAugmentSeeder implements ApplicationRunner {
         ho.status = "RECTIFYING";
         ho.projectName = el.projectName != null ? el.projectName : "演示项目";
         ho.elevatorCode = el.elevatorCode;
-        ho.elevatorName = el.elevatorName != null ? el.elevatorName : "演示电梯";
         ho.category = el.category != null ? el.category : "曳引与强制驱动电梯";
         ho.location = el.location;
         ho.installCompleteDate = LocalDate.now(TimeUtil.ZONE).minusDays(20).toString();

@@ -127,7 +127,6 @@ async function runFlowCases(ctx) {
         registrationCode: `REG${stamp}`,
         insideNumber: `E2E-${stamp}`,
         factoryNumber: `FAC${stamp}`,
-        elevatorName: `E2E电梯${stamp}`,
         useUnitId: f1.unitId,
         workTypeCode: 'HM',
         projectName: `E2E项目${stamp}`

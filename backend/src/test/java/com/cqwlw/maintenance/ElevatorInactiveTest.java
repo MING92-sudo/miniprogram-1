@@ -40,7 +40,7 @@ class ElevatorInactiveTest {
         Elevator el = new Elevator();
         el.id = id;
         el.elevatorCode = "CQ-" + id;
-        el.elevatorName = "验证梯 " + id;
+        el.insideNumber = "验证梯 " + id;
         el.category = "曳引驱动乘客电梯";
         el.workTypeCode = "HM";
         el.intervalDays = 15;
@@ -185,7 +185,7 @@ class ElevatorInactiveTest {
     }
 
     @Test
-    void updateLocalSavesFieldsAndSyncsElevatorName() {
+    void updateLocalSavesFields() {
         initElevatorTableInfo();
         ElevatorMapper elevatorMapper = mock(ElevatorMapper.class);
         EmployeeScopeService scopeService = mock(EmployeeScopeService.class);
@@ -206,7 +206,6 @@ class ElevatorInactiveTest {
         verify(elevatorMapper).update(isNull(), cap.capture());
         String sql = cap.getValue().getSqlSet();
         assertTrue(sql.contains("project_name"), "应更新项目名称");
-        assertTrue(sql.contains("elevator_name"), "项目名称变更应同步电梯名称（电梯名称=项目名称合并）");
         assertTrue(sql.contains("location"), "安装地址（address）应映射落库到 location");
     }
 

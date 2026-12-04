@@ -140,7 +140,7 @@ public class ElevatorService {
     private Map<String, Object> mapRow(Elevator el, String maintUnitName) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", el.id);
-        m.put("elevatorName", el.elevatorName);
+        m.put("elevatorName", el.displayName());
         m.put("elevatorCode", el.elevatorCode);
         m.put("deviceCode", el.deviceCode);
         m.put("regCode", el.regCode);
@@ -174,7 +174,7 @@ public class ElevatorService {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", el.id);
         m.put("elevatorCode", el.elevatorCode);
-        m.put("elevatorName", el.elevatorName);
+        m.put("elevatorName", el.displayName());
         m.put("projectId", nz(el.projectId));
         m.put("projectName", nz(el.projectName));
         m.put("location", nz(el.location));
@@ -251,7 +251,7 @@ public class ElevatorService {
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("elevatorId", el.id);
-        out.put("elevatorName", el.elevatorName);
+        out.put("elevatorName", el.displayName());
         out.put("category", nz(el.category));
         out.put("insideNumber", nz(el.insideNumber));
         out.put("model", nz(el.model));
@@ -429,7 +429,7 @@ public class ElevatorService {
             if (v.isEmpty()) {
                 throw new BizException(422, "项目名称不能为空");
             }
-            uw.set(Elevator::getProjectName, v).set(Elevator::getElevatorName, v);
+            uw.set(Elevator::getProjectName, v);
             any = true;
         }
         if (body != null && body.containsKey("address")) {

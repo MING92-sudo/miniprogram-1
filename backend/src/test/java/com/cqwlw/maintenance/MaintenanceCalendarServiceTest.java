@@ -54,7 +54,7 @@ class MaintenanceCalendarServiceTest {
         Elevator el = new Elevator();
         el.id = "el_1";
         el.elevatorCode = "EM-2026-001";
-        el.elevatorName = "锦绣花园 1# 梯";
+        el.insideNumber = "锦绣花园 1# 梯";
         el.workerPlatformId = "wp_1";
         when(elevatorMapper.selectList(any())).thenReturn(List.of(el));
 
@@ -104,7 +104,7 @@ class MaintenanceCalendarServiceTest {
         Elevator el = new Elevator();
         el.id = "el_2";
         el.elevatorCode = "EM-2026-002";
-        el.elevatorName = "新直建梯";
+        el.insideNumber = "新直建梯";
         el.workerPlatformId = "wp_1";
         el.intervalDays = 15;
         el.lastMaintenanceAt = LocalDateTime.of(2026, 1, 1, 0, 0);
@@ -134,7 +134,7 @@ class MaintenanceCalendarServiceTest {
         Elevator el = new Elevator();
         el.id = "el_1";
         el.elevatorCode = "EM-2026-001";
-        el.elevatorName = "锦绣花园 1# 梯";
+        el.insideNumber = "锦绣花园 1# 梯";
         el.workerPlatformId = "wp_1";
         when(elevatorMapper.selectList(any())).thenReturn(List.of(el));
 

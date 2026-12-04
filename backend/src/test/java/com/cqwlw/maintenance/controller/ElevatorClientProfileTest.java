@@ -50,7 +50,7 @@ class ElevatorClientProfileTest {
         Elevator el = new Elevator();
         el.id = id;
         el.useUnitId = useUnitId;
-        el.elevatorName = "验证梯 " + id;
+        el.insideNumber = "验证梯 " + id;
         el.elevatorCode = "CQ-" + id;
         el.workerPlatformId = workerPlatformId;
         return el;

@@ -98,7 +98,7 @@ class AdminScheduleServiceTest {
         Elevator el = new Elevator();
         el.id = id;
         el.elevatorCode = code;
-        el.elevatorName = "电梯" + code;
+        el.insideNumber = "电梯" + code;
         el.useUnitId = "uu_" + id;
         el.category = "曳引与强制驱动电梯";
         el.workTypeCode = "HM";

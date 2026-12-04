@@ -1,7 +1,7 @@
 'use strict'
 /** 判据：不得出现 5xx / 网络错误； */
 
-const { get, post, put, del, patch, record, suite, assert, assertEq, call, login, colors } = require('./lib')
+const { get, post, postForm, put, del, patch, record, suite, assert, assertEq, call, login, colors } = require('./lib')
 const { seed, accounts } = require('./seed')
 
 /** 令牌健康探针：在套件边界确认 admin 令牌仍有效，便于定位「中途 401」 */
@@ -18,6 +18,7 @@ async function runSmokeCases(ctx) {
   const T = ctx.tokens
   const admin = T.admin
   const tech = T.maintTech
+  const worker = T.worker
   const client = T.clientAdmin
   const tmp = ctx.tmp
 
@@ -52,7 +53,6 @@ async function runSmokeCases(ctx) {
       registrationCode: 'REG-E2E-001',
       insideNumber: 'E2E-1',
       factoryNumber: 'FAC-E2E-001',
-      elevatorName: 'E2E测试电梯',
       useUnitId: tmp.unitId || seed.useUnits.uu1,
       projectName: 'E2E测试项目'
     }, admin)
@@ -75,7 +75,7 @@ async function runSmokeCases(ctx) {
     record('POST /employees/{id}/reset-password', await post(`/employees/${tmp.employeeId}/reset-password`, {}, admin), 'ok')
   }
   if (tmp.elevatorId) {
-    record('PUT /elevators/{id}', await put(`/elevators/${tmp.elevatorId}`, { elevatorName: 'E2E测试电梯改名' }, admin), 'ok')
+    record('PUT /elevators/{id}', await put(`/elevators/${tmp.elevatorId}`, { insideNumber: 'E2E测试电梯改名' }, admin), 'ok')
     record('POST /elevators/{id}/qrcode', await post(`/elevators/${tmp.elevatorId}/qrcode`, {}, admin), 'any')
   }
   record('POST /elevators/batch-geo', await post('/elevators/batch-geo', { elevatorIds: [seed.elevators.el1] }, admin), 'any')
@@ -159,8 +159,11 @@ async function runSmokeCases(ctx) {
   await probe(ctx, 'C6')
   // ══════════ 6. Contract / ContractLedger ══════════
   suite('C6. 维保合同 /contracts')
-  record('GET /contracts', await get('/contracts', admin), 'ok')
-  record('GET /contracts/{id}', await get(`/contracts/${seed.contracts.ct1}`, admin), 'ok')
+  const ctRes = await get('/contracts', admin)
+  record('GET /contracts', ctRes, 'ok')
+  // 合同 ID 由建档动态生成，取列表第一条做详情探测，空库回退 seed 固定 ID
+  const ctId = (Array.isArray(ctRes.data) && ctRes.data[0] && ctRes.data[0].id) || seed.contracts.ct1
+  record('GET /contracts/{id}', await get(`/contracts/${ctId}`, admin), 'ok')
   record('POST /contracts', await post('/contracts', { contractNo: 'E2E-CT-1', useUnitId: seed.useUnits.uu1, startDate: '2026-01-01', endDate: '2027-01-01' }, admin), 'any')
   record('GET /contracts-ledger', await get('/contracts-ledger', admin), 'ok')
 
@@ -220,14 +223,21 @@ async function runSmokeCases(ctx) {
   record('GET /files/{id}（无签名）', await get('/files/none', tech), 'any')
   // multipart 上传用 JSON 探测：应被拒但不是 5xx
   record('POST /files/upload（非 multipart）', await post('/files/upload', {}, tech), 'any')
-  // 客户令牌只有 GET /files/*（时效签名），写上传不在白名单 → 403。
-  record('POST /files/upload（客户令牌越权写）', await post('/files/upload', {}, client), 403)
+  // 客户报修现场照片走同一上传口（AuthInterceptor 白名单放行客户令牌），带合法 multipart 应成功
+  {
+    const fd = new FormData()
+    fd.append('file', new Blob([Buffer.from('89504e470d0a1a0a0000000d494844520000000100000001', 'hex')], { type: 'image/jpeg' }), 'e2e-client.jpg')
+    record('POST /files/upload（客户令牌报修照片）', await postForm('/files/upload', fd, client), 'ok')
+  }
 
   await probe(ctx, 'C12')
   // ══════════ 12. Handover ══════════
   suite('C12. 安装移交 /handovers')
-  record('GET /handovers', await get('/handovers', admin), 'ok')
-  record('GET /handovers/{id}', await get(`/handovers/${seed.handovers.ho1}`, admin), 'ok')
+  const hoRes = await get('/handovers', admin)
+  record('GET /handovers', hoRes, 'ok')
+  // 移交单 ID 动态生成，取列表第一条做详情探测，空库回退 seed 固定 ID
+  const hoId = (hoRes.data && hoRes.data.list && hoRes.data.list[0] && hoRes.data.list[0].id) || seed.handovers.ho1
+  record('GET /handovers/{id}', await get(`/handovers/${hoId}`, admin), 'ok')
   record('POST /handovers', await post('/handovers', { elevatorId: seed.elevators.el1 }, admin), 'any')
   record('POST /handovers/{id}/submit-docs', await post(`/handovers/${seed.handovers.ho1}/submit-docs`, {}, admin), 'any')
   record('POST /handovers/{id}/assign-receiver', await post(`/handovers/${seed.handovers.ho1}/assign-receiver`, { receiverId: seed.employees.instMgr }, admin), 'any')
@@ -290,7 +300,8 @@ async function runSmokeCases(ctx) {
   await probe(ctx, 'C17')
   // ══════════ 17. Record / RegAdmin / Region ══════════
   suite('C17. 记录详情 / 注册上报 / 区域')
-  record('GET /records/{id}', await get(`/records/${seed.records.ur1}`, tech), 'ok')
+  // ur_1/ur_2 主责/配合是 worker 与 worker2（种子归属），按「本人或本班组」不变量用 worker 令牌读
+  record('GET /records/{id}', await get(`/records/${seed.records.ur1}`, worker), 'ok')
   record('GET /reg/upload-logs', await get('/reg/upload-logs', admin), 'ok')
   record('GET /reg/sync-status', await get('/reg/sync-status', admin), 'ok')
   record('GET /regions', await get('/regions', admin), 'ok')
@@ -345,7 +356,10 @@ async function runSmokeCases(ctx) {
   suite('C21. 作业域 /records /work-orders')
   record('POST /records/{id}/amend', await post(`/records/${seed.records.ur1}/amend`, { reason: 'E2E修正' }, tech), 'any')
   record('GET /work-orders', await get('/work-orders', tech), 'ok')
-  record('GET /work-orders/{id}', await get(`/work-orders/${seed.workOrders.wo1}`, tech), 'ok')
+  // wo_1 主责是 worker（种子归属），按「本人工单或本班组工单」不变量用 worker 令牌读；
+  // C20 改角色会使其会话失效，这里内联重登并刷新 ctx 供后续使用
+  ctx.tokens.worker = (await login(accounts.worker.phone, accounts.worker.password)).token
+  record('GET /work-orders/{id}', await get(`/work-orders/${seed.workOrders.wo1}`, ctx.tokens.worker), 'ok')
   record('GET /work-orders/resolve-by-elevator', await get('/work-orders/resolve-by-elevator?elevatorCode=TSCQ5001120001', tech), 'any')
   record('GET /work-orders/{id}/checklist', await get(`/work-orders/${seed.workOrders.wo1}/checklist`, tech), 'any')
   record('POST /work-orders/{id}/checkin', await post(`/work-orders/${seed.workOrders.wo1}/checkin`, { lat: 29.56, lng: 106.55 }, tech), 'any')

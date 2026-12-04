@@ -220,10 +220,8 @@ class AdminArchiveTransactionIntegrationTest {
                 failingMapper(ElevatorMapper.class, "update", 1)));
 
         assertThrows(IllegalStateException.class, () -> service.updateElevator("el_it_update_clear",
-                Map.of("elevatorName", "不应部分更新", "lng", "", "lat", "")));
+                Map.of("lng", "", "lat", "")));
 
-        assertEquals("事务电梯", scalar(
-                "SELECT elevator_name FROM elevator WHERE id = ?", "el_it_update_clear"));
         assertEquals("100.000001", scalar(
                 "SELECT lng FROM elevator WHERE id = ?", "el_it_update_clear").toString());
         assertEquals("20.000001", scalar(
@@ -272,9 +270,9 @@ class AdminArchiveTransactionIntegrationTest {
     }
 
     private static void insertElevator(String id, String code) throws Exception {
-        execute("INSERT INTO elevator (id, elevator_code, elevator_name, lng, lat, geo_status) "
+        execute("INSERT INTO elevator (id, elevator_code, inside_number, lng, lat, geo_status) "
                         + "VALUES (?, ?, ?, ?, ?, ?)",
-                id, code, "事务电梯", "100.000001", "20.000001", "SELF_COLLECTED");
+                id, code, code, "100.000001", "20.000001", "SELF_COLLECTED");
     }
 
     private static Timestamp testTime() {

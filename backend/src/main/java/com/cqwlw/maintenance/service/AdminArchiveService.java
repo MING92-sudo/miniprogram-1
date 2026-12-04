@@ -679,10 +679,6 @@ public class AdminArchiveService {
         applyElevator(el, body);
         DeviceProfileValidator.requireForCreate(el);
         requireUniqueIdentifiers(el);
-        // elevator_name 为库表 NOT NULL：未填项目名称时以单位内编号（梯号）兜底，再退电梯编码
-        if (isBlank(el.elevatorName)) {
-            el.elevatorName = isBlank(el.insideNumber) ? el.elevatorCode : el.insideNumber;
-        }
         // 建档即排期（docs/00 §3.6）：workTypeCode 是定时派单与维保日历的门禁，缺省按半月保纳入排期
         if (isBlank(el.workTypeCode)) {
             el.workTypeCode = "HM";
@@ -715,9 +711,6 @@ public class AdminArchiveService {
             }
         }
         applyElevator(el, body);
-        if (isBlank(el.elevatorName)) {
-            el.elevatorName = isBlank(el.insideNumber) ? nz(el.elevatorCode) : el.insideNumber;
-        }
         elevatorMapper.updateById(el);
         // 经纬度清空（留空保存）必须显式置 NULL——updateById 默认跳过 null 字段，否则错误的首采坐标永远无法清除
         boolean clearLng = body.get("lng") != null && str(body, "lng").isBlank();
@@ -916,15 +909,11 @@ public class AdminArchiveService {
                 el.projectId = project.id;
                 if (body.get("projectName") == null && project.name != null) {
                     el.projectName = project.name;
-                    el.elevatorName = project.name;
                 }
             }
         }
         if (body.get("projectName") != null) {
             el.projectName = str(body, "projectName");
-            el.elevatorName = el.projectName;
-        } else if (body.get("elevatorName") != null) {
-            el.elevatorName = str(body, "elevatorName");
         }
         // 注册代码：对外接口字段名为 registrationCode（用户口径），DB 列沿用 reg_code；兼容旧字段 regCode
         if (body.get("registrationCode") != null) {
@@ -1142,7 +1131,7 @@ public class AdminArchiveService {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", el.id);
         m.put("elevatorCode", nz(el.elevatorCode));
-        m.put("elevatorName", nz(el.elevatorName));
+        m.put("elevatorName", nz(el.displayName()));
         m.put("projectId", nz(el.projectId));
         m.put("projectName", nz(el.projectName));
         m.put("location", nz(el.location));
