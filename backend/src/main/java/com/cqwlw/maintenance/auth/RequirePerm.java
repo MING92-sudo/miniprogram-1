@@ -13,4 +13,11 @@ public @interface RequirePerm {
 
     /** 能力码，必须是 {@link PermissionMatrix} 已登记的码值 */
     String value();
+
+    /** 判定模式；AUTO 沿用 GET=读、其余=写。POST 读接口用 READ 显式覆盖。 */
+    Access access() default Access.AUTO;
+
+    enum Access {
+        AUTO, READ, WRITE
+    }
 }
