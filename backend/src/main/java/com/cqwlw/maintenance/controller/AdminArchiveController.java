@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
+@RequirePerm(PermissionMatrix.CONSOLE_READ)
 public class AdminArchiveController {
 
     private final AdminArchiveService archiveService;
@@ -34,6 +35,7 @@ public class AdminArchiveController {
         return ApiResponse.ok(archiveService.companyView());
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PutMapping("/company")
     public ApiResponse<Object> updateCompany(@RequestBody Map<String, Object> body,
                                              @RequestHeader(value = "X-Idempotency-Key", required = false) String idemKey,
@@ -47,6 +49,7 @@ public class AdminArchiveController {
         return ApiResponse.ok(archiveService.useUnitList());
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PostMapping("/use-units")
     public ApiResponse<Object> createUseUnit(@RequestBody Map<String, Object> body,
                                              @RequestHeader(value = "X-Idempotency-Key", required = false) String idemKey,
@@ -55,6 +58,7 @@ public class AdminArchiveController {
                 () -> archiveService.createUseUnit(body)));
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PutMapping("/use-units/{id}")
     public ApiResponse<Object> updateUseUnit(@PathVariable String id,
                                              @RequestBody Map<String, Object> body,
@@ -70,6 +74,7 @@ public class AdminArchiveController {
         return ApiResponse.ok(archiveService.employeeList());
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PostMapping("/employees")
     public ApiResponse<Object> createEmployee(@RequestBody Map<String, Object> body,
                                               @RequestHeader(value = "X-Idempotency-Key", required = false) String idemKey,
@@ -79,21 +84,25 @@ public class AdminArchiveController {
     }
 
     /** ①档案增删改查：删除（有在途工单/系统管理员/有关联电梯时 422 拒绝） */
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @DeleteMapping("/employees/{id}")
     public ApiResponse<Object> deleteEmployee(@PathVariable String id) {
         return ApiResponse.ok(archiveService.deleteEmployee(id));
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @DeleteMapping("/use-units/{id}")
     public ApiResponse<Object> deleteUseUnit(@PathVariable String id) {
         return ApiResponse.ok(archiveService.deleteUseUnit(id));
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @DeleteMapping("/elevators/{id}")
     public ApiResponse<Object> deleteElevator(@PathVariable String id) {
         return ApiResponse.ok(archiveService.deleteElevator(id));
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PutMapping("/employees/{id}")
     public ApiResponse<Object> updateEmployee(@PathVariable String id,
                                               @RequestBody Map<String, Object> body,
@@ -105,6 +114,7 @@ public class AdminArchiveController {
                 () -> archiveService.updateEmployee(id, body, actorId)));
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PutMapping("/admin/employees/{id}/enabled")
     public ApiResponse<Object> setEnabled(@PathVariable String id,
                                           @RequestBody Map<String, Object> body) {
@@ -113,6 +123,7 @@ public class AdminArchiveController {
     }
 
     /** 重置密码 */
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PostMapping("/employees/{id}/reset-password")
     public ApiResponse<Object> resetPasswordRandom(@PathVariable String id,
                                                    @RequestHeader(value = "X-Idempotency-Key", required = false) String idemKey,
@@ -121,6 +132,7 @@ public class AdminArchiveController {
                 () -> archiveService.resetEmployeePassword(id, "")));
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PostMapping("/elevators")
     public ApiResponse<Object> createElevator(@RequestBody Map<String, Object> body,
                                               @RequestHeader(value = "X-Idempotency-Key", required = false) String idemKey,
@@ -129,6 +141,7 @@ public class AdminArchiveController {
                 () -> archiveService.createElevator(body)));
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PutMapping("/elevators/{id}")
     public ApiResponse<Object> updateElevator(@PathVariable String id,
                                               @RequestBody Map<String, Object> body,
@@ -138,6 +151,7 @@ public class AdminArchiveController {
                 () -> archiveService.updateElevator(id, body)));
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PostMapping("/elevators/batch-geo")
     public ApiResponse<Object> batchGeo(@RequestBody Map<String, Object> body,
                                         @RequestHeader(value = "X-Idempotency-Key", required = false) String idemKey,
@@ -146,6 +160,7 @@ public class AdminArchiveController {
                 () -> archiveService.batchGeo(body)));
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PostMapping("/elevators/{id}/qrcode")
     public org.springframework.http.ResponseEntity<byte[]> elevatorQrCode(@PathVariable String id) {
         byte[] png = archiveService.elevatorQrPng(id);
@@ -155,6 +170,7 @@ public class AdminArchiveController {
                 .body(png);
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PostMapping("/company/sync-entity-id")
     public ApiResponse<Object> syncCompanyEntityId(
             @RequestHeader(value = "X-Idempotency-Key", required = false) String idemKey,
@@ -163,6 +179,7 @@ public class AdminArchiveController {
                 archiveService::syncCompanyEntityId));
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PostMapping("/use-units/{id}/sync-entity-id")
     public ApiResponse<Object> syncUseUnitEntityId(@PathVariable String id,
                                                    @RequestHeader(value = "X-Idempotency-Key", required = false) String idemKey,

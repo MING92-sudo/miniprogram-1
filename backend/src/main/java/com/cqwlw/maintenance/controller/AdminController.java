@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
+@RequirePerm(PermissionMatrix.CONSOLE_READ)
 public class AdminController {
 
     private final AdminService adminService;

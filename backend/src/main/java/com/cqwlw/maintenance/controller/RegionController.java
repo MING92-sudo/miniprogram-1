@@ -1,9 +1,8 @@
 package com.cqwlw.maintenance.controller;
 
-import com.cqwlw.maintenance.auth.AdminRoles;
-import com.cqwlw.maintenance.auth.AuthInterceptor;
+import com.cqwlw.maintenance.auth.PermissionMatrix;
+import com.cqwlw.maintenance.auth.RequirePerm;
 import com.cqwlw.maintenance.common.ApiResponse;
-import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.entity.Region;
 import com.cqwlw.maintenance.service.RegionService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -20,6 +19,7 @@ import java.util.Map;
 
 /** 全部端点仅管理员（ADMIN/SYS_ADMIN）可用，非管理员 403、无副作用。 */
 @RestController
+@RequirePerm(PermissionMatrix.REGION_VIEW)
 public class RegionController {
 
     private final RegionService regionService;
@@ -30,46 +30,38 @@ public class RegionController {
 
     @GetMapping("/regions")
     public ApiResponse<List<Region>> list(HttpServletRequest request) {
-        requireAdmin(request);
         return ApiResponse.ok(regionService.list());
     }
 
+    @RequirePerm(PermissionMatrix.REGION_WRITE_NEW)
     @PostMapping("/regions")
     public ApiResponse<Region> create(@RequestBody(required = false) Map<String, Object> body,
                                       HttpServletRequest request) {
-        requireAdmin(request);
         return ApiResponse.ok(regionService.create(body));
     }
 
+    @RequirePerm(PermissionMatrix.REGION_WRITE_NEW)
     @PutMapping("/regions/{id}")
     public ApiResponse<Region> update(@PathVariable String id,
                                       @RequestBody(required = false) Map<String, Object> body,
                                       HttpServletRequest request) {
-        requireAdmin(request);
         return ApiResponse.ok(regionService.update(id, body));
     }
 
+    @RequirePerm(PermissionMatrix.REGION_WRITE_NEW)
     @DeleteMapping("/regions/{id}")
     public ApiResponse<Map<String, Object>> delete(@PathVariable String id, HttpServletRequest request) {
-        requireAdmin(request);
         regionService.delete(id);
         return ApiResponse.ok(Map.of("ok", true));
     }
 
+    @RequirePerm(PermissionMatrix.REGION_WRITE_NEW)
     @PutMapping("/elevators/{id}/region")
     public ApiResponse<Map<String, Object>> assignElevatorRegion(@PathVariable String id,
                                                                  @RequestBody(required = false) Map<String, Object> body,
                                                                  HttpServletRequest request) {
-        requireAdmin(request);
         regionService.assignElevatorRegion(id, str(body, "regionId"));
         return ApiResponse.ok(Map.of("ok", true));
-    }
-
-    private static void requireAdmin(HttpServletRequest request) {
-        String role = String.valueOf(request.getAttribute(AuthInterceptor.ATTR_ROLE));
-        if (!AdminRoles.canWrite(role)) {
-            throw new BizException(403, "仅管理员可维护区域");
-        }
     }
 
     private static String str(Map<String, Object> body, String key) {

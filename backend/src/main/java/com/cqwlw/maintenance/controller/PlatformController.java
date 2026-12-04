@@ -48,12 +48,14 @@ public class PlatformController {
         this.idempotencyService = idempotencyService;
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PostMapping("/platform/sync")
     public ApiResponse<Map<String, Object>> sync() {
         return ApiResponse.ok(platformSyncService.syncAll());
     }
 
     /** 存量维保人员 platform_id 回填：调 2.5 全量查询，按证书号回填所有本地有证书人员。 */
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PostMapping("/platform/workers/backfill")
     public ApiResponse<Map<String, Object>> backfillWorkers() {
         return ApiResponse.ok(workerIdService.backfillAllFromPlatform());
@@ -68,7 +70,7 @@ public class PlatformController {
 
     /** 实测平台不支持按 elevatorCode 查询，仅接受 deviceCode / factoryNumber / registrationCode 之一 */
     @PostMapping("/platform/query/elevator")
-    @RequirePerm(PermissionMatrix.ELEVATOR_EDIT)
+    @RequirePerm(value = PermissionMatrix.ELEVATOR_EDIT, access = RequirePerm.Access.READ)
     public ApiResponse<Object> queryElevator(@RequestBody Map<String, Object> body) {
         if (!platformClient.configured()) {
             return ApiResponse.ok(Map.of("found", false, "reason", "监管平台凭证未配置"));
@@ -131,6 +133,7 @@ public class PlatformController {
                 "reportStatus", r.reportStatus == null ? "" : r.reportStatus));
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PostMapping("/platform/register/service")
     public ApiResponse<Object> registerService(
             @RequestParam String useUnitName,
@@ -161,6 +164,7 @@ public class PlatformController {
         }));
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PostMapping("/platform/register/worker")
     public ApiResponse<Object> registerWorker(
             @RequestParam String workManName,

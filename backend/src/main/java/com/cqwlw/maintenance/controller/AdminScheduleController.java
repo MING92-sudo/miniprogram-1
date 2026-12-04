@@ -3,6 +3,7 @@ package com.cqwlw.maintenance.controller;
 import com.cqwlw.maintenance.auth.AuthInterceptor;
 import com.cqwlw.maintenance.auth.MultiRoleGate;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
+import com.cqwlw.maintenance.auth.RequirePerm;
 import com.cqwlw.maintenance.common.ApiResponse;
 import com.cqwlw.maintenance.service.AdminScheduleService;
 import com.cqwlw.maintenance.service.WorkOrderService;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Map;
 
 @RestController
+@RequirePerm(PermissionMatrix.CONSOLE_READ)
 public class AdminScheduleController {
 
     private final AdminScheduleService scheduleService;
@@ -53,6 +55,7 @@ public class AdminScheduleController {
                 "page", nz(page), "size", nz(size))));
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PostMapping("/admin/plans/generate")
     public ApiResponse<Map<String, Object>> generate(@RequestBody(required = false) Map<String, Object> body) {
         Map<String, Object> b = body == null ? Map.of() : body;
@@ -80,6 +83,7 @@ public class AdminScheduleController {
         return ApiResponse.ok(scheduleService.planDetail(id));
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PutMapping("/admin/plans/{id}/assign")
     public ApiResponse<Map<String, Object>> assign(@PathVariable String id,
                                                    @RequestBody Map<String, Object> body) {
@@ -87,6 +91,7 @@ public class AdminScheduleController {
                 str(body, "principalId"), str(body, "assistantId"), str(body, "planDate")));
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PostMapping("/admin/plans/{id}/delay")
     public ApiResponse<Map<String, Object>> delay(@PathVariable String id,
                                                   @RequestBody Map<String, Object> body,
@@ -96,6 +101,7 @@ public class AdminScheduleController {
                 String.valueOf(request.getAttribute(AuthInterceptor.ATTR_EMP_ID))));
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PutMapping("/admin/plans/delays/{id}/decide")
     public ApiResponse<Map<String, Object>> decide(@PathVariable String id,
                                                    @RequestBody Map<String, Object> body,
@@ -106,6 +112,7 @@ public class AdminScheduleController {
     }
 
     /** 未认领 PENDING 幂等 ok。 */
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PostMapping("/admin/orders/{id}/release-to-pool")
     public ApiResponse<Map<String, Object>> releaseToPool(@PathVariable String id,
                                                           HttpServletRequest request) {

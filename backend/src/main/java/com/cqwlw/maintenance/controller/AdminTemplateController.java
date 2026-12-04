@@ -1,5 +1,7 @@
 package com.cqwlw.maintenance.controller;
 
+import com.cqwlw.maintenance.auth.PermissionMatrix;
+import com.cqwlw.maintenance.auth.RequirePerm;
 import com.cqwlw.maintenance.common.ApiResponse;
 import com.cqwlw.maintenance.service.AdminTemplateService;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,6 +16,7 @@ import java.util.Map;
 
 /** 管理端·检查项模板管理：GET 列表（OFFICIAL 257 行只读 + CUSTOM）； */
 @RestController
+@RequirePerm(PermissionMatrix.CONSOLE_READ)
 public class AdminTemplateController {
 
     private final AdminTemplateService templateService;
@@ -36,17 +39,20 @@ public class AdminTemplateController {
                 "page", nz(page), "size", nz(size))));
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PostMapping("/admin/templates")
     public ApiResponse<Map<String, Object>> create(@RequestBody Map<String, Object> body) {
         return ApiResponse.ok(templateService.createTemplate(body));
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PutMapping("/admin/templates/{id}")
     public ApiResponse<Map<String, Object>> update(@PathVariable Long id,
                                                    @RequestBody Map<String, Object> body) {
         return ApiResponse.ok(templateService.updateTemplate(id, body));
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PutMapping("/admin/templates/{id}/enabled")
     public ApiResponse<Map<String, Object>> setEnabled(@PathVariable Long id,
                                                        @RequestBody Map<String, Object> body) {

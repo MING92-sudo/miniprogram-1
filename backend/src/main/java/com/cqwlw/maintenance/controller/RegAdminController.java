@@ -20,6 +20,7 @@ public class RegAdminController {
         this.adminService = adminService;
     }
 
+    @RequirePerm(PermissionMatrix.CONSOLE_READ)
     @GetMapping("/reg/upload-logs")
     public ApiResponse<Map<String, Object>> uploadLogs(
             @RequestParam(required = false) String originalRecordId,
