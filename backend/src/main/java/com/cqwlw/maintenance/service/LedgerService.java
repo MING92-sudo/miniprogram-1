@@ -22,6 +22,7 @@ import com.cqwlw.maintenance.mapper.SysOrgMapper;
 import com.cqwlw.maintenance.util.TimeUtil;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -291,14 +292,12 @@ public class LedgerService {
     }
 
     public BizProject createProject(Map<String, Object> body, String actor) {
-        String no = str(body, "projectNo");
         String name = str(body, "name");
-        if (no == null || name == null || name.isBlank()) {
-            throw new BizException(422, "项目编号与名称必填");
+        if (name == null || name.isBlank()) {
+            throw new BizException(422, "项目名称必填");
         }
         BizProject p = new BizProject();
         p.id = Ids.next("proj");
-        p.projectNo = no;
         p.name = name;
         p.useUnitId = str(body, "useUnitId");
         p.maintOrgId = requireDeptOrg(str(body, "maintOrgId"), "维保部门");
@@ -308,9 +307,50 @@ public class LedgerService {
         p.contractEndDate = str(body, "contractEndDate");
         p.status = "ACTIVE";
         p.createdAt = TimeUtil.now();
-        projectMapper.insert(p);
+        String no = str(body, "projectNo");
+        if (no == null || no.isBlank()) {
+            insertWithGeneratedProjectNo(p);
+        } else {
+            p.projectNo = no.trim();
+            projectMapper.insert(p);
+        }
         audit(actor, "project:edit", p.id, "SUCCESS", null);
         return p;
+    }
+
+    /** 项目编号：XM-{yyyy}-{四位顺序号}；唯一键冲突时重新取号重试。 */
+    private void insertWithGeneratedProjectNo(BizProject project) {
+        String prefix = "XM-" + LocalDate.now(TimeUtil.ZONE).getYear() + "-";
+        for (int attempt = 1; attempt <= 5; attempt++) {
+            project.projectNo = prefix + String.format("%04d", nextProjectSeq(prefix));
+            try {
+                projectMapper.insert(project);
+                return;
+            } catch (org.springframework.dao.DuplicateKeyException e) {
+                if (attempt == 5) {
+                    throw e;
+                }
+            }
+        }
+    }
+
+    private int nextProjectSeq(String prefix) {
+        List<BizProject> list = projectMapper.selectList(
+                new LambdaQueryWrapper<BizProject>().likeRight(BizProject::getProjectNo, prefix));
+        int max = 0;
+        if (list != null) {
+            for (BizProject p : list) {
+                if (p.projectNo == null || p.projectNo.length() <= prefix.length()) {
+                    continue;
+                }
+                try {
+                    max = Math.max(max, Integer.parseInt(p.projectNo.substring(prefix.length())));
+                } catch (NumberFormatException ignored) {
+                    // 历史号格式不符时跳过，按其余最大号继续
+                }
+            }
+        }
+        return max + 1;
     }
 
     /** 历史上这两列可存任意字符串，若存成公司/班组/使用单位，组织口径统计与派单归属都会错位。 */

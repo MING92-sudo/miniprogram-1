@@ -1,7 +1,7 @@
 # 项目规则（AGENTS.md）
 
 > 电梯无纸化维保系统——编码与协作规则。AI 助手与人工开发者均须遵守。
-> V4.0（2026-11-21）：文档体系收敛为 **本文件 + `docs/00-项目摘要.md`** 两份；旧 docs/01—16 及测试报告已删除（git 历史可查）；AOCI 已停用并整体移除。
+> V4.1（2026-12-04）：文档体系为 **本文件 + `docs/00-项目摘要.md` + `README.md`**；旧 docs/01—16 及测试报告已删除（git 历史可查）；AOCI 已停用并整体移除。`docs/superpowers/`、`specs/`、`tmp/` 下为过程性规划/历史副本，不是交付文档，勿据其改代码。
 
 ## 1. 先读什么
 
@@ -18,7 +18,7 @@
 
 ## 3. 安全红线（最高优先级）
 
-1. 凭证（`REG_*`、`WX_APPSECRET`、`JWT_SECRET`、`COS_SECRET_*`、LBS key）只允许在 `.env`（gitignore）与云托管环境变量；严禁入库、入文档、入注释。
+1. 凭证（`REG_*`、`WX_APPSECRET`、`JWT_SECRET`、`COS_SECRET_*`、LBS key）只允许在 `.env`（gitignore）与部署环境变量；严禁入库、入文档、入注释。
 2. openid 只信 `wx.login` code → 后端 `jscode2session`；禁信任 `X-WX-OPENID` 头、禁 `dev_openid` 兜底；`JWT_SECRET` 无默认值，缺失即启动失败。
 3. `originalRecordId` 幂等未经平台书面确认前**禁止任何自动重试**：仅 `FAILED` 记录逐条人工重报；不得新增批量重试端点/管理端批量入口/定时补偿。
 4. 文件访问必须带时效签名（`GET /files/{id}` 校验 `?s=`）；签名与 token 不入日志。
@@ -28,7 +28,7 @@
 
 ## 4. 业务不变量
 
-签到围栏、双人动态码、D8 双人必填、区域抢单池认领、上报快照、派单基线、工单发号、单账号单会话与客户三层收敛等不变量，见 `docs/00-项目摘要.md` §3——**改动这些链路前必读**。绕过归属/状态校验向监管平台写虚假数据 = Blocker。
+签到围栏、配合人指定即自动登记签到、双人电子签名（唯一来源员工档案）、D8 双人必填、区域抢单池认领、上报快照、派单基线、工单发号、必拍检查项、合同收费与生命周期、单账号单会话与客户三层收敛等不变量，见 `docs/00-项目摘要.md` §3——**改动这些链路前必读**。绕过归属/状态校验向监管平台写虚假数据 = Blocker。
 
 ## 5. 编码约定
 
@@ -60,10 +60,11 @@
 | `admin/` | `npm run lint && npm test && npm run build`（Windows esbuild `Access is denied` → `TMP/TEMP` 指向 `admin/.tmp-build`） |
 | `backend/` | `mvn clean test`（先 clean 避免 `target/classes` 旧迁移副本） |
 | 签到/派单/模板链路 | 另跑 `node scripts/verify-dispatch.js`、`node scripts/verify-templates.js`；改移交查验模板（mock `HANDOVER_TEMPLATE` 或后端 `HandoverChecklistTemplate`）另跑 `node scripts/verify-handover-template.js` |
+| 契约/权限/客户端链路 | 按改动补跑 `node scripts/verify-*.js`（CI 全量跑 10 个：dispatch / templates / handover-template / login-flow / report-recovery / config-examples / location-auth / fault-flow / permission-matrix / service-contract） |
 
-- 小程序链路人工走查：登录 → 签到（主/配合分别）→ 清单 → 签退 → 记录预览；改离线队列补飞行模式断网补传。
+- 小程序链路人工走查：登录 → 签到（主维保；配合人员由主维保指定自动登记）→ 清单 → 签退 → 记录预览；改离线队列补飞行模式断网补传。
 - 平台写接口（2.3/2.4/2.6/2.8）会产生**真实监管数据**，跑 `scripts/*.ps1` 前必须确认。
-- CI（`.github/workflows/backend-build.yml`）四道门禁全跑：后端 `mvn clean test`、全部 `node scripts/verify-*.js` 回归脚本、根 lint、admin lint/test/build。
+- CI（`.github/workflows/backend-build.yml`）三个 job 全跑：`build`（后端 `mvn clean test`、上述 10 个回归脚本、根 lint、admin lint/test/build）、`integration-tests`（真实 MySQL 集成套件）、`dependency-check`（OWASP 依赖漏洞扫描）。
 
 ## 7. Git
 

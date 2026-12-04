@@ -34,7 +34,7 @@
   </div>
 </template>
 <script setup>
-// 登录页：左右分栏 + 业务链；鉴权走真实后端，页面不提供任何预置账号
+// 登录页：左右分栏 + 真实鉴权，页面不提供任何预置账号
 import { reactive, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import Form from '../ui/Form.vue'

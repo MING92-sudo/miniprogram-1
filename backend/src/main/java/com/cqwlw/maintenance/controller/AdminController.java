@@ -9,10 +9,15 @@ import com.cqwlw.maintenance.service.AdminArchiveService;
 import com.cqwlw.maintenance.service.AdminService;
 import com.cqwlw.maintenance.service.EmployeeScopeService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -38,6 +43,19 @@ public class AdminController {
     @GetMapping("/admin/elevators")
     public ApiResponse<List<Map<String, Object>>> elevators() {
         return ApiResponse.ok(archiveService.elevatorAdminList());
+    }
+
+    @RequirePerm(PermissionMatrix.ELEVATOR_VIEW)
+    @GetMapping("/admin/elevators/export")
+    public ResponseEntity<byte[]> exportElevators(
+            @RequestParam(required = false) List<String> ids) {
+        byte[] bytes = archiveService.elevatorExportXlsx(ids);
+        String filename = "UTF-8''" + URLEncoder.encode("维保电梯列表.xlsx", StandardCharsets.UTF_8);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=" + filename)
+                .contentType(MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(bytes);
     }
 
     @RequirePerm(PermissionMatrix.RECORD_VIEW)

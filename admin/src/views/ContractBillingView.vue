@@ -61,6 +61,11 @@
             <option value="">请选择合同</option>
             <option v-for="c in contracts" :key="c.id" :value="c.id">{{ c.contractNo }} · {{ c.projectName || c.useUnitName || '' }}</option>
           </select>
+          <select v-model="planCycle" data-cycle="plan-cycle" class="ctl mono" aria-label="分期周期">
+            <option value="YEAR">按年</option>
+            <option value="QUARTER">按季</option>
+            <option value="MONTH">按月</option>
+          </select>
           <PermButton code="contract:billing_edit" label="生成分期" variant="ghost" icon="calendar" @click="generatePlan" />
           <PermButton code="contract:billing_edit" label="收款登记" variant="primary" icon="plus" @click="openReceipt" />
           <PermButton code="contract:billing_edit" label="复制催缴话术" variant="ghost" icon="copy" @click="copyRemindText" />
@@ -68,7 +73,7 @@
         </div>
       </div>
       <div class="card-body" v-if="ledger">
-        <RuleNote icon="lock">金额按角色在服务端脱敏；收款流水只增不删，错误走红字冲销。</RuleNote>
+        <RuleNote icon="lock">金额按角色在服务端脱敏；按年分期到期日为合同开始日，收款流水只增不删、错误走红字冲销。</RuleNote>
         <h4 class="mt12">应收计划</h4>
         <div class="table-wrap">
           <table class="grid">
@@ -148,6 +153,7 @@ const toast = useToast()
 const summary = ref({})
 const contracts = ref([])
 const selectedId = ref('')
+const planCycle = ref('YEAR')
 const ledger = ref(null)
 const receiptKey = ref('')
 const voidKey = ref('')
@@ -200,7 +206,9 @@ onMounted(load)
 async function generatePlan() {
   if (!selectedId.value) { toast.warn('请先选择合同'); return }
   try {
-    await generateBillingPlan(selectedId.value, { periodMonths: 3 }, idempotencyKey())
+    const body = { cycle: planCycle.value }
+    if (planCycle.value === 'YEAR') body.dueDateAnchor = 'PERIOD_START'
+    await generateBillingPlan(selectedId.value, body, idempotencyKey())
     toast.success('分期计划已生成')
     await Promise.all([load(), loadLedger()])
   } catch (e) { toast.error(e.message || '生成失败') }

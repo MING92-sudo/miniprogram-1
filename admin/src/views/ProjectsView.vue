@@ -91,7 +91,7 @@
       </div>
       <template #footer>
         <PermButton code="project:edit" label="编辑项目" variant="ghost" icon="edit" @click="openEdit" />
-        <PermButton code="elevator:view" label="查看电梯" variant="primary" icon="elevator" @click="$router.push('/elevators')" />
+        <PermButton code="elevator:view" label="查看电梯" variant="primary" icon="elevator" @click="$router.push({ path: '/elevators', query: { projectId: current.id, projectName: current.name } })" />
       </template>
     </Drawer>
 
@@ -100,7 +100,7 @@
       :confirm-label="formMode === 'create' ? '确认新增' : '保存'" @close="showForm = false" @confirm="submit">
       <Form ref="formRef" :rules="rules" v-model="model" v-slot="{ errors }">
         <div class="form-grid">
-          <FormField label="项目编号" required :error="errors.projectNo"><input v-model="model.projectNo" class="ctl mono" /></FormField>
+          <FormField label="项目编号"><input v-model="model.projectNo" class="ctl mono" :disabled="formMode === 'create'" :placeholder="formMode === 'create' ? '创建后自动生成' : ''" /></FormField>
           <FormField label="项目名" required :error="errors.name"><input v-model="model.name" class="ctl" /></FormField>
           <FormField label="台量"><input v-model="model.elevatorCount" type="number" class="ctl mono" /></FormField>
         </div>
@@ -211,7 +211,8 @@ async function ensureAux() {
 }
 function openDetail(row) { current.value = row; detailOpen.value = true; ensureAux() }
 const detailElevs = computed(() => elevs.value.filter(e =>
-  (current.value.id && e.projectId === current.value.id) || e.projectName === current.value.name))
+  (current.value.id && e.projectId === current.value.id) ||
+  (!e.projectId && e.projectName === current.value.name)))
 const byType = computed(() => {
   const t = { 客梯: 0, 货梯: 0, 扶梯: 0 }
   detailElevs.value.forEach(e => {
@@ -233,7 +234,7 @@ const showForm = ref(false)
 const formMode = ref('create')
 const formRef = ref(null)
 const model = ref({ projectNo: '', name: '', elevatorCount: 0 })
-const rules = { projectNo: [(v) => (v ? '' : '编号必填')], name: [(v) => (v ? '' : '名称必填')] }
+const rules = { name: [(v) => (v ? '' : '名称必填')] }
 function openCreate() { formMode.value = 'create'; model.value = { projectNo: '', name: '', elevatorCount: 0 }; showForm.value = true }
 function openEdit() {
   formMode.value = 'edit'
@@ -243,9 +244,9 @@ function openEdit() {
 async function submit() {
   if (!formRef.value.validate()) return
   try {
-    const body = { ...model.value, elevatorCount: +model.value.elevatorCount }
+    const body = { name: model.value.name, elevatorCount: +model.value.elevatorCount }
     if (formMode.value === 'create') { await createProject(body); toast.success('项目已创建') }
-    else { await updateProject(current.value.id, body); toast.success('项目已保存') }
+    else { await updateProject(current.value.id, { ...body, projectNo: model.value.projectNo }); toast.success('项目已保存') }
     showForm.value = false
     detailOpen.value = false
     load()

@@ -28,6 +28,16 @@ export function isAuthError(e) {
   return Boolean(e) && (e.code === 401 || e.response?.status === 401)
 }
 
+/** 二进制响应的 envelope 甄别：服务端以 JSON envelope 覆写二进制（如 HTTP 200 的 401）时抛错，否则原样返回 blob */
+export async function resolveBlobResponse(blob, contentType) {
+  if (!/json/i.test(contentType || '')) return blob
+  let body
+  try { body = JSON.parse(await blob.text()) } catch { return blob }
+  if (!(body && typeof body === 'object' && 'code' in body) || body.code === 0) return blob
+  resolveEnvelope(body)
+  return blob
+}
+
 // 401 统一跳登录：由 auth store 注册，避免 api ↔ router 循环依赖
 let unauthorizedHandler = null
 export function onUnauthorized(fn) {
@@ -48,15 +58,22 @@ http.interceptors.request.use((cfg) => {
   return cfg
 })
 
+function rejectEnvelope(e) {
+  if (isAuthError(e) && unauthorizedHandler) {
+    unauthorizedHandler()
+  }
+  return Promise.reject(e)
+}
+
 http.interceptors.response.use(
-  (resp) => {
+  async (resp) => {
     try {
+      if (resp.data instanceof Blob) {
+        return await resolveBlobResponse(resp.data, resp.headers?.['content-type'])
+      }
       return resolveEnvelope(resp.data)
     } catch (e) {
-      if (isAuthError(e) && unauthorizedHandler) {
-        unauthorizedHandler()
-      }
-      return Promise.reject(e)
+      return rejectEnvelope(e)
     }
   },
   (error) => {
@@ -65,10 +82,7 @@ http.interceptors.response.use(
       try {
         return resolveEnvelope(body)
       } catch (e) {
-        if (isAuthError(e) && unauthorizedHandler) {
-          unauthorizedHandler()
-        }
-        return Promise.reject(e)
+        return rejectEnvelope(e)
       }
     }
     const status = error.response ? error.response.status : 0

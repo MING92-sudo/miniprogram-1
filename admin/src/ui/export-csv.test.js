@@ -137,18 +137,14 @@ describe('导出列 value 映射与选中行导出', () => {
     w.unmount()
   })
 
-  it('ElevatorsView 批量导出仅导出选中行，工具栏无 ids 时全量', async () => {
+  it('ElevatorsView 批量导出按选中行带 ids 请求导出接口，工具栏无 ids 时全量', async () => {
     const w = await mountView(ElevatorsView, '/elevators')
-    w.vm.rows = [
-      { id: 'e1', elevatorCode: 'E1', projectName: 'A' },
-      { id: 'e2', elevatorCode: 'E2', projectName: 'B' }
-    ]
-    const selected = await captureCsv(() => w.vm.exportElev({ action: 'elevator:export', ids: ['e2'] }))
-    expect(selected).toContain('E2')
-    expect(selected).not.toContain('E1')
-    const all = await captureCsv(() => w.vm.exportElev())
-    expect(all).toContain('E1')
-    expect(all).toContain('E2')
+    await w.vm.exportElev({ action: 'elevator:export', ids: ['e2'] })
+    expect(http.get).toHaveBeenCalledWith('/admin/elevators/export?ids=e2',
+      { responseType: 'blob', timeout: 60000 })
+    await w.vm.exportElev()
+    expect(http.get).toHaveBeenCalledWith('/admin/elevators/export',
+      { responseType: 'blob', timeout: 60000 })
     w.unmount()
   })
 

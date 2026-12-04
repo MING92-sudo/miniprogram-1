@@ -159,25 +159,48 @@ public class DemoDataAugmentSeeder implements ApplicationRunner {
     }
 
     private String seedContracts(UseUnit uu, Elevator el) {
-        MaintenanceContract existing = first(contractMapper.selectList(new LambdaQueryWrapper<MaintenanceContract>().last("LIMIT 1")));
-        if (existing != null) {
-            return existing.id;
+        MaintenanceContract c = first(contractMapper.selectList(new LambdaQueryWrapper<MaintenanceContract>().last("LIMIT 1")));
+        if (c == null) {
+            c = new MaintenanceContract();
+            c.id = Ids.next("ct");
+            c.contractNo = "HT-2026-0001";
+            c.useUnitId = uu.id;
+            c.startDate = LocalDate.now(TimeUtil.ZONE).minusMonths(6);
+            c.endDate = LocalDate.now(TimeUtil.ZONE).plusMonths(6);
+            c.status = "ACTIVE";
+            c.amount = new BigDecimal("36000.00");
+            contractMapper.insert(c);
         }
-        MaintenanceContract c = new MaintenanceContract();
-        c.id = Ids.next("ct");
-        c.contractNo = "HT-2026-0001";
-        c.useUnitId = uu.id;
-        c.startDate = LocalDate.now(TimeUtil.ZONE).minusMonths(6);
-        c.endDate = LocalDate.now(TimeUtil.ZONE).plusMonths(6);
-        c.status = "ACTIVE";
-        c.amount = new BigDecimal("36000.00");
-        contractMapper.insert(c);
-        ContractElevator ce = new ContractElevator();
-        ce.id = Ids.next("ce");
-        ce.contractId = c.id;
-        ce.elevatorId = el.id;
-        contractElevatorMapper.insert(ce);
+        List<String> linked = contractElevatorMapper.selectList(
+                new LambdaQueryWrapper<ContractElevator>().eq(ContractElevator::getContractId, c.id))
+                .stream().map(ce -> ce.elevatorId).toList();
+        for (Elevator item : projectElevatorsOf(el)) {
+            if (linked.contains(item.id)) {
+                continue;
+            }
+            ContractElevator ce = new ContractElevator();
+            ce.id = Ids.next("ce");
+            ce.contractId = c.id;
+            ce.elevatorId = item.id;
+            contractElevatorMapper.insert(ce);
+        }
         return c.id;
+    }
+
+    private List<Elevator> projectElevatorsOf(Elevator el) {
+        if (el == null) {
+            return List.of();
+        }
+        String projectId = el.projectId;
+        if (projectId != null && !projectId.isBlank()) {
+            return elevatorMapper.selectList(new LambdaQueryWrapper<Elevator>()
+                    .eq(Elevator::getProjectId, projectId));
+        }
+        if (el.projectName != null && !el.projectName.isBlank()) {
+            return elevatorMapper.selectList(new LambdaQueryWrapper<Elevator>()
+                    .eq(Elevator::getProjectName, el.projectName));
+        }
+        return List.of(el);
     }
 
     private void seedProjects(UseUnit uu, String contractId, Elevator el) {
@@ -189,7 +212,7 @@ public class DemoDataAugmentSeeder implements ApplicationRunner {
         p.projectNo = "XM-2026-0001";
         p.name = el.projectName != null ? el.projectName : "世纪大厦";
         p.useUnitId = uu.id;
-        p.elevatorCount = 1;
+        p.elevatorCount = projectElevatorsOf(el).size();
         p.contractId = contractId;
         p.contractEndDate = LocalDate.now(TimeUtil.ZONE).plusMonths(6).toString();
         p.status = "ACTIVE";

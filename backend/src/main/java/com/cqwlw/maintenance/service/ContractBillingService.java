@@ -105,6 +105,7 @@ public class ContractBillingService {
             throw new BizException(422, "合同起止日期无效，无法生成收费计划");
         }
         int months = periodMonths(body);
+        String dueDateAnchor = dueDateAnchor(body);
         List<ContractBillingPlan> existing = plansOf(contractId);
         if (!existing.isEmpty() && hasApplies(existing)) {
             throw new BizException(422, "已有核销记录，不能调整收费计划");
@@ -128,13 +129,14 @@ public class ContractBillingService {
             p.periodNo = period.no();
             p.periodStart = period.start();
             p.periodEnd = period.end();
-            p.dueDate = period.end();
+            p.dueDate = "PERIOD_START".equals(dueDateAnchor) ? period.start() : period.end();
             p.amount = amount;
             p.status = "ACTIVE";
             planMapper.insert(p);
         }
         applyUnappliedReceipts(contractId);
-        audit(operatorId, "CONTRACT_BILLING_PLAN_GENERATE", contractId, "SUCCESS", "periodMonths=" + months);
+        audit(operatorId, "CONTRACT_BILLING_PLAN_GENERATE", contractId, "SUCCESS",
+                "periodMonths=" + months + ",dueDateAnchor=" + dueDateAnchor);
         return planView(contractId);
     }
 
@@ -735,6 +737,17 @@ public class ContractBillingService {
         out.put("voidOfReceiptId", r.voidOfReceiptId);
         out.put("applies", applyRows);
         return out;
+    }
+
+    private String dueDateAnchor(Map<String, Object> body) {
+        String raw = trimToNull(str(body, "dueDateAnchor"));
+        if (raw == null || "PERIOD_END".equalsIgnoreCase(raw)) {
+            return "PERIOD_END";
+        }
+        if ("PERIOD_START".equalsIgnoreCase(raw)) {
+            return "PERIOD_START";
+        }
+        throw new BizException(422, "到期日锚点仅支持 PERIOD_START/PERIOD_END");
     }
 
     private int periodMonths(Map<String, Object> body) {

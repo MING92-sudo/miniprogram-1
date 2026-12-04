@@ -69,6 +69,15 @@ reg-capture/
 AGENTS.md.backup.*
 /.codex/
 /.workbuddy/
+/.claude/
+
+# 本地 AI 协作产物（计划/规格/宪法草稿，机器相关，不入库）
+/.specify/
+/specs/
+/docs/superpowers/
+
+# deploy 证书（letsencrypt 全链/私钥，严禁入库；docker-compose 按文件名引用）
+/deploy/certs/
 
 # admin 本地构建缓存
 admin/.tmp-build/

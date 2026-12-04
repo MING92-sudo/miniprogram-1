@@ -52,6 +52,7 @@ describe('ContractBillingView 老板报表', () => {
     await flushPromises()
 
     expect(w.findAll('.kpi').length).toBe(5)
+    expect(w.find('select[data-cycle="plan-cycle"]').element.value).toBe('YEAR')
     expect(w.text()).toContain('欠费排行榜')
     expect(w.find('.tier-red').exists()).toBe(true)
     expect(w.text()).toContain('世纪大厦')

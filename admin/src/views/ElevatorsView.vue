@@ -1,17 +1,21 @@
 <template>
   <div>
     <ViewHead title="电梯台账" sub="上次维保 = 最近一条已归档记录单作业日期（不变量 2）">
-      <template #meta><PageMeta perm="elevator:view" :extra="[{ k: '台量', v: rows.length, icon: 'elevator', cls: 'count' }]" /></template>
+      <template #meta><PageMeta perm="elevator:view" :extra="[{ k: '台量', v: visibleRows.length, icon: 'elevator', cls: 'count' }]" /></template>
     </ViewHead>
+    <div v-if="projScopeName" class="mt16" style="display:flex;align-items:center;gap:10px;padding:8px 14px;border:1px solid var(--border,#e5e7eb);border-radius:8px;font-size:13px">
+      <span>仅显示项目「{{ projScopeName }}」关联的电梯</span>
+      <PermButton code="elevator:view" label="查看全部" variant="ghost" size="xs" @click="clearScope" />
+    </div>
     <div class="mt16">
-      <DataTable :columns="cols" :rows="rows" :loading="loading" clickable selectable
+      <DataTable :columns="cols" :rows="visibleRows" :loading="loading" clickable selectable
         :search-keys="['elevatorCode', 'deviceCode', 'registrationCode', 'insideNumber', 'projectName', 'regionName', 'useUnitName']" search-placeholder="搜索小区名称 / 内部编号 / 注册代码 / 电梯编码 / 使用单位"
         :filters="[{ key: 'status', label: '状态', options: statusOptions }, { key: 'projectName', label: '项目', options: projOptions }]"
-        :bulk-actions="[{ code: 'elevator:export', label: '批量导出', variant: 'ghost', icon: 'download' }]"
+        :bulk-actions="[{ code: 'elevator:export', label: '批量导出', variant: 'ghost', icon: 'download', cTip: '导出维保电梯列表.xlsx' }]"
         empty-hint="当前数据范围内没有电梯。" @row-click="openArchive" @bulk="exportElev">
         <template #toolbar>
           <PermButton code="elevator:edit" label="新建设备信息档案" variant="primary" icon="plus" @click="openCreate" />
-          <PermButton code="elevator:export" label="导出台账" variant="ghost" icon="download" c-tip="按导出人数据范围导出 CSV" @click="exportElev" />
+          <PermButton code="elevator:export" label="导出台账" variant="ghost" icon="download" c-tip="导出维保电梯列表.xlsx（监管口径 9 列）" @click="exportElev" />
         </template>
         <template #cell-elevatorCode="{ row }">
           <span class="mono">{{ row.elevatorCode || '—' }}</span>
@@ -255,7 +259,7 @@
 </template>
 <script setup>
 import { ref, computed, onMounted, nextTick } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import http from '../api/client'
 import DataTable from '../ui/DataTable.vue'
 import Drawer from '../ui/Drawer.vue'
@@ -270,7 +274,8 @@ import ScopePill from '../ui/ScopePill.vue'
 import RuleNote from '../ui/RuleNote.vue'
 import ElevatorGeoModal from '../ui/ElevatorGeoModal.vue'
 import { useToast } from '../ui/stores/ui'
-import { exportCsv, selectExportRows } from '../ui/export-csv'
+import { saveBlob } from '../ui/download'
+import { createElevator, updateElevator, deleteElevator, elevatorProfile, elevatorArchive, elevatorQrPng, elevatorExportXlsx, useUnits, dispatchElevator } from '../api/archive'
 import { DEVICE_FIELDS, deviceRules, deviceFormOf, missingRequiredOf, applyPlatformElevator } from '../ui/device-fields'
 import { queryElevator } from '../api/platform'
 import { usePerspectiveStore } from '../ui/stores/perspective'
@@ -278,9 +283,9 @@ import { useAuthStore } from '../stores/auth'
 import { canEditElevator } from '../ui/permission-v2'
 import { elevatorActionLabel, statusLabel, scopeLabel } from '../ui/labels'
 import { listChanges, confirmChange } from '../api/ledger'
-import { createElevator, updateElevator, deleteElevator, elevatorProfile, elevatorArchive, elevatorQrPng, useUnits, dispatchElevator } from '../api/archive'
 const toast = useToast()
 const router = useRouter()
+const route = useRoute()
 const perspective = usePerspectiveStore()
 const auth = useAuthStore()
 const canGeoEdit = computed(() => canEditElevator(auth.role))
@@ -301,6 +306,19 @@ const cols = [
 ]
 const statusOptions = computed(() => [...new Set(rows.value.map(r => r.status).filter(Boolean))].map(s => ({ value: s, label: statusLabel(s) })))
 const projOptions = computed(() => [...new Set(rows.value.map(r => r.projectName).filter(Boolean))])
+// 从项目台账「查看电梯」跳入时（?projectId=），只显示该项目关联的电梯
+const projScope = computed(() => (route.query.projectId || route.query.projectName || ''))
+const projScopeName = computed(() => route.query.projectName || '')
+const visibleRows = computed(() => {
+  if (!projScope.value) return rows.value
+  const pid = route.query.projectId
+  const pname = route.query.projectName
+  // projectId 为权威关联；仅历史数据（未回填 projectId）按项目名兜底
+  return rows.value.filter(e =>
+    (pid && e.projectId === pid) ||
+    (!e.projectId && pname && e.projectName === pname))
+})
+function clearScope() { router.replace({ path: '/elevators' }) }
 function archiveLabel(c) {
   return { CHECKLIST: '检查清单', RECTIFICATION: '整改清单', DOCS: '移交资料', PHOTOS: '逐项+定角照片', CONFIRMATION: '交接确认单', FIRST_ORDER: '首保工单关联', PENDING_DOCS: '待补件清单' }[c] || c
 }
@@ -329,10 +347,13 @@ async function loadUseUnits() {
   } catch { useUnitList.value = [] }
 }
 onMounted(() => { load(); loadRegions(); loadUseUnits() })
-function exportElev(payload) {
+async function exportElev(payload) {
   const ids = payload && Array.isArray(payload.ids) ? payload.ids : []
-  const n = exportCsv('电梯台账', cols, selectExportRows(rows.value, ids))
-  toast.success('已导出 ' + n + ' 台电梯', 'CSV · 按导出人权限脱敏')
+  try {
+    const blob = await elevatorExportXlsx(ids)
+    saveBlob(blob, '维保电梯列表.xlsx')
+    toast.success('已导出维保电梯列表.xlsx', '监管口径 9 列 · 检测/载荷日期暂空待补')
+  } catch (e) { toast.error(e.message || '导出失败') }
 }
 
 // 档案 + 一梯一档

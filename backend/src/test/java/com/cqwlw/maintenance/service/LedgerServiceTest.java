@@ -1,5 +1,6 @@
 package com.cqwlw.maintenance.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.entity.BizElevatorChange;
 import com.cqwlw.maintenance.entity.BizProject;
@@ -15,7 +16,9 @@ import com.cqwlw.maintenance.mapper.MaintenanceContractMapper;
 import com.cqwlw.maintenance.mapper.RegionMapper;
 import com.cqwlw.maintenance.mapper.SysInviteMapper;
 import com.cqwlw.maintenance.mapper.SysOrgMapper;
+import com.cqwlw.maintenance.util.TimeUtil;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -62,6 +65,34 @@ class LedgerServiceTest {
         verify(orgMapper).insert(any(SysOrg.class));
     }
 
+    @Test
+    void createProjectGeneratesProjectNo() {
+        when(projectMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.<BizProject>of());
+        service.createProject(Map.of("name", "新项目"), "admin");
+        ArgumentCaptor<BizProject> captor = ArgumentCaptor.forClass(BizProject.class);
+        verify(projectMapper).insert(captor.capture());
+        String prefix = "XM-" + LocalDate.now(TimeUtil.ZONE).getYear() + "-";
+        assertTrue(captor.getValue().projectNo.matches(prefix + "\\d{4}"));
+    }
+
+    @Test
+    void createProjectGeneratesNextSequence() {
+        BizProject existing = new BizProject();
+        existing.projectNo = "XM-" + LocalDate.now(TimeUtil.ZONE).getYear() + "-0007";
+        when(projectMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(existing));
+        service.createProject(Map.of("name", "新项目"), "admin");
+        ArgumentCaptor<BizProject> captor = ArgumentCaptor.forClass(BizProject.class);
+        verify(projectMapper).insert(captor.capture());
+        assertTrue(captor.getValue().projectNo.endsWith("-0008"));
+    }
+
+    @Test
+    void createProjectKeepsExplicitProjectNo() {
+        service.createProject(Map.of("projectNo", "custom-1", "name", "新项目"), "admin");
+        ArgumentCaptor<BizProject> captor = ArgumentCaptor.forClass(BizProject.class);
+        verify(projectMapper).insert(captor.capture());
+        assertEquals("custom-1", captor.getValue().projectNo);
+    }
 
     @Test
     void deptMustHangUnderCompany() {

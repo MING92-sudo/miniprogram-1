@@ -21,12 +21,14 @@ describe('LoginView（原型 split 布局 + 真实鉴权）', () => {
     await w.find('form').trigger('submit')
     expect(w.text()).toContain('密码')
   })
-  it('renders brand panel and business chains without any preset account', async () => {
+  it('renders brand panel and login form without any preset account', async () => {
     router.push('/login'); await router.isReady()
     const w = mount(LoginView, { global: { plugins: [router] } })
     expect(w.text()).toContain('博威无纸化')
     expect(w.find('.login-h1').exists()).toBe(true)
-    expect(w.findAll('.chain').length).toBe(3)
+    expect(w.find('input[name="phone"]').exists()).toBe(true)
+    expect(w.find('input[name="password"]').exists()).toBe(true)
+    expect(w.findAll('.login-chains').length).toBe(0)
     // 空库只应有管理员真实账号：页面不提供任何演示账号快捷填充
     expect(w.findAll('.demo-acct').length).toBe(0)
     expect(w.text()).not.toContain('演示账号')

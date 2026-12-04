@@ -59,6 +59,13 @@ public class ContractService {
         this.elevatorMapper = elevatorMapper;
     }
 
+    private LedgerService ledgerService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setLedgerService(LedgerService ledgerService) {
+        this.ledgerService = ledgerService;
+    }
+
     private ContractReceiptApplyMapper applyMapper;
     private ContractBillingPlanMapper planMapper;
     private ContractBillingReminderMapper reminderMapper;
@@ -159,21 +166,25 @@ public class ContractService {
     @Transactional(rollbackFor = Exception.class)
     public MaintenanceContract create(Map<String, Object> body) {
         String projectId = str(body, "projectId");
-        if (projectId == null || projectId.isBlank()) {
-            throw new BizException(422, "请选择项目");
-        }
-        if (projectMapper == null) {
-            throw new BizException(422, "项目信息不可用");
-        }
-        BizProject project = projectMapper.selectById(projectId.trim());
-        if (project == null) {
-            throw new BizException(422, "项目不存在");
-        }
-        if (project.name == null || project.name.isBlank()) {
-            throw new BizException(422, "项目未配置名称");
-        }
-        if (project.useUnitId == null || project.useUnitId.isBlank()) {
-            throw new BizException(422, "项目未绑定使用单位");
+        boolean projectIdFromBody = projectId != null && !projectId.isBlank();
+        BizProject project;
+        if (projectIdFromBody) {
+            if (projectMapper == null) {
+                throw new BizException(422, "项目信息不可用");
+            }
+            project = projectMapper.selectById(projectId.trim());
+            if (project == null) {
+                throw new BizException(422, "项目不存在");
+            }
+            if (project.name == null || project.name.isBlank()) {
+                throw new BizException(422, "项目未配置名称");
+            }
+            if (project.useUnitId == null || project.useUnitId.isBlank()) {
+                throw new BizException(422, "项目未绑定使用单位");
+            }
+        } else {
+            project = resolveProjectFromContractBody(body);
+            projectId = project.id;
         }
 
         LocalDate today = LocalDate.now(TimeUtil.ZONE);
@@ -195,7 +206,9 @@ public class ContractService {
         }
 
         List<String> elevatorIds = strList(body, "elevatorIds");
-        if (elevatorIds == null || elevatorIds.isEmpty()) {
+        if (elevatorIds != null && !elevatorIds.isEmpty()) {
+            elevatorIds = elevatorIds.stream().distinct().toList();
+        } else {
             List<Elevator> projectElevators = elevatorMapper.selectList(new LambdaQueryWrapper<Elevator>()
                     .eq(Elevator::getProjectId, projectId.trim())
                     .or().isNull(Elevator::getProjectId).eq(Elevator::getProjectName, project.name));
@@ -210,6 +223,10 @@ public class ContractService {
                         .ge(MaintenanceContract::getEndDate, today));
         if (active != null && active > 0) {
             throw new BizException(422, "项目已有生效合同");
+        }
+        if (projectIdFromBody) {
+            // 新建项目路径已在建档前校验电梯占用；此处覆盖旧路径（已有项目 + 显式电梯）
+            requireElevatorsNotInActiveContract(elevatorIds);
         }
 
         MaintenanceContract c = new MaintenanceContract();
@@ -233,8 +250,123 @@ public class ContractService {
                 ce.elevatorId = elevatorId;
                 contractElevatorMapper.insert(ce);
             }
+            backfillElevatorProject(elevatorIds, project);
         }
         return c;
+    }
+
+    /** 旧路径按项目名自动关联的电梯补回 project_id，保证台账过滤与权限反查按权威字段命中。 */
+    private void backfillElevatorProject(List<String> elevatorIds, BizProject project) {
+        if (elevatorMapper == null) {
+            return;
+        }
+        for (String id : elevatorIds) {
+            Elevator e = elevatorMapper.selectById(id);
+            if (e == null || (e.projectId != null && !e.projectId.isBlank())) {
+                continue;
+            }
+            e.projectId = project.id;
+            if (e.projectName == null || e.projectName.isBlank()) {
+                e.projectName = project.name;
+            }
+            elevatorMapper.updateById(e);
+        }
+    }
+
+    /** 无 projectId 时由合同建档：每次新建独立项目（自动编号），同单位可有多个同名项目各自独立维保期。 */
+    private BizProject resolveProjectFromContractBody(Map<String, Object> body) {
+        if (projectMapper == null || elevatorMapper == null || ledgerService == null) {
+            throw new BizException(422, "项目建档能力不可用");
+        }
+        String useUnitId = str(body, "useUnitId");
+        if (useUnitId == null || useUnitId.isBlank()) {
+            throw new BizException(422, "请选择使用单位");
+        }
+        List<String> elevatorIds = strList(body, "elevatorIds");
+        if (elevatorIds == null || elevatorIds.isEmpty()) {
+            throw new BizException(422, "请选择电梯");
+        }
+        String name = str(body, "name");
+        if (name == null || name.isBlank()) {
+            throw new BizException(422, "请填写项目名称");
+        }
+        name = name.trim();
+        useUnitId = useUnitId.trim();
+        requireElevatorsNotInActiveContract(elevatorIds);
+        Map<String, Object> p = new HashMap<>();
+        p.put("name", name);
+        p.put("useUnitId", useUnitId);
+        p.put("elevatorCount", elevatorIds.size());
+        p.put("maintOrgId", str(body, "maintOrgId"));
+        BizProject project = ledgerService.createProject(p, "contract:auto");
+        bindElevatorsToProject(elevatorIds, project, useUnitId);
+        Long count = elevatorMapper.selectCount(new LambdaQueryWrapper<Elevator>()
+                .eq(Elevator::getProjectId, project.id));
+        project.elevatorCount = count == null ? elevatorIds.size() : count.intValue();
+        projectMapper.updateById(project);
+        return project;
+    }
+
+    private void bindElevatorsToProject(List<String> elevatorIds, BizProject project, String useUnitId) {
+        List<Elevator> elevators = elevatorMapper.selectBatchIds(elevatorIds);
+        Map<String, Elevator> byId = new HashMap<>();
+        if (elevators != null) {
+            for (Elevator e : elevators) {
+                byId.put(e.id, e);
+            }
+        }
+        for (String id : new java.util.HashSet<>(elevatorIds)) {
+            Elevator e = byId.get(id);
+            if (e == null) {
+                throw new BizException(422, "电梯不存在");
+            }
+            if (e.useUnitId != null && !e.useUnitId.isBlank() && !useUnitId.equals(e.useUnitId)) {
+                throw new BizException(422, "电梯使用单位与所选不一致");
+            }
+            if (e.projectId != null && !e.projectId.isBlank() && !project.id.equals(e.projectId)) {
+                throw new BizException(422, "电梯已归属其他项目");
+            }
+            e.projectId = project.id;
+            if (e.projectName == null || e.projectName.isBlank()) {
+                e.projectName = project.name;
+            }
+            if (e.useUnitId == null || e.useUnitId.isBlank()) {
+                e.useUnitId = useUnitId;
+            }
+            elevatorMapper.updateById(e);
+        }
+    }
+
+    /** 电梯已有生效合同时拒绝建档；两条建档路径共用，生效 = ACTIVE 且未到期。 */
+    private void requireElevatorsNotInActiveContract(List<String> elevatorIds) {
+        if (elevatorIds == null || elevatorIds.isEmpty()) {
+            return;
+        }
+        List<ContractElevator> links = contractElevatorMapper.selectList(
+                new LambdaQueryWrapper<ContractElevator>().in(ContractElevator::getElevatorId, elevatorIds));
+        if (links == null || links.isEmpty()) {
+            return;
+        }
+        List<String> contractIds = links.stream().map(l -> l.contractId)
+                .filter(Objects::nonNull).distinct().toList();
+        if (contractIds.isEmpty()) {
+            return;
+        }
+        List<MaintenanceContract> contracts = contractMapper.selectBatchIds(contractIds);
+        LocalDate today = LocalDate.now(TimeUtil.ZONE);
+        Set<String> activeIds = new java.util.HashSet<>();
+        if (contracts != null) {
+            for (MaintenanceContract c : contracts) {
+                if ("ACTIVE".equals(c.status) && c.endDate != null && !c.endDate.isBefore(today)) {
+                    activeIds.add(c.id);
+                }
+            }
+        }
+        for (ContractElevator link : links) {
+            if (activeIds.contains(link.contractId)) {
+                throw new BizException(422, "电梯已有生效合同");
+            }
+        }
     }
 
     @Transactional(rollbackFor = Exception.class)

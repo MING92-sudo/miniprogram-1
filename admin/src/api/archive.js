@@ -106,6 +106,12 @@ export function elevatorQrPng(id) {
   return http.post(`/elevators/${id}/qrcode`, {}, { responseType: 'blob', timeout: 60000 })
 }
 
+/** 维保电梯列表 xlsx 导出（监管口径样表），blob 直传；ids 为空时全量 */
+export function elevatorExportXlsx(ids) {
+  const q = Array.isArray(ids) && ids.length ? '?ids=' + encodeURIComponent(ids.join(',')) : ''
+  return http.get('/admin/elevators/export' + q, { responseType: 'blob', timeout: 60000 })
+}
+
 /** 重置密码：12 位随机一次性返回 */
 export function resetEmployeePassword(id) {
   return http.post(`/employees/${id}/reset-password`, {})

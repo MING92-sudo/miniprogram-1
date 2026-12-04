@@ -9,7 +9,7 @@
         :filters="[{ key: 'status', label: '状态', options: statusOptions }]"
         empty-hint="当前数据范围内没有合同。">
         <template #toolbar>
-          <PermButton code="contract:edit" label="续签 / 变更" variant="primary" icon="edit" c-tip="平台 / 经理可用；主管只读" @click="openRenew(null)" />
+          <PermButton code="contract:edit" label="新建合同" variant="primary" icon="plus" c-tip="平台 / 经理可用；主管只读" @click="openCreate" />
           <PermButton code="stats:export" label="导出" variant="ghost" icon="download" c-tip="按导出人数据范围导出 CSV" @click="exportContracts" />
         </template>
         <template #cell-contractNo="{ value }"><span class="mono">{{ value }}</span></template>
@@ -55,6 +55,57 @@
         <RuleNote icon="lock" class="mt12">列表金额随当前角色实时出值；脱敏在服务端完成，前端不接收明文。当前角色：{{ roleLabel(perspective.activeRole) }}。</RuleNote>
       </div>
     </div>
+
+    <!-- 新建 -->
+    <Modal :open="showCreate" title="新建合同" sub="合同号与项目台账由系统生成" icon="plus" note="contract:edit"
+      confirm-label="创建合同" @close="showCreate = false" @confirm="submitCreate">
+      <Form ref="createForm" :rules="createRules" v-model="createModel" v-slot="{ errors }">
+        <div class="form-grid">
+          <FormField label="使用单位" required :error="errors.useUnitId">
+            <select v-model="createModel.useUnitId" class="ctl" @change="onUnitChange">
+              <option value="">请选择使用单位</option>
+              <option v-for="u in unitOptions" :key="u.id" :value="u.id">{{ u.unitName || u.name }}</option>
+            </select>
+          </FormField>
+          <FormField label="建档方式">
+            <div class="mode-switch">
+              <label class="elev-item"><input type="radio" value="existing" v-model="createModel.mode" @change="onModeChange" /> 选择已有项目</label>
+              <label class="elev-item"><input type="radio" value="new" v-model="createModel.mode" @change="onModeChange" /> 新建项目台账</label>
+            </div>
+          </FormField>
+          <FormField v-if="createModel.mode === 'existing'" label="项目" required :error="errors.projectId">
+            <select v-model="createModel.projectId" class="ctl" @change="onProjectChange">
+              <option value="">请选择项目</option>
+              <option v-for="p in unitProjects" :key="p.id" :value="p.id">{{ p.name }}（{{ p.projectNo }}）</option>
+            </select>
+          </FormField>
+          <FormField v-else label="项目名称" required :error="errors.name">
+            <input v-model="createModel.name" class="ctl" placeholder="该单位下新建项目台账" />
+          </FormField>
+          <FormField v-if="createModel.mode === 'new'" label="维保部门（可选）">
+            <select v-model="createModel.maintOrgId" class="ctl">
+              <option value="">暂不指定</option>
+              <option v-for="o in maintDeptOptions" :key="o.id" :value="o.id">{{ o.name }}</option>
+            </select>
+          </FormField>
+          <FormField label="起始日" required :error="errors.startDate"><input v-model="createModel.startDate" type="date" class="ctl mono" /></FormField>
+          <FormField label="终止日" required :error="errors.endDate"><input v-model="createModel.endDate" type="date" class="ctl mono" /></FormField>
+          <FormField label="金额（元）" required :error="errors.amount"><input v-model="createModel.amount" type="number" class="ctl mono" /></FormField>
+        </div>
+        <FormField :label="`选择电梯（已选 ${createModel.elevatorIds.length} 台）`" required :error="errors.elevatorIds">
+          <div class="elev-picker">
+            <label v-for="e in pickElevators" :key="e.id" class="elev-item">
+              <input type="checkbox" :value="e.id" v-model="createModel.elevatorIds" />
+              <span class="mono">{{ e.elevatorCode || e.deviceCode || e.id }}</span>
+              <span>{{ e.elevatorName || '—' }}</span>
+              <span v-if="e.projectName" class="dim">{{ e.projectName }}</span>
+            </label>
+            <div v-if="!pickElevators.length" class="dim">{{ pickHint }}</div>
+          </div>
+        </FormField>
+      </Form>
+      <RuleNote class="mt12">同一使用单位可建多个项目，各项目维保起止日期独立；已有生效合同的项目请用「续签」，不可重复建档。电梯按所选项目过滤，已挂生效合同的电梯不可再选。</RuleNote>
+    </Modal>
 
     <!-- 编辑 -->
     <Modal :open="showEdit" title="编辑合同" :sub="editTarget ? editTarget.contractNo : ''" icon="edit" note="contract:edit"
@@ -115,12 +166,26 @@ import { useToast } from '../ui/stores/ui'
 import { exportCsv } from '../ui/export-csv'
 import { usePerspectiveStore } from '../ui/stores/perspective'
 import { statusLabel, roleLabel, contractStatusLabel } from '../ui/labels'
-import { listContractsLedger, listUseUnits, updateContract, terminateContract, renewContract } from '../api/ledger'
+import { listContractsLedger, listUseUnits, listProjects, listOrg, createContract, updateContract, terminateContract, renewContract } from '../api/ledger'
+import http, { idempotencyKey } from '../api/client'
 const toast = useToast()
 const perspective = usePerspectiveStore()
 const rows = ref([])
 const loading = ref(false)
 const unitMap = ref({})
+const unitOptions = ref([])
+const projectOptions = ref([])
+const allElevators = ref([])
+const elevLoadFailed = ref(false)
+const maintDeptOptions = ref([])
+// 合同新建项目可选维保部门：只列 DEPT 节点，避免命中 requireDeptOrg 的 422
+function collectDepts(nodes, out = []) {
+  (nodes || []).forEach(n => {
+    if (n.type === 'DEPT') out.push({ id: n.id, name: n.name })
+    if (n.children) collectDepts(n.children, out)
+  })
+  return out
+}
 const cols = [
   { key: 'contractNo', label: '合同号', sortable: true },
   { key: 'proj', label: '项目' },
@@ -146,8 +211,14 @@ function daysLeft(end) {
 async function load() {
   loading.value = true
   try {
-    const [data, units] = await Promise.all([listContractsLedger(), listUseUnits().catch(() => [])])
-    ;(Array.isArray(units) ? units : units.list || []).forEach(u => { unitMap.value[u.id] = u.unitName || u.name })
+    const [data, units, projects, orgs] = await Promise.all([
+      listContractsLedger(), listUseUnits().catch(() => []), listProjects().catch(() => []), listOrg().catch(() => [])
+    ])
+    unitOptions.value = Array.isArray(units) ? units : units.list || []
+    projectOptions.value = Array.isArray(projects) ? projects : projects.list || []
+    maintDeptOptions.value = collectDepts(Array.isArray(orgs) ? orgs : orgs.list || [])
+    unitMap.value = {}
+    unitOptions.value.forEach(u => { unitMap.value[u.id] = u.unitName || u.name })
     const list = Array.isArray(data) ? data : data.list || []
     rows.value = list.map(c => ({
       ...c,
@@ -159,7 +230,85 @@ async function load() {
     }))
   } catch (e) { toast.error(e.message || '加载失败') } finally { loading.value = false }
 }
-onMounted(load)
+onMounted(() => { load(); loadElevators() })
+
+// 新建合同：单位 → 项目（已有/新建）→ 电梯，一份合同对应一个项目与独立维保期
+const showCreate = ref(false)
+const createForm = ref(null)
+const createModel = ref({ mode: 'existing', useUnitId: '', projectId: '', name: '', maintOrgId: '', elevatorIds: [], startDate: todayStr(), endDate: '', amount: '' })
+const createRules = {
+  useUnitId: [(v) => (v ? '' : '请选择使用单位')],
+  projectId: [(v) => (createModel.value.mode !== 'existing' || v ? '' : '请选择项目')],
+  name: [(v) => (createModel.value.mode === 'existing' || (v && String(v).trim()) ? '' : '请填写项目名称')],
+  elevatorIds: [(v) => (Array.isArray(v) && v.length ? '' : '请选择电梯')],
+  startDate: [(v) => (v ? '' : '起始日必填')],
+  endDate: [(v) => (!v ? '终止日必填'
+    : (createModel.value.startDate && v < createModel.value.startDate ? '终止日不能早于起始日' : ''))],
+  amount: [(v) => (v !== '' && v != null && Number(v) > 0 ? '' : '金额必须大于 0')]
+}
+const unitProjects = computed(() => projectOptions.value.filter(p => p.useUnitId === createModel.value.useUnitId))
+const occupiedElevatorIds = computed(() => new Set(
+  rows.value.filter(r => r.status === 'ACTIVE' && r.days > 0).flatMap(r => r.elevators || [])))
+const pickElevators = computed(() => {
+  const m = createModel.value
+  if (!m.useUnitId) return []
+  const busy = occupiedElevatorIds.value
+  const inUnit = allElevators.value.filter(e => e.useUnitId === m.useUnitId && e.status !== 'INACTIVE' && !busy.has(e.id))
+  if (m.mode === 'new') return inUnit.filter(e => !e.projectId || !e.projectName)
+  const project = unitProjects.value.find(p => p.id === m.projectId)
+  if (!project) return []
+  return inUnit.filter(e => e.projectId === project.id || (!e.projectId && e.projectName === project.name))
+})
+const pickHint = computed(() => {
+  const m = createModel.value
+  if (elevLoadFailed.value) return '电梯列表加载失败，请关闭弹窗重试'
+  if (!m.useUnitId) return '请先选择使用单位'
+  if (m.mode === 'existing' && !m.projectId) return '请先选择项目'
+  if (m.mode === 'new' && !(m.name && m.name.trim())) return '请先填写项目名称'
+  return '该范围内暂无可关联电梯'
+})
+async function loadElevators() {
+  try {
+    const r = await http.get('/admin/elevators')
+    allElevators.value = Array.isArray(r) ? r : r.list || []
+    elevLoadFailed.value = false
+  } catch {
+    allElevators.value = []
+    elevLoadFailed.value = true
+  }
+}
+function onUnitChange() {
+  createModel.value.projectId = ''
+  createModel.value.name = ''
+  createModel.value.elevatorIds = []
+}
+function onModeChange() {
+  createModel.value.projectId = ''
+  createModel.value.name = ''
+  createModel.value.elevatorIds = []
+}
+function onProjectChange() { createModel.value.elevatorIds = [] }
+function openCreate() {
+  createModel.value = { mode: 'existing', useUnitId: '', projectId: '', name: '', maintOrgId: '', elevatorIds: [], startDate: todayStr(), endDate: '', amount: '' }
+  showCreate.value = true
+}
+async function submitCreate() {
+  if (!createForm.value.validate()) return
+  const m = createModel.value
+  const body = {
+    ...(m.mode === 'existing' ? { projectId: m.projectId } : { useUnitId: m.useUnitId, name: m.name.trim(), ...(m.maintOrgId ? { maintOrgId: m.maintOrgId } : {}) }),
+    elevatorIds: [...m.elevatorIds],
+    startDate: m.startDate,
+    endDate: m.endDate,
+    amount: Number(m.amount)
+  }
+  try {
+    await createContract(body, idempotencyKey())
+    toast.success('合同已创建')
+    showCreate.value = false
+    await load()
+  } catch (e) { toast.error(e.message || '创建失败') }
+}
 
 // 编辑（录错修正 / 合同期内变更）
 const showEdit = ref(false)
@@ -284,3 +433,11 @@ function exportContracts() {
   toast.success('已导出 ' + n + ' 条合同台账', 'CSV · 按导出人权限脱敏')
 }
 </script>
+
+<style scoped>
+.elev-picker { max-height: 184px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-tag); padding: 6px; }
+.elev-item { display: flex; align-items: center; gap: 8px; padding: 5px 6px; font-size: var(--fs-sm); cursor: pointer; }
+.elev-item:hover { background: rgba(255, 176, 32, .08); }
+.mode-switch { display: flex; gap: 12px; }
+.mode-switch .elev-item { padding: 5px 0; }
+</style>

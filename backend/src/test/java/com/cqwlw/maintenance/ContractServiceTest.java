@@ -16,6 +16,7 @@ import com.cqwlw.maintenance.mapper.ElevatorMapper;
 import com.cqwlw.maintenance.mapper.MaintenanceContractMapper;
 import com.cqwlw.maintenance.service.AuditLogService;
 import com.cqwlw.maintenance.service.ContractService;
+import com.cqwlw.maintenance.service.LedgerService;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -29,10 +30,12 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -621,6 +624,176 @@ class ContractServiceTest {
         BizException e = assertThrows(BizException.class, () -> svc.create(b));
         assertEquals(422, e.getCode());
         assertTrue(e.getMessage().contains("金额"));
+    }
+
+    @Test
+    void createWithProjectBackfillsElevatorProjectId() {
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        ContractElevatorMapper ceMapper = mock(ContractElevatorMapper.class);
+        BizProjectMapper projectMapper = mock(BizProjectMapper.class);
+        ElevatorMapper elevatorMapper = mock(ElevatorMapper.class);
+        Elevator legacy = elevator("el_1", "世纪大厦");
+        when(projectMapper.selectById("pj_1")).thenReturn(project());
+        when(elevatorMapper.selectList(any())).thenReturn(List.of(legacy));
+        when(elevatorMapper.selectBatchIds(any())).thenReturn(List.of(legacy));
+        when(elevatorMapper.selectById("el_1")).thenReturn(elevator("el_1", "世纪大厦"));
+        when(contractMapper.selectCount(any())).thenReturn(0L);
+        when(contractMapper.selectList(any())).thenReturn(List.of());
+        ContractService svc = service(contractMapper, ceMapper, projectMapper, elevatorMapper);
+
+        svc.create(body("ignored", null));
+
+        ArgumentCaptor<Elevator> ec = ArgumentCaptor.forClass(Elevator.class);
+        verify(elevatorMapper).updateById(ec.capture());
+        assertEquals("pj_1", ec.getValue().projectId);
+        assertEquals("世纪大厦", ec.getValue().projectName);
+        verify(ceMapper).insert(any(ContractElevator.class));
+    }
+
+    @Test
+    void createWithoutProjectBuildsProjectAndBindsElevators() {
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        ContractElevatorMapper ceMapper = mock(ContractElevatorMapper.class);
+        BizProjectMapper projectMapper = mock(BizProjectMapper.class);
+        ElevatorMapper elevatorMapper = mock(ElevatorMapper.class);
+        LedgerService ledgerService = mock(LedgerService.class);
+        when(ledgerService.createProject(any(), any())).thenReturn(project());
+        when(projectMapper.selectList(any())).thenReturn(List.of());
+        when(elevatorMapper.selectBatchIds(any())).thenReturn(List.of(elevator("el_1", "世纪大厦")));
+        when(elevatorMapper.selectCount(any())).thenReturn(1L);
+        when(ceMapper.selectList(any())).thenReturn(List.of());
+        when(contractMapper.selectCount(any())).thenReturn(0L);
+        when(contractMapper.selectList(any())).thenReturn(List.of());
+        ContractService svc = service(contractMapper, ceMapper, projectMapper, elevatorMapper);
+        svc.setLedgerService(ledgerService);
+
+        Map<String, Object> b = new HashMap<>();
+        b.put("useUnitId", "uu_1");
+        b.put("name", "世纪大厦");
+        b.put("maintOrgId", "dept_1");
+        b.put("elevatorIds", List.of("el_1"));
+        b.put("startDate", LocalDate.now().toString());
+        b.put("endDate", LocalDate.now().plusDays(365).toString());
+        b.put("amount", "1000");
+        MaintenanceContract c = svc.create(b);
+
+        assertEquals("pj_1", c.projectId);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> pc = ArgumentCaptor.forClass(Map.class);
+        verify(ledgerService).createProject(pc.capture(), eq("contract:auto"));
+        assertEquals("dept_1", pc.getValue().get("maintOrgId"), "维保部门应透传给项目建档");
+        ArgumentCaptor<Elevator> ec = ArgumentCaptor.forClass(Elevator.class);
+        verify(elevatorMapper).updateById(ec.capture());
+        assertEquals("pj_1", ec.getValue().projectId);
+        ArgumentCaptor<MaintenanceContract> cc = ArgumentCaptor.forClass(MaintenanceContract.class);
+        verify(contractMapper).insert(cc.capture());
+        assertEquals("uu_1", cc.getValue().useUnitId);
+    }
+
+    @Test
+    void createWithoutProjectAlwaysBuildsSeparateProjectForSameUnit() {
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        ContractElevatorMapper ceMapper = mock(ContractElevatorMapper.class);
+        BizProjectMapper projectMapper = mock(BizProjectMapper.class);
+        ElevatorMapper elevatorMapper = mock(ElevatorMapper.class);
+        LedgerService ledgerService = mock(LedgerService.class);
+        BizProject p1 = project();
+        BizProject p2 = new BizProject();
+        p2.id = "pj_2";
+        p2.name = "世纪大厦";
+        p2.useUnitId = "uu_1";
+        when(ledgerService.createProject(any(), any())).thenReturn(p1, p2);
+        when(elevatorMapper.selectBatchIds(any())).thenReturn(List.of(elevator("el_1", "世纪大厦")));
+        when(elevatorMapper.selectCount(any())).thenReturn(1L);
+        when(ceMapper.selectList(any())).thenReturn(List.of());
+        when(contractMapper.selectCount(any())).thenReturn(0L);
+        when(contractMapper.selectList(any())).thenReturn(List.of());
+        ContractService svc = service(contractMapper, ceMapper, projectMapper, elevatorMapper);
+        svc.setLedgerService(ledgerService);
+
+        Map<String, Object> b1 = new HashMap<>();
+        b1.put("useUnitId", "uu_1");
+        b1.put("name", "世纪大厦");
+        b1.put("elevatorIds", List.of("el_1"));
+        b1.put("startDate", LocalDate.now().toString());
+        b1.put("endDate", LocalDate.now().plusDays(365).toString());
+        b1.put("amount", "1000");
+        MaintenanceContract c1 = svc.create(b1);
+
+        Map<String, Object> b2 = new HashMap<>(b1);
+        b2.put("elevatorIds", List.of("el_2"));
+        b2.put("endDate", LocalDate.now().plusDays(700).toString());
+        when(elevatorMapper.selectBatchIds(any())).thenReturn(List.of(elevator("el_2", "世纪大厦")));
+        MaintenanceContract c2 = svc.create(b2);
+
+        assertEquals("pj_1", c1.projectId);
+        assertEquals("pj_2", c2.projectId);
+        verify(ledgerService, times(2)).createProject(any(), any());
+        assertNotEquals(c1.endDate, c2.endDate, "两个项目维保期可不同");
+    }
+
+    @Test
+    void createWithoutProjectRejectsElevatorWithActiveContract() {
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        ContractElevatorMapper ceMapper = mock(ContractElevatorMapper.class);
+        BizProjectMapper projectMapper = mock(BizProjectMapper.class);
+        ElevatorMapper elevatorMapper = mock(ElevatorMapper.class);
+        LedgerService ledgerService = mock(LedgerService.class);
+        when(ledgerService.createProject(any(), any())).thenReturn(project());
+        when(projectMapper.selectList(any())).thenReturn(List.of());
+        when(elevatorMapper.selectBatchIds(any())).thenReturn(List.of(elevator("el_1", "世纪大厦")));
+        ContractElevator link = new ContractElevator();
+        link.id = "ce_old";
+        link.contractId = "ct_old";
+        link.elevatorId = "el_1";
+        when(ceMapper.selectList(any())).thenReturn(List.of(link));
+        MaintenanceContract old = new MaintenanceContract();
+        old.id = "ct_old";
+        old.status = "ACTIVE";
+        old.endDate = LocalDate.now().plusDays(30);
+        when(contractMapper.selectBatchIds(any())).thenReturn(List.of(old));
+        ContractService svc = service(contractMapper, ceMapper, projectMapper, elevatorMapper);
+        svc.setLedgerService(ledgerService);
+
+        Map<String, Object> b = new HashMap<>();
+        b.put("useUnitId", "uu_1");
+        b.put("name", "世纪大厦");
+        b.put("elevatorIds", List.of("el_1"));
+        b.put("startDate", LocalDate.now().toString());
+        b.put("endDate", LocalDate.now().plusDays(365).toString());
+        b.put("amount", "1000");
+        BizException e = assertThrows(BizException.class, () -> svc.create(b));
+        assertEquals("电梯已有生效合同", e.getMessage());
+        verify(elevatorMapper, never()).updateById(any(Elevator.class));
+        verify(contractMapper, never()).insert(any(MaintenanceContract.class));
+    }
+
+    @Test
+    void createWithProjectRejectsElevatorOccupiedByOtherActiveContract() {
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        ContractElevatorMapper ceMapper = mock(ContractElevatorMapper.class);
+        BizProjectMapper projectMapper = mock(BizProjectMapper.class);
+        ElevatorMapper elevatorMapper = mock(ElevatorMapper.class);
+        when(projectMapper.selectById("pj_1")).thenReturn(project());
+        when(elevatorMapper.selectBatchIds(any())).thenReturn(List.of(elevator("el_1", "世纪大厦")));
+        ContractElevator link = new ContractElevator();
+        link.id = "ce_old";
+        link.contractId = "ct_old";
+        link.elevatorId = "el_1";
+        when(ceMapper.selectList(any())).thenReturn(List.of(link));
+        MaintenanceContract other = new MaintenanceContract();
+        other.id = "ct_old";
+        other.status = "ACTIVE";
+        other.endDate = LocalDate.now().plusDays(30);
+        when(contractMapper.selectBatchIds(any())).thenReturn(List.of(other));
+        // 项目自身无生效合同，但电梯已被其他项目合同占用
+        when(contractMapper.selectCount(any())).thenReturn(0L);
+        ContractService svc = service(contractMapper, ceMapper, projectMapper, elevatorMapper);
+
+        BizException e = assertThrows(BizException.class, () -> svc.create(body("HT-2026-001", List.of("el_1"))));
+        assertEquals("电梯已有生效合同", e.getMessage());
+        verify(contractMapper, never()).insert(any(MaintenanceContract.class));
+        verify(ceMapper, never()).insert(any(ContractElevator.class));
     }
 
     @Test

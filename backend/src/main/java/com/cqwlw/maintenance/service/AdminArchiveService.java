@@ -663,6 +663,16 @@ public class AdminArchiveService {
         return list;
     }
 
+    /** 维保电梯列表 xlsx 导出（监管口径样表）；ids 为空时全量，否则按选中电梯。 */
+    public byte[] elevatorExportXlsx(List<String> ids) {
+        List<Map<String, Object>> rows = elevatorAdminList();
+        if (ids != null && !ids.isEmpty()) {
+            java.util.Set<String> want = new java.util.HashSet<>(ids);
+            rows = rows.stream().filter(r -> want.contains(String.valueOf(r.get("id")))).toList();
+        }
+        return ElevatorXlsxExporter.export(rows);
+    }
+
     public Map<String, Object> createElevator(Map<String, Object> body) {
         Elevator el = new Elevator();
         el.id = Ids.next("el");

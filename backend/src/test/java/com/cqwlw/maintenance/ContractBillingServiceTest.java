@@ -158,6 +158,44 @@ class ContractBillingServiceTest {
     }
 
     @Test
+    void generatePlanAnnualUsesContractStartAsDueDate() {
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        ContractBillingPlanMapper planMapper = mock(ContractBillingPlanMapper.class);
+        MaintenanceContract c = contract();
+        c.endDate = LocalDate.of(2026, 12, 31);
+        when(contractMapper.selectById(CONTRACT_ID)).thenReturn(c);
+        List<ContractBillingPlan> inserted = new ArrayList<>();
+        org.mockito.Mockito.doAnswer(inv -> {
+            inserted.add(inv.getArgument(0));
+            return null;
+        }).when(planMapper).insert(any(ContractBillingPlan.class));
+        ContractBillingService svc = service(contractMapper, planMapper,
+                mock(ContractReceiptMapper.class), mock(ContractReceiptApplyMapper.class));
+
+        svc.generatePlan(CONTRACT_ID, Map.of("cycle", "YEAR", "dueDateAnchor", "PERIOD_START"), "emp_1");
+
+        assertEquals(1, inserted.size());
+        assertEquals("2026-01-01", TimeUtil.formatDate(inserted.get(0).periodStart));
+        assertEquals("2026-12-31", TimeUtil.formatDate(inserted.get(0).periodEnd));
+        assertEquals("2026-01-01", TimeUtil.formatDate(inserted.get(0).dueDate));
+        assertMoney("1000.00", inserted.get(0).amount);
+    }
+
+    @Test
+    void generatePlanRejectsUnknownDueDateAnchor() {
+        MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
+        when(contractMapper.selectById(CONTRACT_ID)).thenReturn(contract());
+        ContractBillingService svc = service(contractMapper, mock(ContractBillingPlanMapper.class),
+                mock(ContractReceiptMapper.class), mock(ContractReceiptApplyMapper.class));
+
+        BizException e = assertThrows(BizException.class,
+                () -> svc.generatePlan(CONTRACT_ID, Map.of("cycle", "YEAR", "dueDateAnchor", "END"), "emp_1"));
+
+        assertEquals(422, e.getCode());
+        assertTrue(e.getMessage().contains("到期日锚点"));
+    }
+
+    @Test
     void generatePlanMergesTinyTailPeriod() {
         MaintenanceContractMapper contractMapper = mock(MaintenanceContractMapper.class);
         ContractBillingPlanMapper planMapper = mock(ContractBillingPlanMapper.class);

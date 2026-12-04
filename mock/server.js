@@ -583,6 +583,12 @@ function billingPeriodMonths(body) {
   if (![1, 3, 12].includes(months)) throw { code: 422, message: '分期周期仅支持 1/3/12 个月' }
   return months
 }
+function billingDueDateAnchor(body) {
+  const raw = String(body.dueDateAnchor || '').toUpperCase()
+  if (!raw || raw === 'PERIOD_END') return 'PERIOD_END'
+  if (raw === 'PERIOD_START') return 'PERIOD_START'
+  throw { code: 422, message: '到期日锚点仅支持 PERIOD_START/PERIOD_END' }
+}
 function billingAddMonths(dateStr, months) {
   const date = new Date(dateStr + 'T00:00:00')
   const targetMonth = date.getMonth() + months - 1
@@ -651,20 +657,52 @@ const routes = [
   ['GET', '/contracts', () => ({ list: (d.db.contracts || []).map(contractView).slice(0, 50), total: (d.db.contracts || []).length })],
   ['POST', '/contracts', ({ body }) => {
     const contractNo = nextMockContractNo()
-    const projectId = String(body.projectId || '').trim()
-    const project = (d.db.projects || []).find(p => p.id === projectId)
-    if (!projectId) throw { code: 422, message: '请选择项目' }
-    if (!project) throw { code: 422, message: '项目不存在' }
-    if (!project.useUnitId) throw { code: 422, message: '项目未绑定使用单位' }
     const today = formatTime(new Date()).slice(0, 10)
+    let projectId = String(body.projectId || '').trim()
+    let project = (d.db.projects || []).find(p => p.id === projectId)
+    let elevatorIds = Array.isArray(body.elevatorIds)
+      ? [...new Set(body.elevatorIds.map(String).filter(Boolean))]
+      : body.elevatorIds ? [String(body.elevatorIds)] : []
+    if (!projectId) {
+      const useUnitId = String(body.useUnitId || '').trim()
+      const name = String(body.name || '').trim()
+      if (!useUnitId) throw { code: 422, message: '请选择使用单位' }
+      if (!name) throw { code: 422, message: '请填写项目名称' }
+      if (!elevatorIds.length) throw { code: 422, message: '请选择电梯' }
+      const prefix = 'XM-' + new Date().getFullYear() + '-'
+      const last = (d.db.projects || []).map(p => p.projectNo).filter(no => no && no.startsWith(prefix)).sort().pop()
+      const seq = last ? (parseInt(last.slice(prefix.length), 10) || 0) + 1 : 1
+      project = { id: 'proj_' + Date.now(), projectNo: prefix + String(seq).padStart(4, '0'), name, useUnitId, elevatorCount: elevatorIds.length, status: 'ACTIVE' }
+      if (body.maintOrgId) project.maintOrgId = String(body.maintOrgId)
+      d.db.projects.push(project)
+      projectId = project.id
+      if ((d.db.contracts || []).some(c => c.projectId === projectId && c.status === 'ACTIVE' && c.endDate >= today)) {
+        throw { code: 422, message: '项目已有生效合同' }
+      }
+      for (const id of elevatorIds) {
+        const e = (d.db.elevators || []).find(x => x.id === id)
+        if (!e) throw { code: 422, message: '电梯不存在' }
+        if (e.useUnitId && e.useUnitId !== useUnitId) throw { code: 422, message: '电梯使用单位与所选不一致' }
+        if (e.projectId && e.projectId !== projectId) throw { code: 422, message: '电梯已归属其他项目' }
+        if ((d.db.contracts || []).some(c => c.status === 'ACTIVE' && c.endDate >= today && (c.elevatorIds || []).includes(id))) {
+          throw { code: 422, message: '电梯已有生效合同' }
+        }
+      }
+      for (const id of elevatorIds) {
+        const e = (d.db.elevators || []).find(x => x.id === id)
+        e.projectId = projectId
+        e.projectName = name
+      }
+      project.elevatorCount = (d.db.elevators || []).filter(e => e.projectId === projectId).length
+    } else {
+      if (!project) throw { code: 422, message: '项目不存在' }
+      if (!project.useUnitId) throw { code: 422, message: '项目未绑定使用单位' }
+    }
     const startDate = String(body.startDate || '')
     const endDate = String(body.endDate || '')
     if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) throw { code: 422, message: '日期格式应为 yyyy-MM-dd' }
     if (startDate > today) throw { code: 422, message: '合同起始日不能晚于建档日' }
     if (endDate < startDate) throw { code: 422, message: '合同终止日不能早于起始日' }
-    let elevatorIds = Array.isArray(body.elevatorIds)
-      ? [...new Set(body.elevatorIds.map(String).filter(Boolean))]
-      : body.elevatorIds ? [String(body.elevatorIds)] : []
     if (!elevatorIds.length) {
       elevatorIds = (d.db.elevators || [])
         .filter((e) => e.projectId === projectId || (!e.projectId && e.projectName === project.name))
@@ -677,6 +715,11 @@ const routes = [
     }
     const active = (d.db.contracts || []).some(c => c.projectId === projectId && c.status === 'ACTIVE' && c.endDate >= today)
     if (active) throw { code: 422, message: '项目已有生效合同' }
+    for (const id of elevatorIds) {
+      if ((d.db.contracts || []).some(c => c.status === 'ACTIVE' && c.endDate >= today && (c.elevatorIds || []).includes(id))) {
+        throw { code: 422, message: '电梯已有生效合同' }
+      }
+    }
     const amount = body.amount == null || body.amount === '' ? null : Number(body.amount)
     if (amount == null || Number.isNaN(amount)) throw { code: 422, message: '合同金额不能为空' }
     if (amount < 0) throw { code: 422, message: '合同金额不能为负' }
@@ -791,6 +834,7 @@ const routes = [
     const c = billingContract(params.id)
     if (c.amount == null) throw { code: 422, message: '合同金额为空，无法生成收费计划' }
     const months = billingPeriodMonths(body)
+    const dueDateAnchor = billingDueDateAnchor(body)
     const existing = billingPlans(params.id)
     if (existing.some(p => (d.db.receiptApplies || []).some(a => a.planId === p.id))) {
       throw { code: 422, message: '已有核销记录，不能调整收费计划' }
@@ -812,7 +856,9 @@ const routes = [
       used += part
       d.db.billingPlans.push({
         id: 'bp_' + Date.now() + '_' + i, contractId: params.id, periodNo: i + 1,
-        periodStart: start, periodEnd: end, dueDate: end, amount: part / 100, status: 'ACTIVE'
+        periodStart: start, periodEnd: end,
+        dueDate: dueDateAnchor === 'PERIOD_START' ? start : end,
+        amount: part / 100, status: 'ACTIVE'
       })
     })
     billingApplyUnapplied(params.id)
