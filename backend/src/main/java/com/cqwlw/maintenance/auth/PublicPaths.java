@@ -16,7 +16,7 @@ public final class PublicPaths {
             "/unit/records/*/sign-view", "/unit/records/*/confirm-by-token",
             "/unit/records/*/refuse-by-token", "/unit/records/*/signature-upload",
             "/sign", "/sign/",
-            "/", "/index.html", "/assets/**", "/favicon.ico");
+            "/", "/index.html", "/assets/**", "/favicon.ico", "/logo.png");
 
     private PublicPaths() {
     }
