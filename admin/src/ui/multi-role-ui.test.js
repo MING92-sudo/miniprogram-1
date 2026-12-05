@@ -12,7 +12,6 @@ vi.mock('../api/client', () => ({
   onUnauthorized: vi.fn()
 }))
 vi.mock('../api/ledger', () => ({
-  rolesMatrix: vi.fn(() => Promise.resolve([])),
   permissionMatrix: vi.fn(() => Promise.resolve({
     roles: [
       { code: 'PLATFORM_ADMIN', name: '平台管理员', builtin: true },
