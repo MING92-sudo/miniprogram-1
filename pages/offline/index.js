@@ -56,12 +56,15 @@ definePage(ROUTES['/pages/offline/index'], {
       id: 'wo_2', orderNo: 'WO20260929-002', elevatorName: 'HT-01',
       checklist: [{ id: 'ci_A-1-01', name: '机房、滑轮间环境', result: 'NORMAL', abnormalDesc: '', skipReason: '', photos: [] }]
     })
-    offline.enqueue({
+    const queued = offline.enqueue({
       url: '/work-orders/wo_2/checklist/ci_A-1-01', method: 'POST',
       data: { clientItemId: 'ci_A-1-01', result: 'NORMAL', value: null, valueText: '', abnormalDesc: '', problemCode: '', skipReason: '', photoFileIds: [], photoUrls: [] },
       desc: '机房、滑轮间环境（A-1-01）'
     })
-    wx.showToast({ title: '已模拟写入 1 条', icon: 'success' })
+    wx.showToast({
+      title: queued && queued.ok ? '已模拟写入 1 条' : ((queued && queued.error) || '写入失败'),
+      icon: queued && queued.ok ? 'success' : 'none'
+    })
     this.refresh()
   }
 })

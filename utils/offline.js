@@ -60,12 +60,12 @@ function readQueue() {
 }
 
 // 重放时自动携带幂等键uploads: [{ field, path, fileId? }]，用于签名等单文件字段先补传再回填业务 data。
+// 返回 { ok, length, error }：入队失败时必须让调用方知情，禁止 UI 谎报“已存入”。
 function enqueue(task) {
   const queue = readQueue()
   const ownerId = getAccountId()
   if (!ownerId) {
-    wx.showToast({ title: '请先登录后再保存离线任务', icon: 'none' })
-    return queue.length
+    return { ok: false, length: queue.length, error: '请先登录后再保存离线任务' }
   }
   const taskFull = Object.assign({ id: uuid(), method: 'POST', createdAt: Date.now() }, task, { ownerId })
   // 仅替换同账号同请求，避免换号后的入队覆盖他人待补传任务。
@@ -73,10 +73,9 @@ function enqueue(task) {
   if (idx > -1) queue[idx] = taskFull
   else queue.push(taskFull)
   if (!safeSet(QUEUE_KEY, queue)) {
-    wx.showToast({ title: '本地存储空间不足，离线任务未保存', icon: 'none' })
-    return queue.length
+    return { ok: false, length: queue.length, error: '本地存储空间不足，离线任务未保存' }
   }
-  return queue.length
+  return { ok: true, length: queue.length }
 }
 
 // 默认只展示当前账号任务；换号后不得看到或补传上一个账号的数据。

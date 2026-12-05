@@ -24,7 +24,7 @@ definePage(ROUTES['/pkg-maintenance/pages/checkout/index'], {
       { key: 'run', label: '电梯试运行正常', checked: false }
     ],
     hasAssistant: false, // 工单配有配合人员（维保记录上报需两名维保人员，D8）
-    pooled: false, // 池化新单（regionId 快照）
+    pooled: false, // 池化新单：签退前必须已选配合人
     checkDone: 0,
     checkTotal: 0,
     naCount: 0,
@@ -59,7 +59,7 @@ definePage(ROUTES['/pkg-maintenance/pages/checkout/index'], {
       const mustRun = items.filter((i) => !i.notInThisRun)
       const done = mustRun.filter((i) => i.result).length
       const keyIssues = mustRun
-        .filter((i) => i.isKey && i.photoRequired && i.result && i.result !== 'NA'
+        .filter((i) => i.photoRequired && i.result && i.result !== 'NA'
           && !(i.photoFileIds || []).length && !(i.photos || []).length)
         .map((i) => i.name)
       this.setData({
@@ -70,7 +70,8 @@ definePage(ROUTES['/pkg-maintenance/pages/checkout/index'], {
         checkBlocked: done < mustRun.length || keyIssues.length > 0
       })
     } catch (e) {
-      // 预检失败不拦截签退（后端 1003/422 兜底）
+      // 预检失败不永久禁用提交，交服务端 1003/422 校验兜底
+      this.setData({ checkBlocked: false })
     }
   },
 
@@ -79,18 +80,26 @@ definePage(ROUTES['/pkg-maintenance/pages/checkout/index'], {
   },
 
   async fetchOrder() {
-    try {
-      const order = await getOrderDetail(this.data.orderId)
+    const apply = (order) => {
+      this._serverNow = order.serverNow || this._serverNow || ''
+      this._fetchDeviceTime = Date.now()
       this.setData({
-        elevatorName: (order.elevator && order.elevator.elevatorName) || '',
+        elevatorName: (order.elevator && order.elevator.elevatorName) || order.elevatorName || '',
         checkinTime: order.checkinTime || '',
         hasAssistant: !!(order.assistantName && order.assistantName !== '无'),
-        pooled: !!order.regionId,
+        pooled: !!(order.regionId || order.duoRequired || order.claimedViaPool),
         rework: !!order.originalRecordId
       })
       this.startTicker()
+    }
+    try {
+      const order = await getOrderDetail(this.data.orderId)
+      offline.cacheOrderSnapshot(order)
+      apply(order)
     } catch (e) {
-      // 头部信息加载失败不阻断签退
+      // 离线：用本地缓存的工单详情恢复签到时间/配合人，签退仍可入队
+      const cached = offline.getCachedOrder(this.data.orderId)
+      if (cached && cached.snapshot) apply(cached.snapshot)
     }
   },
 
@@ -110,7 +119,12 @@ definePage(ROUTES['/pkg-maintenance/pages/checkout/index'], {
 
   updateElapsed() {
     if (!this.data.checkinTime) return
-    const elapsed = Date.now() - parseTime(this.data.checkinTime)
+    // 服务端时钟校正：serverNow + 设备经过时间，避免设备时钟漂移误判作业时长
+    const serverNowMs = this._serverNow ? parseTime(this._serverNow) : 0
+    const now = serverNowMs
+      ? serverNowMs + (Date.now() - (this._fetchDeviceTime || Date.now()))
+      : Date.now()
+    const elapsed = now - parseTime(this.data.checkinTime)
     const minMs = config.minWorkDurationMinutes * 60000
     const ok = elapsed >= minMs
     this.setData({
@@ -185,13 +199,18 @@ definePage(ROUTES['/pkg-maintenance/pages/checkout/index'], {
       }
     } catch (e) {
       if (e && e.code === -1) {
-        offline.enqueue({
+        const queued = offline.enqueue({
           url: `/work-orders/${this.data.orderId}/checkout`,
           method: 'POST',
           data: payload,
           idempotencyKey: idem,
           desc: '签退提交'
         })
+        if (!queued || !queued.ok) {
+          wx.showToast({ title: (queued && queued.error) || '离线任务保存失败，请保持页面后重试', icon: 'none' })
+          this.setData({ submitting: false })
+          return
+        }
         wx.showToast({ title: '网络异常，签退已存入离线补传', icon: 'none' })
         this._leaving = true
         setTimeout(() => {

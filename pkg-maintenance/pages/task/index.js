@@ -1,4 +1,4 @@
-// 合规逻辑逐字保留：周期项 notInThisRun 豁免、关键项 photoRequired≥1 照片（NA 除外）、异常显式 S1–S7、数值超限不得按正常保存、离线快照补传。
+// 合规逻辑逐字保留：周期项 notInThisRun 豁免、关键项 photoRequired≥1 照片（NA 除外）、异常显式 S0–S7、数值超限不得按正常保存、离线快照补传。
 const { getChecklist, getOrderDetail, runItemThisTime, submitChecklistItem, partnerCandidates, assignPartner } = require('../../../services/order')
 const { uploadImage } = require('../../../services/upload')
 const { reverseGeocode } = require('../../services/location')
@@ -12,7 +12,7 @@ const nav = require('../../../utils/nav')
 
 const RESULT_TEXT = CHECK_RESULT_TEXT
 const MAX_PHOTOS = 4
-const PROBLEM_KEYS = Object.keys(PROBLEM_CODES).filter((k) => k !== 'S0')
+const PROBLEM_KEYS = Object.keys(PROBLEM_CODES)
 const GLYPH = {
   NORMAL: { text: '✓', cls: 'is-ok' }, ABNORMAL: { text: '✗', cls: 'is-ng' },
   NA: { text: '—', cls: 'is-na' }, PENDING: { text: '○', cls: 'is-pending' }, SKIP: { text: '◇', cls: 'is-skip' }
@@ -82,7 +82,7 @@ definePage(ROUTES['/pkg-maintenance/pages/task/index'], {
     orderId: '', order: null, collapsed: {}, expandedId: '',
     workTypeCode: '', workType: '', elevatorName: '', projectName: '',
     sections: [], photos: [], doneCount: 0, requiredTotal: 0, normalCount: 0, abnormalCount: 0, naCount: 0, pendingCount: 0, progress: 0,
-    loading: true, error: '',
+    loading: true, error: '', offlineDraft: false,
     poolText: POOL_TEXT, needPartner: false, partnerAssigned: false, partnerList: [], partnerOptions: [], partnerIndex: -1, partnerName: '', assigning: false,
     // edit 态字段（迁自 item-form）
     itemId: '', item: null, result: '', value: '', valueText: '', abnormalDesc: '', problemCode: '', problemDesc: '',
@@ -104,6 +104,8 @@ definePage(ROUTES['/pkg-maintenance/pages/task/index'], {
     const seq = (this._orderSeq = (this._orderSeq || 0) + 1)
     return getOrderDetail(this.data.orderId).then((order) => {
       if (seq !== this._orderSeq) return
+      // 缓存详情供离线签退/草稿使用；失败不阻断作业页
+      offline.cacheOrderSnapshot(order)
       this.setData({ order })
       this.refreshPartnerGate(order)
     }).catch(() => {})
@@ -173,11 +175,38 @@ definePage(ROUTES['/pkg-maintenance/pages/task/index'], {
         abnormalCount: items.filter((i) => i.result === 'ABNORMAL').length,
         naCount: items.filter((i) => i.result === 'NA').length,
         pendingCount: requiredTotal - doneCount,
-        progress: requiredTotal ? Math.round((doneCount / requiredTotal) * 100) : 0, loading: false
+        progress: requiredTotal ? Math.round((doneCount / requiredTotal) * 100) : 0, loading: false, offlineDraft: false
       })
     }).catch((e) => {
       if (seq !== this._checklistSeq) return
-      this.setData({ loading: false, error: (e && e.message) || TOAST_TEXT.LOAD_FAILED })
+      // 离线：优先展示本地草稿，避免“已保存”后被整页加载失败覆盖
+      const cached = offline.getCachedOrder(this.data.orderId)
+      const snapshot = cached && cached.snapshot
+      const cachedItems = snapshot && Array.isArray(snapshot.checklist) ? snapshot.checklist : []
+      if (cachedItems.length) {
+        const items = cachedItems.map(decorate)
+        const requiredTotal = items.filter((i) => !i.notInThisRun).length
+        const doneCount = items.filter((i) => !i.notInThisRun && i.result).length
+        const collapsed = Object.assign({}, this.data.collapsed)
+        const sections = splitSections(items, collapsed)
+        const photos = []
+        items.forEach((i) => (i.photos || []).forEach((p) => photos.push({ src: p, itemName: i.name })))
+        this.setData({
+          workTypeCode: snapshot.workTypeCode || this.data.workTypeCode,
+          workType: snapshot.workType || this.data.workType,
+          elevatorName: (snapshot.elevator && snapshot.elevator.elevatorName) || snapshot.elevatorName || this.data.elevatorName,
+          projectName: (snapshot.elevator && snapshot.elevator.projectName) || snapshot.projectName || this.data.projectName,
+          collapsed, sections, photos, doneCount, requiredTotal,
+          normalCount: items.filter((i) => i.result === 'NORMAL').length,
+          abnormalCount: items.filter((i) => i.result === 'ABNORMAL').length,
+          naCount: items.filter((i) => i.result === 'NA').length,
+          pendingCount: requiredTotal - doneCount,
+          progress: requiredTotal ? Math.round((doneCount / requiredTotal) * 100) : 0,
+          loading: false, error: '', offlineDraft: true
+        })
+        return
+      }
+      this.setData({ loading: false, error: (e && e.message) || TOAST_TEXT.LOAD_FAILED, offlineDraft: false })
     })
   },
   onRetry() { this.fetchChecklist() },
@@ -289,7 +318,7 @@ definePage(ROUTES['/pkg-maintenance/pages/task/index'], {
     }
     if (this.data.result === 'ABNORMAL') {
       if (!this.data.abnormalDesc) return '异常项请填写异常描述'
-      if (!this.data.problemCode) return '异常项请选择隐患代码（S1-S7，随维保记录上报平台）'
+      if (!this.data.problemCode) return '异常项请选择隐患代码（S0-S7，随维保记录上报平台）'
     }
     if (this.data.result !== 'NA' && this.data.editPhotos.length === 0) {
       if (this.data.result === 'ABNORMAL') return '异常项必须至少拍摄 1 张现场照片'
@@ -313,8 +342,17 @@ definePage(ROUTES['/pkg-maintenance/pages/task/index'], {
       .then(() => { wx.showToast({ title: '已保存', icon: 'success' }); this.setData({ submitting: false }); this.backToList() })
       .catch((e) => {
         this.setData({ submitting: false })
-        if (e && e.code === -1) { this.saveOffline(); wx.showToast({ title: '网络异常，已存入离线队列', icon: 'none' }); this.backToList() }
-        else wx.showToast({ title: (e && e.message) || TOAST_TEXT.SAVE_FAILED, icon: 'none' })
+        if (e && e.code === -1) {
+          const queued = this.saveOffline()
+          if (!queued || !queued.ok) {
+            wx.showToast({ title: (queued && queued.error) || '离线任务保存失败，请保持页面后重试', icon: 'none' })
+            return
+          }
+          wx.showToast({ title: '网络异常，已存入离线队列', icon: 'none' })
+          this.backToList()
+        } else {
+          wx.showToast({ title: (e && e.message) || TOAST_TEXT.SAVE_FAILED, icon: 'none' })
+        }
       })
   },
   saveOffline() {
@@ -323,8 +361,11 @@ definePage(ROUTES['/pkg-maintenance/pages/task/index'], {
     const existingFileIds = this.data.editPhotos.filter((p) => p.fileId).map((p) => p.fileId)
     const payload = this.buildPayload(existingFileIds)
     const cached = offline.getCachedOrder(orderId)
-    const snapshot = (cached && cached.snapshot) || { id: orderId, orderNo: orderId, checklist: [] }
-    snapshot.checklist = snapshot.checklist || []
+    const snapshot = (cached && cached.snapshot) || { id: orderId, orderNo: orderId }
+    // 缓存完整清单，离线重进时能恢复整页草稿，而不是只剩本次改的一条
+    const all = []
+    ;(this.data.sections || []).forEach((s) => (s.items || []).forEach((i) => all.push(Object.assign({}, i))))
+    snapshot.checklist = all.length ? all : (snapshot.checklist || [])
     const patch = Object.assign({}, item, {
       result: payload.result, value: payload.value, valueText: payload.valueText,
       abnormalDesc: payload.abnormalDesc, problemCode: payload.problemCode, skipReason: payload.skipReason, photos: payload.photoUrls
@@ -333,7 +374,7 @@ definePage(ROUTES['/pkg-maintenance/pages/task/index'], {
     if (idx > -1) snapshot.checklist[idx] = Object.assign({}, snapshot.checklist[idx], patch)
     else snapshot.checklist.push(patch)
     offline.cacheOrderSnapshot(snapshot)
-    offline.enqueue({
+    return offline.enqueue({
       url: `/work-orders/${orderId}/checklist/${itemId}`, method: 'POST', data: payload,
       photoPaths: this.data.editPhotos.filter((p) => !p.fileId).map((p) => p.url), desc: item.name || '检查项填写'
     })

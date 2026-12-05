@@ -5,6 +5,10 @@
     <skeleton wx:if="{{loading}}" rows="{{[{h:140},{h:60},{h:80},{h:80},{h:80}]}}"></skeleton>
     <error-retry wx:elif="{{error}}" message="{{error}}" bind:retry="onRetry"></error-retry>
     <block wx:else>
+      <view wx:if="{{offlineDraft}}" class="card row between">
+        <text class="fs20 sig">离线草稿：网络恢复后自动补传</text>
+        <button class="btn btn-ghost btn-xs" bindtap="onRetry">重试</button>
+      </view>
       <!-- 概览（原型屏 04）：梯名/单号/进度/依据/计数 + 作业入口 -->
       <view class="card col gap6">
         <view class="row between">
@@ -88,7 +92,7 @@
               <view wx:if="{{result === 'ABNORMAL'}}" class="col gap6">
                 <text class="fs20 muted">异常描述（必填）</text>
                 <textarea class="tk-textarea" value="{{abnormalDesc}}" bindinput="onAbnormalInput" placeholder="描述异常现象" placeholder-class="tk-ph"></textarea>
-                <text class="fs20 muted">隐患代码（必填，S1–S7）</text>
+                <text class="fs20 muted">隐患代码（必填，S0–S7）</text>
                 <picker mode="selector" range="{{problemOptions}}" bindchange="onProblemChange">
                   <view class="tk-input">{{problemDesc || '请选择隐患代码'}}</view>
                 </picker>

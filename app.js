@@ -21,7 +21,25 @@ App({
     this.restoreAuth()
     this.watchNetwork()
     this.watchUpdate()
-    if (this.globalData.token) this.loadMenus()
+    if (this.globalData.token) {
+      this.loadMenus()
+      this.flushPending()
+    }
+  },
+
+  onShow() {
+    this.flushPending()
+  },
+
+  // 启动/回前台主动补传，不能只依赖网络状态变化事件（离线入队后在线启动不会触发 change）。
+  flushPending() {
+    if (!this.globalData.token) return
+    // 队列按稳定账号归属补传，仅凭 token 无法判断任务属主。
+    if (!getAccountId()) return
+    const { flushQueue } = require('./utils/offline')
+    flushQueue().then((r) => {
+      if (r.success > 0) wx.showToast({ title: `已自动补传 ${r.success} 条离线数据`, icon: 'none' })
+    }).catch(() => {})
   },
 
   watchUpdate() {
@@ -40,13 +58,7 @@ App({
   watchNetwork() {
     wx.onNetworkStatusChange((res) => {
       if (!res.isConnected) return
-      if (!this.globalData.token) return
-      // 队列按稳定账号归属补传，仅凭 token 无法判断任务属主。
-      if (!getAccountId()) return
-      const { flushQueue } = require('./utils/offline')
-      flushQueue().then((r) => {
-        if (r.success > 0) wx.showToast({ title: `已自动补传 ${r.success} 条离线数据`, icon: 'none' })
-      })
+      this.flushPending()
     })
   },
 

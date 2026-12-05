@@ -242,12 +242,13 @@ async function testOfflineEnqueueRequiresLogin() {
   reset()
   loginAs('')
 
-  const size = offline.enqueue({ id: 'anonymous', url: '/anonymous', method: 'POST', data: {} })
+  const result = offline.enqueue({ id: 'anonymous', url: '/anonymous', method: 'POST', data: {} })
 
-  assert.strictEqual(size, 0)
+  assert.strictEqual(result.ok, false, '未登录入队必须返回失败')
+  assert.strictEqual(result.length, 0)
+  assert.ok(String(result.error).includes('请先登录'), '未登录入件缺少明确错误')
   assert.deepStrictEqual(store.offline_queue, [])
-  assert.strictEqual(toasts.some((text) => text.includes('请先登录')), true, '未登录入件缺少明确提示')
-  console.log('PASS 未登录离线入队被拒绝并提示')
+  console.log('PASS 未登录离线入队被拒绝并返回错误')
 }
 
 async function testAccountSwitchDuringUploadKeepsTaskWithoutRequest() {
