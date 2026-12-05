@@ -14,7 +14,9 @@ const TABS = [
   { key: 'ASSIGNED', label: FAULT_STATUS_SHORT.ASSIGNED },
   { key: 'PROCESSING', label: FAULT_STATUS_SHORT.PROCESSING },
   { key: 'PENDING_CONFIRM', label: FAULT_STATUS_SHORT.PENDING_CONFIRM },
-  { key: 'CLOSED', label: FAULT_STATUS_SHORT.CLOSED }
+  { key: 'CLOSED', label: FAULT_STATUS_SHORT.CLOSED },
+  { key: 'REFUSED', label: FAULT_STATUS_SHORT.REFUSED },
+  { key: 'CANCELLED', label: FAULT_STATUS_SHORT.CANCELLED }
 ]
 
 definePage(ROUTES['/pages/order/list/index'], {

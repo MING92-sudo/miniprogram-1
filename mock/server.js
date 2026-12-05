@@ -217,6 +217,22 @@ function employeeRegionIds(e) {
   if (Array.isArray(e.regionIds)) return e.regionIds
   return e.regionId ? [e.regionId] : []
 }
+// 急修数据域（同后端 requireFaultReadAccess）：管理角色不限；本人/本班组/本区域待接单可见
+function faultVisible(f) {
+  if (['PLATFORM_ADMIN', 'ADMIN', 'MAINT_MANAGER', 'MAINT_MGR', 'MAINT_QUALITY'].includes(currentRole)) return true
+  const me = d.db.employees[currentRole] || {}
+  if (me.id && (me.id === f.dispatchWorkerId || me.id === f.createdBy)) return true
+  if (currentRole === 'LEADER' && me.groupName) {
+    const worker = Object.values(d.db.employees).find((e) => e.id === f.dispatchWorkerId)
+    return !!(worker && worker.groupName === me.groupName)
+  }
+  if (f.status === 'OPEN') {
+    const el = d.getElevatorByCode(f.elevatorCode) || {}
+    const mine = employeeRegionIds(me)
+    return !mine.length || !el.regionId || mine.includes(el.regionId)
+  }
+  return false
+}
 function orderVisible(o) {
   const ids = visibleReadPlatformIds()
   if (ids === null) return true
@@ -1062,10 +1078,16 @@ const routes = [
   }],
   ['PUT', '/faults/:id', ({ params, body }) => {
     const f = findOr404(d.db.faults, params.id, '急修单')
+    const me = d.db.employees[currentRole] || {}
+    const management = ['PLATFORM_ADMIN', 'ADMIN', 'MAINT_MANAGER', 'MAINT_MGR', 'MAINT_QUALITY'].includes(currentRole)
+    if (me.id && !management && me.id !== f.dispatchWorkerId) throw { code: 1403, message: '仅被派单作业人员或管理角色可操作急修单' }
+    if (['OPEN', 'ASSIGNED', 'PROCESSING', 'REFUSED'].indexOf(f.status) < 0) {
+      throw { code: 1003, message: '当前状态不允许修改维修过程或处理结果' }
+    }
     // 与后端 DirectoryService.updateFault 同口径：维修过程字段 + 维修照片/维保签字
     ;['siteDesc', 'todoDesc', 'handleDesc', 'finishedAt', 'rescuedAt', 'repairPhotos', 'workerSignature']
       .forEach((k) => { if (body[k] != null) f[k] = body[k] })
-    return f
+    return d.faultView(f)
   }],
   ['GET', '/admin/permissions/matrix', () => {
     const roles = [...permMirror.canonicalRoles()].map((code) => ({
@@ -1220,6 +1242,8 @@ const routes = [
   ['POST', '/faults/:id/arrive', ({ params }) => {
     const f = findOr404(d.db.faults, params.id, '急修单')
     if (f.status !== 'ASSIGNED') throw { code: 422, message: '仅已接单的急修单可到场打卡' }
+    const me = d.db.employees[currentRole] || {}
+    if (me.id && me.id !== f.dispatchWorkerId) throw { code: 1403, message: '仅被指派维保人员可打卡' }
     f.status = 'PROCESSING'
     f.arrivedAt = formatTime()
     return d.faultView(f)
@@ -1227,6 +1251,8 @@ const routes = [
   ['POST', '/faults/:id/submit', ({ params, body }) => {
     const f = findOr404(d.db.faults, params.id, '急修单')
     if (['PROCESSING', 'REFUSED'].indexOf(f.status) < 0) throw { code: 422, message: '仅处置中或已退回的急修单可提交' }
+    const me = d.db.employees[currentRole] || {}
+    if (me.id && me.id !== f.dispatchWorkerId) throw { code: 1403, message: '仅被指派维保人员可提交' }
     const reason = String(body.faultReason || '').trim() || String(body.siteDesc || '').trim()
     const handle = String(body.handleDesc || '').trim()
     if (!reason || !handle) throw { code: 422, message: '故障原因与处理措施必填' }
@@ -1242,12 +1268,13 @@ const routes = [
     f.result = handle
     f.finishedAt = formatTime()
     f.status = 'PENDING_CONFIRM'
-    return { ok: true, status: f.status }
+    return d.faultView(f)
   }],
   ['POST', '/faults/:id/confirm', ({ params, body }) => {
     const f = findOr404(d.db.faults, params.id, '急修单')
     if (f.status !== 'PENDING_CONFIRM') throw { code: 422, message: '仅待使用单位确认的急修单可确认' }
-    const pass = !body || body.pass !== false
+    if (!body || typeof body.pass !== 'boolean') throw { code: 422, message: 'pass 必须为 true/false' }
+    const pass = body.pass
     if (!pass && !String((body && body.reason) || '').trim()) throw { code: 422, message: '拒绝原因必填' }
     f.status = pass ? 'CLOSED' : 'REFUSED'
     if (pass) {
@@ -1258,8 +1285,34 @@ const routes = [
     }
     return d.faultView(f)
   }],
-  ['POST', '/faults/:id/cancel', () => ({ ok: true, status: 'CANCELLED' })],
-  ['POST', '/faults/:id/evaluate', () => ({ ok: true })],
+  ['POST', '/faults/:id/cancel', ({ params, body }) => {
+    const f = findOr404(d.db.faults, params.id, '急修单')
+    if (f.status === 'CLOSED' || f.status === 'CANCELLED') throw { code: 422, message: '已闭环/已取消的急修单不可取消' }
+    const reason = String((body && body.reason) || '').trim()
+    if (!reason) throw { code: 422, message: '取消原因必填' }
+    if (f.status === 'OPEN') {
+      if (!currentRoles.includes('CLIENT_ADMIN')) throw { code: 1403, message: '接单前仅使用单位管理员可取消' }
+    } else if (!currentRoles.includes('MAINT_SUP')) {
+      throw { code: 1403, message: '接单后仅维保主管可取消' }
+    }
+    f.status = 'CANCELLED'
+    f.cancelReason = reason
+    return d.faultView(f)
+  }],
+  ['POST', '/faults/:id/evaluate', ({ params, body }) => {
+    const f = findOr404(d.db.faults, params.id, '急修单')
+    if (f.status !== 'CLOSED') throw { code: 422, message: '仅已闭环的急修单可评价' }
+    if (!currentRoles.some((r) => String(r).indexOf('CLIENT') === 0)) throw { code: 1403, message: '仅使用单位可评价' }
+    const unitId = requirePortalUnit()
+    if (f.useUnitId !== unitId) throw { code: 1403, message: '仅本单位急修单可评价' }
+    if (f.evaluatedAt) throw { code: 422, message: '该急修单已评价' }
+    const score = body && typeof body.score === 'number' ? body.score : Number(body && body.score)
+    if (!Number.isInteger(score) || score < 1 || score > 5) throw { code: 422, message: '评分须为 1-5 星' }
+    f.evaluateScore = score
+    f.evaluateText = String((body && body.text) || '').trim()
+    f.evaluatedAt = formatTime()
+    return d.faultView(f)
+  }],
   ['POST', '/auth/login', ({ body }) => {
     const phone = String(body.phone || '').trim()
     const password = String(body.password || '')
@@ -1695,14 +1748,19 @@ const routes = [
   ['POST', '/faults', ({ body }) => {
     const emp = d.db.employees[currentRole]
     return d.createFault(Object.assign({}, body, {
+      createdBy: (body && body.createdBy) || (emp && emp.id) || '',
       reporter: (body && body.reporter) || (emp && emp.name) || '',
       reporterPhone: (body && body.reporterPhone) || (emp && emp.phone) || ''
     }))
   }],
   // 管理端代报修：建单 + 来源一次落库（真实后端同事务）
-  ['POST', '/faults/proxy', ({ body }) => d.createProxyFault(body)],
+  ['POST', '/faults/proxy', ({ body }) => {
+    requireWrite('order:create_proxy')
+    return d.createProxyFault(body)
+  }],
   // 已有急修单补登代报修来源（工单详情页；真实后端 WorkDomainService.proxyRepair 同口径）
   ['POST', '/faults/:id/proxy', ({ params, body }) => {
+    requireWrite('order:create_proxy')
     const f = findOr404(d.db.faults, params.id, '急修单')
     if (!['PHONE', 'WECHAT', 'ONSITE'].includes(body && body.proxySource)) {
       throw { code: 422, message: '代报修来源须 PHONE/WECHAT/ONSITE' }
@@ -1712,23 +1770,31 @@ const routes = [
     return d.faultView(f)
   }],
   ['GET', '/faults', ({ query }) => {
-    let list = d.db.faults.map(d.faultView)
+    let list = d.db.faults.filter(faultVisible).map(d.faultView)
     if (query && query.status) {
       list = list.filter((f) => f.status === query.status)
     }
     if (query && query.trapped === '1') {
-      list = list.filter((f) => (f.trappedCount || 0) > 0)
+      list = list.filter((f) => (f.trappedCount || 0) > 0 || String(f.faultType || '').indexOf('困人') > -1)
     } else if (query && query.trapped === '0') {
-      list = list.filter((f) => (f.trappedCount || 0) <= 0)
+      list = list.filter((f) => !(f.trappedCount || 0) && String(f.faultType || '').indexOf('困人') < 0)
     }
+    // 急修优先：困人单跨页排前，再按报修时间倒序（同后端）
+    list.sort((a, b) => (b.trappedCount || 0) - (a.trappedCount || 0) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
     return paginate(list, query)
   }],
-  ['GET', '/faults/:id', ({ params }) => d.faultView(findOr404(d.db.faults, params.id, '故障记录'))],
+  ['GET', '/faults/:id', ({ params }) => {
+    const f = findOr404(d.db.faults, params.id, '故障记录')
+    if (!faultVisible(f)) throw { code: 1403, message: '仅可查看本人、本班组或本区域待认领的急修单' }
+    return d.faultView(f)
+  }],
   ['POST', '/faults/:id/close', () => {
     throw { code: 1403, message: '急修闭环须由使用单位确认，员工不可代签关闭' }
   }],
-  ['POST', '/admin/faults/:id/dispatch', ({ params, body }) =>
-    d.dispatchFault(params.id, body && body.workerId)],
+  ['POST', '/admin/faults/:id/dispatch', ({ params, body }) => {
+    requireWrite('order:dispatch')
+    return d.dispatchFault(params.id, body && body.workerId)
+  }],
 
   // ── 合规台账（TSG 法定项，数据暂存本地不上报平台；已裁模块，默认 403）──
   ['GET', '/drills', () => { requireLegacyModule(); return d.listDrills() }],
@@ -2189,7 +2255,8 @@ const routes = [
     const f = findOr404(d.db.faults, params.id, '急修单')
     if (f.useUnitId !== unitId) throw { code: 1403, message: '仅本单位急修单可确认' }
     if (f.status !== 'PENDING_CONFIRM') throw { code: 422, message: '仅待使用单位确认的急修单可确认' }
-    const pass = !body || body.pass !== false
+    if (!body || typeof body.pass !== 'boolean') throw { code: 422, message: 'pass 必须为 true/false' }
+    const pass = body.pass
     if (!pass && !String((body && body.reason) || '').trim()) throw { code: 422, message: '拒绝原因必填' }
     f.status = pass ? 'CLOSED' : 'REFUSED'
     if (pass) {
@@ -2210,6 +2277,20 @@ const routes = [
     f.status = 'CANCELLED'
     f.cancelReason = String(body.reason).trim()
     return f
+  }],
+  ['POST', '/unit/faults/:id/evaluate', ({ params, body }) => {
+    const unitId = requirePortalUnit()
+    if (!currentRoles.some((r) => String(r).indexOf('CLIENT') === 0)) throw { code: 1403, message: '仅使用单位可评价' }
+    const f = findOr404(d.db.faults, params.id, '急修单')
+    if (f.useUnitId !== unitId) throw { code: 1403, message: '仅本单位急修单可评价' }
+    if (f.status !== 'CLOSED') throw { code: 422, message: '仅已闭环的急修单可评价' }
+    if (f.evaluatedAt) throw { code: 422, message: '该急修单已评价' }
+    const score = body && typeof body.score === 'number' ? body.score : Number(body && body.score)
+    if (!Number.isInteger(score) || score < 1 || score > 5) throw { code: 422, message: '评分须为 1-5 星' }
+    f.evaluateScore = score
+    f.evaluateText = String((body && body.text) || '').trim()
+    f.evaluatedAt = formatTime()
+    return d.faultView(f)
   }],
   // 使用单位报修（后端 reportFault）：电梯必须属本单位，越权 1403 且不落单
   ['POST', '/unit/faults', ({ body }) => {

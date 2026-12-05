@@ -24,7 +24,7 @@ function getMaintHome() {
     const orders = arr(ordersRes)
     const faults = arr(faultsRes)
     const open = faults.filter((f) => f.status === 'OPEN')
-    const trapped = open.filter((f) => (f.trappedCount || 0) > 0)
+    const trapped = open.filter((f) => (f.trappedCount || 0) > 0 || String(f.faultType || '').indexOf('困人') > -1)
     const due = summary.openOrders != null
       ? summary.openOrders
       : (summary.dueToday || 0) + (summary.dueSoon || 0) + (summary.overdue || 0)

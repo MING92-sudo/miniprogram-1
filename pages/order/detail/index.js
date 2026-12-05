@@ -4,8 +4,9 @@ const { getUnitFaultDetail, confirmUnitFault, cancelUnitFault } = require('../..
 const { uploadImage } = require('../../../services/upload')
 const { definePage } = require('../../../utils/guard')
 const { ROUTES } = require('../../../config/routes')
-const { getRoles, isCustomerPrincipal } = require('../../../utils/auth')
+const { getRoles, getUserInfo, isCustomerPrincipal } = require('../../../utils/auth')
 const nav = require('../../../utils/nav')
+const { uuid } = require('../../../utils/util')
 const { TOAST_TEXT, ORDER_TEXT, FAULT_STATUS_TEXT, FAULT_STATUS_TONE } = require('../../../constants/index')
 
 const STATUS_TEXT = FAULT_STATUS_TEXT
@@ -45,12 +46,18 @@ definePage(ROUTES['/pages/order/detail/index'], {
           : fault.proxySource ? '电话代报修'
             : (String(fault.createdBy || '').indexOf('unit:') === 0 ? '使用单位报修' : '小程序报修')
       const heroSub = [fault.elevatorName, fault.floor ? fault.floor + 'F' : '', fault.trappedCount ? '被困 ' + fault.trappedCount + ' ' + ORDER_TEXT.TRAPPED_UNIT : '', fault.confirmedAt ? ORDER_TEXT.CONFIRMED_SHORT : ''].filter(Boolean).join(' · ')
-      const editable = !isClient && (fault.status === 'PROCESSING' || fault.status === 'REFUSED')
+      const me = getUserInfo() || {}
+      const isAssignee = !!(me.id && fault.dispatchWorkerId && String(me.id) === String(fault.dispatchWorkerId))
+      const canManage = roles.some((r) => ['PLATFORM_ADMIN', 'MAINT_MGR', 'MAINT_QUALITY'].includes(r))
+      const editable = !isClient && (fault.status === 'PROCESSING' || fault.status === 'REFUSED') && (isAssignee || canManage)
+      const canArrive = !isClient && fault.status === 'ASSIGNED' && isAssignee
+      const canSubmit = !isClient && (fault.status === 'PROCESSING' || fault.status === 'REFUSED') && isAssignee
+      if (fault.status === 'REFUSED') this._submitKey = ''
       this.setData({
         fault, loading: false, timeline: tl, heroTitle, responseText, heroSub, sourceText,
         statusText: STATUS_TEXT[fault.status] || fault.status, statusTone: STATUS_TONE[fault.status] || 'dim',
         siteDesc: fault.siteDesc || '', todoDesc: fault.todoDesc || '', handleDesc: fault.handleDesc || fault.result || '',
-        repairPhotos: fault.repairPhotos || [], workerSignature: fault.workerSignature || '', editable,
+        repairPhotos: fault.repairPhotos || [], workerSignature: fault.workerSignature || '', editable, canArrive, canSubmit,
         isClient, canConfirm: roles.indexOf('CLIENT_SIGNER') > -1,
         canCancel: fault.status === 'OPEN'
           ? (isClient && roles.indexOf('CLIENT_ADMIN') > -1)
@@ -65,7 +72,7 @@ definePage(ROUTES['/pages/order/detail/index'], {
       .catch((e) => wx.showToast({ title: (e && e.message) || '抢单失败', icon: 'none' }))
   },
   onArrive() {
-    if (this.data.isClient) return
+    if (this.data.isClient || !this.data.canArrive) return
     wx.getLocation({
       type: 'gcj02',
       success: (loc) => arriveFault(this.data.id, loc.latitude, loc.longitude)
@@ -74,15 +81,16 @@ definePage(ROUTES['/pages/order/detail/index'], {
       fail: () => wx.showToast({ title: '到场打卡需要定位权限', icon: 'none' })
     })
   },
-  onSiteInput(e) { this.setData({ siteDesc: e.detail.value }) },
-  onTodoInput(e) { this.setData({ todoDesc: e.detail.value }) },
-  onHandleInput(e) { this.setData({ handleDesc: e.detail.value }) },
+  onSiteInput(e) { this._submitKey = ''; this.setData({ siteDesc: e.detail.value }) },
+  onTodoInput(e) { this._submitKey = ''; this.setData({ todoDesc: e.detail.value }) },
+  onHandleInput(e) { this._submitKey = ''; this.setData({ handleDesc: e.detail.value }) },
   onAddRepairPhoto() {
     if (this.data.repairPhotos.length >= 6) return wx.showToast({ title: '最多 6 张', icon: 'none' })
     wx.navigateTo({ url: '/pages/common/watermark-camera?from=fault&orderId=' + this.data.id })
   },
   onPhotoReady(photo) {
     if (!photo || this._uploadingPhoto) return
+    this._submitKey = ''
     this._uploadingPhoto = true
     wx.showLoading({ title: '上传中' })
     uploadImage(photo)
@@ -100,6 +108,7 @@ definePage(ROUTES['/pages/order/detail/index'], {
       })
   },
   onRemoveRepairPhoto(e) {
+    this._submitKey = ''
     const url = e.currentTarget.dataset.url
     const repairPhotos = (this.data.repairPhotos || []).filter((u) => u !== url)
     wx.showLoading({ title: '更新中' })
@@ -116,6 +125,7 @@ definePage(ROUTES['/pages/order/detail/index'], {
   },
   onSignatureReady(data) {
     if (!data || !data.path || this._signing) return
+    this._submitKey = ''
     this._signing = true
     wx.showLoading({ title: this._pendingConfirmSignature ? '签署中' : '上传中' })
     if (this._pendingConfirmSignature) {
@@ -151,7 +161,7 @@ definePage(ROUTES['/pages/order/detail/index'], {
       })
   },
   onSaveProcess() {
-    if (this.data.isClient) return
+    if (this.data.isClient || !this.data.editable) return
     if (this.data.submitting) return
     this.setData({ submitting: true })
     updateFault(this.data.id, {
@@ -162,16 +172,20 @@ definePage(ROUTES['/pages/order/detail/index'], {
       .catch((e) => { this.setData({ submitting: false }); wx.showToast({ title: (e && e.message) || TOAST_TEXT.SAVE_FAILED, icon: 'none' }) })
   },
   onSubmitFault() {
-    if (this.data.isClient) return
+    if (this.data.isClient || !this.data.canSubmit) return
+    if (this.data.submitting) return
     if (!this.data.handleDesc) return wx.showToast({ title: '请填写处理结果（措施）', icon: 'none' })
     if (!this.data.siteDesc) return wx.showToast({ title: '请填写现场情况（原因）', icon: 'none' })
     if (!this.data.workerSignature) return wx.showToast({ title: '请先由维保人员签字', icon: 'none' })
+    this.setData({ submitting: true })
+    // 同一次提交尝试复用幂等键；表单变更/整改重提会换键（见输入/签名回调）
+    const idem = this._submitKey || (this._submitKey = uuid())
     submitFault(this.data.id, {
       siteDesc: this.data.siteDesc, todoDesc: this.data.todoDesc, handleDesc: this.data.handleDesc,
       repairPhotos: this.data.repairPhotos || [], workerSignature: this.data.workerSignature
-    })
-      .then(() => { wx.showToast({ title: '已提交，待使用单位确认', icon: 'success' }); this.fetchDetail() })
-      .catch((e) => wx.showToast({ title: (e && e.message) || '提交失败', icon: 'none' }))
+    }, { idempotencyKey: idem })
+      .then(() => { this._submitKey = ''; this.setData({ submitting: false }); wx.showToast({ title: '已提交，待使用单位确认', icon: 'success' }); this.fetchDetail() })
+      .catch((e) => { this.setData({ submitting: false }); wx.showToast({ title: (e && e.message) || '提交失败', icon: 'none' }) })
   },
   onConfirm(e) {
     const pass = e.currentTarget.dataset.pass !== false && e.currentTarget.dataset.pass !== 'false'

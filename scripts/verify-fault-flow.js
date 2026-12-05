@@ -21,7 +21,8 @@ async function expectCode(code, data) {
 }
 
 ;(async () => {
-  const fault = { id: 'ft_verify', elevatorCode: 'EM-VERIFY', status: 'PROCESSING', photos: [] }
+  const fault = { id: 'ft_verify', elevatorCode: 'EM-VERIFY', status: 'PROCESSING', photos: [],
+    dispatchWorkerId: (d.db.employees.WORKER || {}).id || '' }
   d.db.faults.push(fault)
   try {
     await mockRequest({

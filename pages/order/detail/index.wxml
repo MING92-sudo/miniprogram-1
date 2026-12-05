@@ -104,7 +104,7 @@
 
         <view class="row gap8">
           <button class="btn btn-ghost grow" disabled="{{submitting}}" bindtap="onSaveProcess">保存过程</button>
-          <button class="btn btn-primary grow" bindtap="onSubmitFault">提交急修单</button>
+          <button wx:if="{{canSubmit}}" class="btn btn-primary grow" bindtap="onSubmitFault">提交急修单</button>
         </view>
       </view>
 
@@ -113,7 +113,7 @@
   <view class="page-footer" wx:if="{{!loading && !error && fault}}">
     <button wx:if="{{canCancel}}" class="btn btn-ghost od-f-ghost" bindtap="onCancel">{{text.CANCEL}}</button>
     <button wx:if="{{!isClient && fault.status === 'OPEN'}}" class="btn btn-primary od-f-main" bindtap="onGrab"><text class="i i-bolt"></text> {{text.GRAB}}</button>
-    <button wx:if="{{!isClient && fault.status === 'ASSIGNED'}}" class="btn btn-primary od-f-main" bindtap="onArrive"><text class="i i-location-dot"></text> {{text.ARRIVE}}</button>
+    <button wx:if="{{canArrive}}" class="btn btn-primary od-f-main" bindtap="onArrive"><text class="i i-location-dot"></text> {{text.ARRIVE}}</button>
     <block wx:if="{{fault.status === 'PENDING_CONFIRM' && canConfirm}}">
       <button class="btn btn-ghost od-f-ghost" data-pass="false" bindtap="onConfirm">拒绝并说明</button>
       <button class="btn btn-primary od-f-main" data-pass="true" bindtap="onConfirm">{{text.CONFIRM}}</button>

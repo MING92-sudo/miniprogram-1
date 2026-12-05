@@ -93,15 +93,18 @@ definePage(ROUTES['/pages/order/report/index'], {
   onRemovePhoto(e) { const i = Number(e.currentTarget.dataset.index); this.setData({ photos: this.data.photos.filter((_, n) => n !== i) }) },
   onPreviewPhoto(e) { wx.previewImage({ urls: this.data.photos, current: e.currentTarget.dataset.url }) },
   onSubmit() {
+    if (this.data.submitting || this._submitted) return
     if (!this.data.elevatorCode) return wx.showToast({ title: this.data.isCustomer ? '请选择本单位电梯' : '请输入电梯编号', icon: 'none' })
     if (!this.data.desc || this.data.desc.trim().length < 5) return wx.showToast({ title: '故障描述至少 5 个字', icon: 'none' })
     const trapped = Number(this.data.trappedCount) || 0
-    if (this.data.faultType === FAULT_TYPE_TRAPPED && trapped < 1) {
-      return wx.showToast({ title: '困人急修请填写被困人数', icon: 'none' })
+    if (this.data.faultType === FAULT_TYPE_TRAPPED &&
+        (!Number.isInteger(trapped) || trapped < 1 || trapped > 99)) {
+      return wx.showToast({ title: '被困人数须为 1-99 的整数', icon: 'none' })
     }
+    this._submitted = true
     this.setData({ submitting: true })
     const payload = { elevatorCode: this.data.elevatorCode, faultType: this.data.faultType, desc: this.data.desc.trim(), trappedCount: trapped, photos: this.data.photos }
-    // 稳定幂等键：一次提交生命周期内复用，超时重试/重复点击不会重复建单；成功后清空。
+    // 同一次提交生命周期复用幂等键；成功前不释放，避免 800ms 跳转窗口内重复建单。
     const idempotencyKey = acquire(this, 'faultIdemKey')
     // 客户主体走客户门户链路（/unit/faults，服务端按本单位锚点收敛）；员工维持代报修链路（/faults）
     const submit = isCustomerPrincipal()
@@ -109,13 +112,25 @@ definePage(ROUTES['/pages/order/report/index'], {
       : reportFault(payload, { idempotencyKey })
     submit
       .then((fault) => {
-        release(this, 'faultIdemKey')
         wx.showToast({ title: '报修已提交', icon: 'success' })
         // 客户无权打开员工急修详情页（GET /faults/* 不在客户白名单），提交成功回上一页
         if (isCustomerPrincipal()) { setTimeout(() => nav.back(), 800); return }
         setTimeout(() => nav.open('/pages/order/detail/index?id=' + fault.id), 800)
       })
-      .catch((e) => wx.showToast({ title: (e && e.message) || '上报失败', icon: 'none' }))
+      .catch((e) => {
+        this._submitted = false
+        if (e && e.code === -1) {
+          // 超时结果未知：保留幂等键，先核对再决定是否重试；不要修改内容后直接重提
+          wx.showModal({
+            title: '提交结果未知',
+            content: '网络超时，可能已提交成功。请返回列表核对后再决定是否重试；重试请勿修改内容。',
+            showCancel: false
+          })
+          return
+        }
+        release(this, 'faultIdemKey')
+        wx.showToast({ title: (e && e.message) || '上报失败', icon: 'none' })
+      })
       .finally(() => this.setData({ submitting: false }))
   }
 })

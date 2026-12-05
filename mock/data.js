@@ -899,6 +899,8 @@ function createRescue(body) {
 function createFault(body) {
   if (!body.elevatorCode) throw { code: 422, message: '请选择电梯' }
   if (!body.desc) throw { code: 422, message: '请填写故障描述' }
+  const elevator = getElevatorByCode(body.elevatorCode)
+  if (!elevator) throw { code: 422, message: '电梯档案不存在，无法报修' }
   // 困人人数：困人类型必须为整数 1-99；非困人恒 0。
   const trappedType = String(body.faultType || '一般故障').includes('困人')
   const raw = Number(body.trappedCount) || 0
@@ -906,11 +908,14 @@ function createFault(body) {
     throw { code: 422, message: trappedType ? '困人急修人数须为 1-99 的整数' : '困人人数须为 0-99 的整数' }
   }
   const trapped = trappedType ? raw : 0
+  const createdAt = formatTime()
+  // 与后端 createFault 同口径：困人 30 分钟、普通 240 分钟；到场时间只由 arrive 写入
+  const slaMinutes = trappedType ? 30 : 240
   const f = {
     id: nextId('ft'),
     elevatorCode: body.elevatorCode,
-    useUnitId: (getElevatorByCode(body.elevatorCode) || {}).useUnitId || '',
-    faultNo: 'BWJX' + formatTime().replace(/[-: ]/g, '').slice(0, 12) + '001',
+    useUnitId: elevator.useUnitId || '',
+    faultNo: 'BWJX' + createdAt.replace(/[-: ]/g, '').slice(0, 12) + '001',
     faultType: body.faultType || '一般故障',
     trappedCount: trapped,
     desc: body.desc || '',
@@ -925,20 +930,32 @@ function createFault(body) {
     result: '',
     signature: '',
     confirmedAt: '',
-    createdAt: formatTime()
+    createdAt,
+    slaMinutes,
+    deadline: formatTime(new Date(parseTime(createdAt) + slaMinutes * 60000)),
+    arrivedAt: ''
   }
   db.faults.unshift(f)
   return f
 }
 
-/** 急修单列表/详情投影：补齐报修人展示字段（存量种子用 reporter 字段） */
+/** 急修单列表/详情投影：补齐报修人/困人/SLA/响应时长，与后端 faultView 同口径 */
 function faultView(f) {
   return Object.assign({}, f, {
     reporterName: f.reporterName || f.reporter || f.createdByName || '',
     reporterPhone: f.reporterPhone || '',
     createdByName: f.createdByName || f.reporterName || f.reporter || '',
     repairPhotos: f.repairPhotos || [],
-    workerSignature: f.workerSignature || ''
+    workerSignature: f.workerSignature || '',
+    rescue: (f.trappedCount || 0) > 0 || String(f.faultType || '').indexOf('困人') > -1,
+    arrivedAt: f.arrivedAt || '',
+    responseMinutes: f.arrivedAt && f.createdAt
+      ? Math.floor((parseTime(f.arrivedAt) - parseTime(f.createdAt)) / 60000) : null,
+    slaMinutes: f.slaMinutes || 0,
+    deadline: f.deadline || '',
+    evaluateScore: f.evaluateScore || 0,
+    evaluateText: f.evaluateText || '',
+    evaluatedAt: f.evaluatedAt || ''
   })
 }
 
@@ -956,7 +973,7 @@ function createProxyFault(body) {
 function dispatchFault(id, workerId) {
   const f = db.faults.find((x) => x.id === id)
   if (!f) throw { code: 1404, message: '急修单不存在' }
-  if (f.status !== 'OPEN') throw { code: 422, message: '仅待派单的急修单可派单' }
+  if (f.status !== 'OPEN') throw { code: 422, message: '仅待接单的急修单可派单' }
   const emp = Object.values(db.employees).find((e) => e.id === workerId)
   if (!emp) throw { code: 1404, message: '维保人员不存在' }
   f.dispatchWorkerId = workerId

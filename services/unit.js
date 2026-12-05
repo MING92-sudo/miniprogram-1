@@ -72,11 +72,16 @@ function getUnitFaultDetail(id) {
 }
 
 function confirmUnitFault(id, pass, reason, signature) {
-  return post(`/unit/faults/${id}/confirm`, { pass, reason, signature })
+  return post(`/unit/faults/${id}/confirm`, { pass, reason, signature }, { idempotencyKey: 'unit_confirm_' + id })
 }
 
 function cancelUnitFault(id, reason) {
-  return post(`/unit/faults/${id}/cancel`, { reason })
+  return post(`/unit/faults/${id}/cancel`, { reason }, { idempotencyKey: 'unit_cancel_' + id })
+}
+
+// 客户评价：仅已闭环、1-5 星、一次性；稳定幂等键防止响应丢失后重复评价
+function evaluateUnitFault(id, data) {
+  return post(`/unit/faults/${id}/evaluate`, data, { idempotencyKey: 'evaluate_' + id })
 }
 
 function reportUnitFault(data, options) {
@@ -104,6 +109,7 @@ module.exports = {
   getUnitFaultDetail,
   confirmUnitFault,
   cancelUnitFault,
+  evaluateUnitFault,
   reportUnitFault,
   getMaintenanceCalendar
 }

@@ -31,27 +31,28 @@ function closeFault(id, data) {
 }
 
 function grabFault(id) {
-  return post(`/faults/${id}/grab`, {})
+  return post(`/faults/${id}/grab`, {}, { idempotencyKey: 'grab_' + id })
 }
 
 function arriveFault(id, lat, lng) {
-  return post(`/faults/${id}/arrive`, { lat, lng })
+  return post(`/faults/${id}/arrive`, { lat, lng }, { idempotencyKey: 'arrive_' + id })
 }
 
-function submitFault(id, data) {
-  return post(`/faults/${id}/submit`, data)
+// 提交允许整改后重提：由调用方按“本次提交尝试”传幂等键，避免第二次提交重放第一次结果
+function submitFault(id, data, options) {
+  return post(`/faults/${id}/submit`, data, { idempotencyKey: options && options.idempotencyKey })
 }
 
 function confirmFault(id, pass, reason, signature) {
-  return post(`/faults/${id}/confirm`, { pass, reason, signature })
+  return post(`/faults/${id}/confirm`, { pass, reason, signature }, { idempotencyKey: 'confirm_' + id })
 }
 
 function cancelFault(id, reason) {
-  return post(`/faults/${id}/cancel`, { reason })
+  return post(`/faults/${id}/cancel`, { reason }, { idempotencyKey: 'cancel_' + id })
 }
 
 function evaluateFault(id, score, text) {
-  return post(`/faults/${id}/evaluate`, { score, text })
+  return post(`/faults/${id}/evaluate`, { score, text }, { idempotencyKey: 'evaluate_' + id })
 }
 
 module.exports = {
