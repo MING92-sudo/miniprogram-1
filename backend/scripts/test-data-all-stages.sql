@@ -40,7 +40,6 @@ DELETE FROM handover_check WHERE id LIKE 't\_%';
 DELETE FROM handover_rectification WHERE id LIKE 't\_%';
 DELETE FROM handover_archive WHERE id LIKE 't\_%';
 DELETE FROM handover_order WHERE id LIKE 't\_%';
-DELETE FROM sys_grant WHERE id LIKE 't\_%';
 DELETE FROM biz_project WHERE id LIKE 't\_%';
 DELETE FROM message WHERE id LIKE 't\_%';
 DELETE FROM sys_invite WHERE id LIKE 't\_%';
@@ -243,12 +242,8 @@ INSERT INTO handover_archive (id, handover_id, file_id, category, seq, sha256, a
 ('t_ha_7', 't_ho_archived', 't_file_pending', 'PENDING_DOCS', 7, @hash64, DATE_SUB(NOW(), INTERVAL 18 DAY));
 
 -- ─────────────────────────────────────────────────────────────
--- 9. 限时授权（生效中 / 已到期）+ 项目 + 消息 + 邀请码
+-- 9. 项目 + 消息 + 邀请码
 -- ─────────────────────────────────────────────────────────────
-INSERT INTO sys_grant (id, grantee_id, perm_code, scope, scope_ref, start_at, end_at, status, granted_by, reason, created_at) VALUES
-('t_grant_1', 'emp_lzg', 'record:review', 'SELF', NULL, DATE_SUB(NOW(), INTERVAL 1 DAY), DATE_ADD(NOW(), INTERVAL 5 DAY), 'ACTIVE', 'emp_zjl', '本周代班复核（限时授权演示）', DATE_SUB(NOW(), INTERVAL 1 DAY)),
-('t_grant_2', 'emp_lzg', 'report:retry', 'SELF', NULL, DATE_SUB(NOW(), INTERVAL 10 DAY), DATE_SUB(NOW(), INTERVAL 2 DAY), 'ACTIVE', 'emp_zjl', '已到期待回收（回收任务演示）', DATE_SUB(NOW(), INTERVAL 10 DAY));
-
 INSERT INTO biz_project (id, project_no, name, use_unit_id, maint_org_id, install_org_id, elevator_count, contract_id, contract_end_date, status, created_at) VALUES
 ('t_pj_1', 'PRJ-2026-T01', '江北城项目', 't_uu3', 'org_dept_maint', 'org_dept_install', 2, 't_ct3', DATE_SUB(@today, INTERVAL 5 DAY), 'ACTIVE', NOW());
 

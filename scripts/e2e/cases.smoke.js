@@ -263,7 +263,7 @@ async function runSmokeCases(ctx) {
 
   await probe(ctx, 'C14')
   // ══════════ 14. Ledger（组织/项目/邀请/授权/变更）══════════
-  suite('C14. 台账 /org /projects /invites /grants /elevator-changes')
+  suite('C14. 台账 /org /projects /invites /elevator-changes')
   record('GET /org', await get('/org', admin), 'ok')
   record('POST /org', await post('/org', { name: 'E2E班组', type: 'TEAM', parentId: seed.orgs.deptMaint }, admin), 'any')
   record('PUT /org/{id}', await put(`/org/${seed.orgs.teamMaint1}`, { name: '维保一班' }, admin), 'any')
@@ -273,9 +273,6 @@ async function runSmokeCases(ctx) {
   record('GET /invites', await get('/invites', admin), 'ok')
   record('POST /invites', await post('/invites', { phone: '13900005555', role: 'WORKER' }, admin), 'any')
   record('POST /invites/{id}/withdraw', await post(`/invites/${seed.invites.iv1}/withdraw`, {}, admin), 'any')
-  record('GET /grants', await get('/grants', admin), 'ok')
-  record('POST /grants', await post('/grants', { granteeId: seed.employees.worker }, admin), 'any')
-  record('POST /grants/{id}/withdraw', await post(`/grants/${seed.grants.gr1}/withdraw`, {}, admin), 'any')
   record('GET /elevator-changes', await get('/elevator-changes', admin), 'ok')
   record('POST /elevator-changes', await post('/elevator-changes', { elevatorId: seed.elevators.el1, field: 'projectName', newValue: 'E2E' }, admin), 'any')
   record('POST /elevator-changes/{id}/confirm', await post('/elevator-changes/ec_none/confirm', {}, admin), 'any')

@@ -132,9 +132,4 @@ public class LedgerController {
         }
         return ApiResponse.ok(rows);
     }
-
-    private static String str(Map<String, Object> body, String key) {
-        Object v = body == null ? null : body.get(key);
-        return v == null ? null : String.valueOf(v);
-    }
 }
