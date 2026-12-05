@@ -29,14 +29,16 @@ export const MENU_GROUPS = [
   { title: '系统', items: [
     { path: '/stats', title: '统计报表', perm: 'stats:view', icon: 'chart' },
     { path: '/audit', title: '审计日志', perm: 'audit:view', icon: 'history' },
-    { path: '/settings', title: '系统配置', perm: 'config:manage', icon: 'sliders' }
+    { path: '/settings', title: '系统配置', perm: 'config:manage', icon: 'sliders' },
+    { path: '/readiness', title: '系统就绪', perm: 'config:manage', icon: 'shield' },
+    { path: '/file-governance', title: '文件治理', perm: 'config:manage', icon: 'file-text' }
   ] }
 ]
 // 新增页面必须同步登记，否则菜单里根本不出现（回归守卫见 menu.test.js）。
 export const IMPLEMENTED_PATHS = ['/dashboard', '/elevators', '/projects', '/dispatch', '/records',
   '/handovers', '/plans', '/users', '/roles', '/use-units', '/org',
   '/reports/failed', '/reports/logs', '/register/workers', '/sync',
-  '/stats', '/audit', '/settings',
+  '/stats', '/audit', '/settings', '/readiness', '/file-governance',
   '/contracts', '/billing', '/grants', '/regions', '/templates',
   '/order', '/elevator', '/migration-issues', '/msg-templates', '/reviews', '/board']
 

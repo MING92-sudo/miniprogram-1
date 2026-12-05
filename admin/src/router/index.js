@@ -24,6 +24,8 @@ const ContractBillingView = () => import('../views/ContractBillingView.vue')
 const AuditView = () => import('../views/AuditView.vue')
 const MigrationIssuesView = () => import('../views/MigrationIssuesView.vue')
 const SettingsView = () => import('../views/SettingsView.vue')
+const ReadinessView = () => import('../views/ReadinessView.vue')
+const FileGovernanceView = () => import('../views/FileGovernanceView.vue')
 const FailedRecordsView = () => import('../views/FailedRecordsView.vue')
 const UploadLogsView = () => import('../views/UploadLogsView.vue')
 const RegisterWorkersView = () => import('../views/RegisterWorkersView.vue')
@@ -39,8 +41,8 @@ export const routes = [
     { path: 'dashboard', component: DashboardView, meta: { title: '工作台', group: '概览' } },
     { path: 'org', component: OrgView, meta: { title: '组织架构', group: '公司管理', perm: 'user:view' } },
     { path: 'users', component: UsersView, meta: { title: '账号管理', group: '公司管理', perm: 'user:view' } },
-    { path: 'roles', component: RolesView, meta: { title: '角色权限', group: '公司管理', perm: 'role:assign', permByTab: { grants: 'invite:manage' } } },
-    { path: 'grants', redirect: '/roles?tab=grants' },
+    { path: 'roles', component: RolesView, meta: { title: '角色权限', group: '公司管理', perm: 'role:assign' } },
+    { path: 'grants', redirect: '/roles' },
     { path: 'projects', component: ProjectsView, meta: { title: '项目管理', group: '项目管理', perm: 'project:view', permByTab: { contracts: 'contract:view' } } },
     { path: 'contracts', redirect: '/projects?tab=contracts' },
     { path: 'billing', component: ContractBillingView, meta: { title: '收费账本', group: '项目管理', perm: 'contract:billing_view' } },
@@ -56,6 +58,8 @@ export const routes = [
     { path: 'audit', component: AuditView, meta: { title: '审计日志', group: '系统', perm: 'audit:view' } },
     { path: 'migration-issues', component: MigrationIssuesView, meta: { title: '迁移核对', group: '系统', perm: 'audit:view' } },
     { path: 'settings', component: SettingsView, meta: { title: '系统配置', group: '系统', perm: 'config:manage', permByTab: { regions: 'region:view', templates: 'template:view' } } },
+    { path: 'readiness', component: ReadinessView, meta: { title: '系统就绪', group: '系统', perm: 'config:manage' } },
+    { path: 'file-governance', component: FileGovernanceView, meta: { title: '文件治理', group: '系统', perm: 'config:manage' } },
     { path: 'reports/failed', component: FailedRecordsView, meta: { title: '上报异常清单', group: '数据对接', perm: 'report:view' } },
     { path: 'reports/logs', component: UploadLogsView, meta: { title: '上报日志', group: '数据对接', perm: 'report:view' } },
     { path: 'regions', redirect: '/settings?tab=regions' },

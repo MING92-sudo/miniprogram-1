@@ -24,7 +24,7 @@
 | 部分 | 位置 | 技术与现状 |
 |---|---|---|
 | 微信小程序 | 仓库根目录（微信开发者工具打开） | 原生小程序，47 页（主包 21 + 4 子包 26）；根 `services/` 12 个共享模块 + 分包私有服务 2 个；`mock/server.js` 141 条路由；支持 mock 独立演示或直连后端 |
-| 自建后端 | `backend/` | Java 17 + Spring Boot 3.5.16 + MyBatis-Plus + MySQL 8 + Flyway V1—V84（82 个迁移文件，V30/V32/V69 缺号）+ JWT/BCrypt；36 个 Controller、1252 个 `@Test` |
+| 自建后端 | `backend/` | Java 17 + Spring Boot 3.5.16 + MyBatis-Plus + MySQL 8 + Flyway V1—V91（89 个迁移文件，V30/V32/V69 缺号）+ JWT/BCrypt；36 个 Controller、1252 个 `@Test` |
 | Web 管理端 | `admin/` | Vue3 + Vite + 自建组件库（`admin/src/ui/`，Element Plus 已移除）；33 个视图，另有开发态组件廊 |
 | 联调与回归脚本 | `scripts/` | 平台 2.1—2.8 联调 PowerShell + 派单/模板/权限/客户端等回归 Node 脚本 |
 | 部署 | `deploy/` + 根 `Dockerfile` | Docker Compose（MySQL 8 + backend + Nginx HTTPS）+ 多阶段分层 jar 构建 |
@@ -34,18 +34,21 @@
 
 ## 3. 核心能力
 
-- **派单与区域抢单**：每日 09:00 自动扫描到期电梯，每 13 分钟兜底自愈；到期基线按维保类型取最近一次已完成维保，同项目同日到期一次全派。工单落 `region_id` 区域快照并保持 PENDING（不带人），**主维保签到即原子认领**；落败 `1003` 回显认领人，无平台 ID `422` 且零副作用。读接口不触发派单。
+- **派单与区域抢单**：每日 09:00 自动扫描到期电梯，每 13 分钟兜底自愈；到期基线按维保类型取最近一次已完成维保，同项目同日到期一次全派。工单落 `region_id` 区域快照并保持 PENDING（不带人），**主维保签到即原子认领**；落败 `1003` 回显认领人，无平台 ID `422` 且零副作用。读接口不触发派单。`APP_REGION_REQUIRED=true` 时无区域电梯不派单、无区域工单不进池、不可人工指派。
 - **签到（仅主维保）**：坐标必填，按电梯级→品种级→全局阈值做 Haversine 校验；电梯无坐标时留痕 `UNKNOWN`，以主维保现场定位回填 `SELF_COLLECTED` 并作为后续围栏基准。配合人**不走签到链路**，`role=ASSISTANT` 的签到请求一律 `422`。
 - **配合人指定**：仅主维保本人可 `assignPartner`，候选须同区域且已完成平台人员登记；指定即合成 `assistantCheckinExtraJson`（自动登记签到，无 GPS/自拍/动态码）。签退前可改选，改选在乐观并发守卫下同事务清除旧签名快照。双人动态码链路（签发/校验/消费、逐单手写签字）**已整体移除**。
 - **作业清单**：按维保类别加载 TSG 附件 A—D 模板；周期项可标记"本次不执行"；关键项及必拍项（轿顶、驱动主机、轿内显示/指令按钮、层门门锁电气触点、底坑环境）无现场照片一律 `422`（`NA` 除外）。异常项必须显式记录 S0—S7。
 - **签退与上报**：校验检查项完整性、照片、作业时长（默认 ≥30 分钟）与双人电子签名（`workerPlatformId`/`assistantPlatformId` 反查员工档案，平台 ID 必须唯一关联且已有可访问签名，否则 `422`）。池化新单双人恒必填（D8）。冻结检查项与 `reportPayload` 快照后自动转发平台 2.6；失败只标记状态，仅逐条人工重报。
 - **电子签名档案**：签名只存 `fileId`（`sys_employee.signature_file_id`），读路径统一经 `FileStorageService.urlOf()` 现签时效 URL。唯一维护入口为管理端 `POST /users/{id}/signature`（图片 ≤5MB，仅管理员可写）。
 - **使用单位 H5 签署**：后端 `GET /sign` 匿名返回 `h5/sign.html`，复用 shareToken 接口；链接格式 `{APP_PUBLIC_BASE_URL}/sign#/r/{recordId}?t={shareToken}`，token 只在 URL hash。H5 仅在 `PENDING_CLIENT_SIGNATURE` 且未确认时可签，保持先签为准。
-- **设备与急修**：小程序电梯列表/档案仅显示本人负责的电梯；现场可更正"项目名称（小区）"（与使用单位名称严格区分）。急修单登记、列表、派单、关闭与 PDF 导出。
+- **设备与急修**：小程序电梯列表/档案仅显示本人负责的电梯；现场可更正"项目名称（小区）"（与使用单位名称严格区分）。急修单登记、列表、派单、关闭与 PDF 导出。创建急修单写入 `deadline`（普通 240 分钟/困人 30 分钟），超时按 `fault_sla_enforce_from` 之后的新单升级并逐人通知。
 - **合同收费与生命周期**：合同挂项目（`maintenance_contract.project_id`，同项目同一时刻仅一份有效合同）、收费账本（应收计划/收款流水，欠费按逾期派生、收款按最早到期先冲、红字冲销）、每日 09:05 临期/逾期站内提醒（`APP_BILLING_REMIND_DAYS`，默认 7）、手动催缴（同合同/期次 30 天防重）、合同编辑/终止/续签与派生状态（V83/V84），合同号按 `WB-{yyyyMM}-{三位顺序号}` 系统自动生成。
 - **管理端**：工作台、组织架构、账号/角色、项目与合同、收费账本、使用单位档案、电梯台账、移交管理、维保计划、记录单复核、工单调度、统计报表、审计日志、上报异常/日志、平台人员登记、监管平台同步、消息模板与服务评价。
 - **离线能力**：工单快照本地缓存 + 持久化补传队列，网络恢复自动补传照片/签名与检查项。
-- **消息**：站内消息中心与合同收费可选的微信订阅消息（需配置 `APP_WX_SUBSCRIBE_ENABLED` 与模板 ID，未配置只发站内消息）；维保到期提醒的订阅消息仍未接入（见摘要 §6 C-01）。
+- **消息**：站内消息中心与合同收费可选的微信订阅消息（需配置 `APP_WX_SUBSCRIBE_ENABLED` 与模板 ID，未配置只发站内消息）；员工消息按收件人投递、已读按人隔离（派单按区域、人工派单按主/配合人、急修升级按派工对象/主管）。维保到期提醒的订阅消息仍未接入（见摘要 §6 C-01）。
+- **系统就绪与文件治理**：管理端「系统就绪」检查公司/签名/平台 ID/区域/合同收费/移交停留等阻断与告警项；「文件治理」只读扫描文件引用与 4 年保留期（`retention_until`），默认 `REPORT_ONLY`、不自动删除。
+- **移交超时提醒**：非 `ARCHIVED/VOIDED` 移交单阶段停留超过 `APP_HANDOVER_REMIND_DAYS`（默认 7 天）按当前处理角色逐人提醒，24 小时防重；可用 `POST /admin/handovers/remind-now` 人工触发。
+- **日志留存**：`op_log` 默认保留 180 天，每日 03:20 分批清理。
 
 ## 4. 仓库结构
 
@@ -60,7 +63,7 @@
 ├─ config/index.js                小程序环境配置（ENV、useMock、apiBaseUrl、超时、时长下限）
 ├─ constants/                     枚举、错误码、权限矩阵生成镜像（源 V87 种子）
 ├─ mock/                          mock 契约层（server.js 141 条路由）
-├─ backend/                       Spring Boot 后端（Flyway V1—V84、平台转发、文件、PDF、定时派单）
+├─ backend/                       Spring Boot 后端（Flyway V1—V91、平台转发、文件、PDF、定时派单）
 ├─ admin/                         Vue3 管理端（自建组件库，33 个视图）
 ├─ scripts/                       联调与回归脚本（fixtures/ 为合成测试件）
 ├─ deploy/                        自建服务器部署（docker-compose.yml、nginx.conf）
@@ -181,7 +184,13 @@ npm run build:backend   # vite build + 清空并用 dist 覆盖后端 static（�
 | `COS_BUCKET` / `COS_REGION` / `COS_AUTH_URL` | 对象存储；托管桶走内网临时凭证 |
 | `COS_SECRET_ID` / `COS_SECRET_KEY` | 仅自建 COS 桶联调时使用 |
 | `LBS_AMAP_KEY` / `LBS_TENCENT_KEY` | 逆地址解析 key，不入库 |
-| `FILE_STORAGE_DIR` / `APP_FILE_ROOT` / `APP_PUBLIC_BASE_URL` | 本地文件目录（COS 模式下为写穿缓存）/ 反向代理部署时文件 URL 基址 |
+| `FILE_STORAGE_DIR` / `APP_FILE_ROOT` / `APP_PUBLIC_BASE_URL` | 本地文件目录（COS 模式下为写穿缓存）/ 反向代理部署时文件 URL 基址（prod 必填） |
+| `APP_TRUST_FORWARDED_HEADERS` | 仅在服务只经可信反代/网关访问时置 true；默认 false，防止伪造 X-Forwarded-For 绕过登录限流 |
+| `APP_FAULT_SLA_MINUTES` / `APP_TRAPPED_SLA_MINUTES` | 急修 SLA（分钟），普通故障默认 240、困人默认 30；创建时写入 deadline |
+| `APP_HANDOVER_REMIND_DAYS` | 移交单阶段停留超过 N 天提醒当前处理角色，默认 7；24 小时防重 |
+| `APP_REGION_REQUIRED` | 区域强校验开关，默认 false；开启后无区域电梯不派单、无区域工单不进池、不可人工指派 |
+| `APP_OP_LOG_RETENTION_DAYS` | 操作日志保留天数，默认 180；每日 03:20 分批清理 |
+| `APP_FILE_RETENTION_YEARS` | 文件保留年限，默认 4 年；到期只进留存报告，不自动删除 |
 | `SERVER_PORT` | 本地默认 8080；容器固定 80 |
 
 > **自动重试未实现**：`originalRecordId` 幂等性未经平台书面确认前，后端没有自动重试逻辑；上报失败只保留状态并支持逐条人工重报。
@@ -219,7 +228,7 @@ mvn -f backend/pom.xml clean test    # 1252 个 @Test（surefire 配 -Djdk.attac
 
 角色与权限（后端强校验，前端隐藏只是体验优化）：
 
-- 授权事实源：`sys_role` / `sys_capability` / `sys_role_capability`（13 规范角色 × 86 能力码三态 Y/C/DENY）；管理端「角色权限矩阵」可编辑，`PLATFORM_ADMIN` 冻结。
+- 授权事实源：`sys_role` / `sys_capability` / `sys_role_capability`（13 规范角色 × 86 业务能力码 + `console:read/console:write`，三态 Y/C/DENY）；管理端「角色权限矩阵」可编辑，`PLATFORM_ADMIN` 冻结。
 - 管理端登录白名单由 `sys_role.admin_console` 决定；维保人员/客户账号登录 403。
 
 ```bash
@@ -259,6 +268,7 @@ Windows 下 esbuild 报 `Access is denied` 时，把 `TMP`/`TEMP` 指向 `admin/
   ```
 
 - 容器监听 `80`，健康检查 `GET /health`；Nginx 访问日志只记 `$uri`，避免文件签名进入日志。
+- **V84 迁移前置**：启动会自动检查重复合同号并中止并列出修复清单；升级旧库前先执行 `scripts/preflight-migration.sql`，按 `scripts/fix-duplicate-contract-no.sql` 人工订正后再启动。
 - 生产必须设置 `SEED_DEMO_DATA=false`、强 `JWT_SECRET`、`APP_PUBLIC_BASE_URL`、`COS_*`，并注入 `WX_APPID/WX_APPSECRET` 与平台凭证。
 - 原微信云托管服务已下架，旧后端/旧数据库不再可用；部署细节见摘要 §5。
 
@@ -279,14 +289,25 @@ Windows 下 esbuild 报 `Access is denied` 时，把 `TMP`/`TEMP` 指向 `admin/
 | 小程序（根目录） | `npm run lint` |
 | 管理端 | `cd admin && npm run lint && npm test && npm run build` |
 | 后端 | `mvn -f backend/pom.xml clean test`（先 clean 避免 `target/classes` 旧迁移副本触发 `MigrationIntegrityTest`） |
-| 回归脚本 | `node scripts/verify-*.js`（CI 跑 10 个：dispatch / templates / handover-template / login-flow / report-recovery / config-examples / location-auth / fault-flow / permission-mirror / service-contract） |
+| 回归脚本 | `node scripts/verify-*.js`（CI 跑 13 个：dispatch / templates / handover-template / login-flow / report-recovery / config-examples / location-auth / fault-flow / permission-mirror / service-contract / miniapp-routes / package-boundaries / client-routes） |
 | 平台联调 | `scripts/*.ps1`（写操作会产生平台真实数据，执行前确认） |
 
 CI（`.github/workflows/backend-build.yml`）三个 job：
 
-- `build`：后端 `mvn clean test`、10 个 `verify-*.js` 回归脚本、根 lint、admin lint/test/build；
+- `build`：后端 `mvn clean test`、13 个 `verify-*.js` 回归脚本、根 lint、admin lint/test/build；
 - `integration-tests`：真实 MySQL 下跑 `*IntegrationTest`（事务回滚/并发/幂等租约）；
 - `dependency-check`：OWASP 依赖漏洞扫描（阈值 High+，NVD 缓存加速）。
+
+### 11.1 人工验收清单（开发/演示）
+
+1. 平台管理员登录 → 「系统就绪」`ready=true`、无阻断项；「文件治理」显示只读报告、无删除入口。
+2. 主维保登录 → 区域池看到工单 → 签到（原子认领）→ 指定配合人 → 填完清单 → 签退。
+3. 签退后发起客户签署 → 使用单位凭 `X-Share-Token` 签字 → 记录 `CONFIRMED/ARCHIVED`。
+4. 管理端导出 PDF；检查审计日志有对应动作。
+5. 急修：新建普通/困人单后检查 `deadline`；超时后升级标记/逐人消息。
+6. 移交：超期单触发提醒；重复触发 `sent=0`（24 小时防重）。
+7. 消息：两个员工分别登录，同一消息已读互不影响。
+8. 区域开关：`APP_REGION_REQUIRED=true` 时无区域电梯派单 `422`、无区域工单不出现在员工池。
 
 ## 12. 文档索引
 

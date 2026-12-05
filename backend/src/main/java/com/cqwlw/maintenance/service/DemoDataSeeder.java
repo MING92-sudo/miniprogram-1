@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cqwlw.maintenance.auth.RoleCatalog;
 import com.cqwlw.maintenance.common.Ids;
 import com.cqwlw.maintenance.config.AppProperties;
+import com.cqwlw.maintenance.entity.AppFile;
 import com.cqwlw.maintenance.entity.ClientAccount;
 import com.cqwlw.maintenance.entity.Company;
 import com.cqwlw.maintenance.entity.Drill;
@@ -44,6 +45,12 @@ import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Component;
 
+import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -80,6 +87,13 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final SysOrgMapper orgMapper;
     private final SysUserRoleMapper userRoleMapper;
     private final ClientAccountMapper clientAccountMapper;
+    /** 演示签名文件落盘；单测/未注入时跳过签名补齐。 */
+    private FileStorageService fileStorageService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setFileStorageService(FileStorageService fileStorageService) {
+        this.fileStorageService = fileStorageService;
+    }
 
     @SuppressWarnings("checkstyle:ParameterNumber")
     public DemoDataSeeder(AppProperties props, CompanyMapper companyMapper, EmployeeMapper employeeMapper,
@@ -117,22 +131,52 @@ public class DemoDataSeeder implements ApplicationRunner {
         }
         Long employees = employeeMapper.selectCount(null);
         if (employees != null && employees > 0) {
+            // 已有开发数据时只补齐就绪所需的主数据，不重复生成账号/业务数据
+            seedReadinessData();
             return;
         }
         log.warn("SEED_DEMO_DATA=true：正在向【空库】写入演示数据，"
                 + "其中包含 14 个口令为 123456 的演示账号（10 个内部账号 + 4 个使用单位客户账号；"
                 + "唯一全权管理员=平台管理员 13800000009，SYS_ADMIN 已并入 PLATFORM_ADMIN）。"
-                + "生产环境必须置 false（AGENTS §2.1）。已存在员工数据时本 Seeder 不执行。");
+                + "生产环境必须置 false（AGENTS §2.1）。");
         log.info("开始写入演示种子数据（SEED_DEMO_DATA=true）");
         seed();
+        seedReadinessData();
         log.info("演示种子数据写入完成");
     }
 
-    private void seed() {
-        BCryptPasswordEncoder enc = new BCryptPasswordEncoder();
-        String today = TimeUtil.date(TimeUtil.now());
+    /** 已有员工但缺公司/签名时补齐；不覆盖已有档案。 */
+    private void seedReadinessData() {
+        ensureCompany();
+        if (fileStorageService == null) {
+            return;
+        }
+        List<Employee> missing = employeeMapper.selectList(null).stream()
+                .filter(e -> e.signatureFileId == null || e.signatureFileId.isBlank())
+                .toList();
+        if (missing.isEmpty()) {
+            return;
+        }
+        try {
+            AppFile file = fileStorageService.storeBytes(demoSignaturePng(), "demo-signature.png",
+                    "image/png", "");
+            for (Employee e : missing) {
+                e.signatureFileId = file.id;
+                e.signatureUploadedAt = TimeUtil.now();
+                employeeMapper.updateById(e);
+            }
+            log.info("演示签名已补齐: {} 名员工使用 {}", missing.size(), file.id);
+        } catch (Exception e) {
+            log.warn("演示签名补齐失败（不影响启动）: {}", e.getMessage());
+        }
+    }
 
-        // ── 维保单位档案 ──
+    private Company ensureCompany() {
+        Company existing = companyMapper.selectOne(new LambdaQueryWrapper<Company>()
+                .orderByAsc(Company::getId).last("LIMIT 1"));
+        if (existing != null) {
+            return existing;
+        }
         Company c = new Company();
         c.id = "co_1";
         c.organizationCode = "91500106MAABU3795M";
@@ -140,6 +184,29 @@ public class DemoDataSeeder implements ApplicationRunner {
         c.workMenegerName = "赵敏";
         c.workMenegerPhone = "13723220001";
         companyMapper.insert(c);
+        return c;
+    }
+
+    private static byte[] demoSignaturePng() throws java.io.IOException {
+        BufferedImage img = new BufferedImage(240, 80, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, 240, 80);
+        g.setColor(Color.BLACK);
+        g.setFont(new Font(Font.SANS_SERIF, Font.ITALIC, 28));
+        g.drawString("DEMO SIGN", 42, 50);
+        g.dispose();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", out);
+        return out.toByteArray();
+    }
+
+    private void seed() {
+        BCryptPasswordEncoder enc = new BCryptPasswordEncoder();
+        String today = TimeUtil.date(TimeUtil.now());
+
+        // ── 维保单位档案 ──
+        Company c = ensureCompany();
         seedOrgTree(c.name);
 
         // ── 演示账号 ──

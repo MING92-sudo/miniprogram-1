@@ -11,20 +11,30 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** 这里保证启动前只清掉失败行、不做 checksum 对齐。 */
+/** 这里保证启动前先做重复合同号预检、再清掉失败行，不做 checksum 对齐。 */
 class FlywayRepairConfigTest {
 
     @AfterEach
     void clearFlag() {
         System.clearProperty("flyway.repair");
+    }
+
+    /** 预检查询：默认无重复合同。 */
+    private static void stubNoDuplicateContracts(Connection conn) throws SQLException {
+        PreparedStatement preflight = mock(PreparedStatement.class);
+        ResultSet rs = mock(ResultSet.class);
+        when(conn.prepareStatement(contains("FROM maintenance_contract"))).thenReturn(preflight);
+        when(preflight.executeQuery()).thenReturn(rs);
+        when(rs.next()).thenReturn(false);
     }
 
     @Test
@@ -36,6 +46,7 @@ class FlywayRepairConfigTest {
         PreparedStatement delete = mock(PreparedStatement.class);
 
         when(dataSource.getConnection()).thenReturn(conn);
+        stubNoDuplicateContracts(conn);
         when(conn.prepareStatement(contains("SELECT installed_rank"))).thenReturn(select);
         when(conn.prepareStatement(contains("DELETE FROM flyway_schema_history"))).thenReturn(delete);
         when(select.executeQuery()).thenReturn(rs);
@@ -52,6 +63,29 @@ class FlywayRepairConfigTest {
         verify(delete).executeUpdate();
         verify(flyway).migrate();
         verify(flyway, never()).repair();
+    }
+
+    @Test
+    void blocksMigrationWhenContractNoDuplicatesExist() throws Exception {
+        DataSource dataSource = mock(DataSource.class);
+        Connection conn = mock(Connection.class);
+        PreparedStatement preflight = mock(PreparedStatement.class);
+        ResultSet rs = mock(ResultSet.class);
+
+        when(dataSource.getConnection()).thenReturn(conn);
+        when(conn.prepareStatement(contains("FROM maintenance_contract"))).thenReturn(preflight);
+        when(preflight.executeQuery()).thenReturn(rs);
+        when(rs.next()).thenReturn(true, false);
+        when(rs.getString(1)).thenReturn("E2E-CT-1");
+        when(rs.getString(3)).thenReturn("ct_a,ct_b");
+
+        Flyway flyway = mock(Flyway.class);
+        IllegalStateException e = assertThrows(IllegalStateException.class,
+                () -> new FlywayRepairConfig().flywayMigrationStrategy(dataSource).migrate(flyway));
+
+        assertTrue(e.getMessage().contains("重复合同号"));
+        assertTrue(e.getMessage().contains("E2E-CT-1"));
+        verify(flyway, never()).migrate();
     }
 
     @Test
@@ -92,12 +126,14 @@ class FlywayRepairConfigTest {
     void repairFlagStillTakesPrecedence() throws Exception {
         System.setProperty("flyway.repair", "true");
         DataSource dataSource = mock(DataSource.class);
+        Connection conn = mock(Connection.class);
+        when(dataSource.getConnection()).thenReturn(conn);
+        stubNoDuplicateContracts(conn);
 
         Flyway flyway = mock(Flyway.class);
         new FlywayRepairConfig().flywayMigrationStrategy(dataSource).migrate(flyway);
 
         verify(flyway).repair();
         verify(flyway).migrate();
-        verifyNoInteractions(dataSource);
     }
 }

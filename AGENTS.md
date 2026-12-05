@@ -45,7 +45,7 @@
 
 ### 5.3 管理端
 - Vue3 + Vite + 自建组件库（`admin/src/ui/`）；不引新 UI 框架；权限以后端强校验为准，前端隐藏只是体验优化。
-- 授权事实源：`sys_role` / `sys_capability` / `sys_role_capability`（13 规范角色 × 86 能力码三态 Y/C/DENY）；`PLATFORM_ADMIN` 冻结，管理端「角色权限矩阵」可编辑。
+- 授权事实源：`sys_role` / `sys_capability` / `sys_role_capability`（13 规范角色 × 86 业务能力码 + `console:read/console:write`，三态 Y/C/DENY）；`PLATFORM_ADMIN` 冻结，管理端「角色权限矩阵」可编辑。
 - 管理端登录白名单由 `sys_role.admin_console` 决定；维保人员/客户账号登录 403。
 
 ### 5.4 注释
@@ -61,7 +61,7 @@
 | `admin/` | `npm run lint && npm test && npm run build`（Windows esbuild `Access is denied` → `TMP/TEMP` 指向 `admin/.tmp-build`） |
 | `backend/` | `mvn clean test`（先 clean 避免 `target/classes` 旧迁移副本） |
 | 签到/派单/模板链路 | 另跑 `node scripts/verify-dispatch.js`、`node scripts/verify-templates.js`；改移交查验模板（mock `HANDOVER_TEMPLATE` 或后端 `HandoverChecklistTemplate`）另跑 `node scripts/verify-handover-template.js` |
-| 契约/权限/客户端链路 | 按改动补跑 `node scripts/verify-*.js`（CI 全量跑 10 个：dispatch / templates / handover-template / login-flow / report-recovery / config-examples / location-auth / fault-flow / permission-mirror / service-contract） |
+| 契约/权限/客户端链路 | 按改动补跑 `node scripts/verify-*.js`（CI 全量跑 13 个：dispatch / templates / handover-template / login-flow / report-recovery / config-examples / location-auth / fault-flow / permission-mirror / service-contract / miniapp-routes / package-boundaries / client-routes） |
 
 - 小程序链路人工走查：登录 → 签到（主维保；配合人员由主维保指定自动登记）→ 清单 → 签退 → 记录预览；改离线队列补飞行模式断网补传。
 - 平台写接口（2.3/2.4/2.6/2.8）会产生**真实监管数据**，跑 `scripts/*.ps1` 前必须确认。

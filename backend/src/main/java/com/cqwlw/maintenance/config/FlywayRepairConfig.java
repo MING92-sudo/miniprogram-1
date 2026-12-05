@@ -26,12 +26,19 @@ public class FlywayRepairConfig {
     /** 失败记录逐条按主键删（installed_rank 是主键），避免 sql_safe_updates=1 时被服务端拒绝。 */
     private static final String DELETE_FAILED_SQL =
             "DELETE FROM flyway_schema_history WHERE installed_rank = ?";
+    /** V84 会给 contract_no 加唯一索引；重复号必须在 migrate 前人工订正，否则启动直接失败。 */
+    private static final String DUPLICATE_CONTRACT_NO_SQL =
+            "SELECT contract_no, COUNT(*) c, GROUP_CONCAT(id ORDER BY id) ids "
+                    + "FROM maintenance_contract "
+                    + "WHERE contract_no IS NOT NULL "
+                    + "GROUP BY contract_no HAVING COUNT(*) > 1";
     /** MySQL 5.7：历史表不存在（首次部署） */
     private static final int TABLE_NOT_FOUND = 1146;
 
     @Bean
     public FlywayMigrationStrategy flywayMigrationStrategy(DataSource dataSource) {
         return flyway -> {
+            assertNoDuplicateContractNo(dataSource);
             if (repairEnabled()) {
                 flyway.repair();
             } else {
@@ -39,6 +46,29 @@ public class FlywayRepairConfig {
             }
             flyway.migrate();
         };
+    }
+
+    /** 只读预检：空库（表不存在）跳过；存在重复合同时中止并给出可操作的修复清单。 */
+    void assertNoDuplicateContractNo(DataSource dataSource) {
+        try (Connection conn = dataSource.getConnection();
+             PreparedStatement ps = conn.prepareStatement(DUPLICATE_CONTRACT_NO_SQL);
+             ResultSet rs = ps.executeQuery()) {
+            List<String> duplicates = new ArrayList<>();
+            while (rs.next()) {
+                duplicates.add(rs.getString(1) + " (ids: " + rs.getString(3) + ")");
+            }
+            if (!duplicates.isEmpty()) {
+                throw new IllegalStateException("迁移中止：存在重复合同号，V84 唯一索引会失败。"
+                        + "请先执行 scripts/fix-duplicate-contract-no.sql 人工订正：\n"
+                        + String.join("\n", duplicates));
+            }
+        } catch (SQLException e) {
+            // 首次部署时 maintenance_contract 尚未创建；其余 SQL 异常交回 Flyway 正常报错
+            if (e.getErrorCode() == TABLE_NOT_FOUND) {
+                return;
+            }
+            throw new IllegalStateException("迁移预检失败（重复合同号检查）: " + e.getMessage(), e);
+        }
     }
 
     private static boolean repairEnabled() {
