@@ -12,6 +12,7 @@ import com.cqwlw.maintenance.mapper.UseUnitMapper;
 import com.cqwlw.maintenance.mapper.WorkOrderMapper;
 import com.cqwlw.maintenance.entity.Elevator;
 import com.cqwlw.maintenance.service.AdminArchiveService;
+import com.cqwlw.maintenance.service.EmployeeRegionService;
 import com.cqwlw.maintenance.service.PlatformClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -1087,6 +1088,129 @@ class AdminArchiveServiceTest {
         org.junit.jupiter.api.Assertions.assertNull(e.regionId);
         // 锁定显式 SET NULL 清除路径：updateById 跳过 null 字段，缺这条 update(null, wrapper) 库中旧值清不掉
         verify(employeeMapper).update(isNull(), any(LambdaUpdateWrapper.class));
+    }
+
+    @Test
+    void createEmployeeAcceptsRegionIdsAndWritesLinks() {
+        com.cqwlw.maintenance.mapper.RegionMapper regionMapper =
+                mock(com.cqwlw.maintenance.mapper.RegionMapper.class);
+        service.setRegionMapper(regionMapper);
+        com.cqwlw.maintenance.entity.Region r1 = new com.cqwlw.maintenance.entity.Region();
+        r1.id = "reg_1";
+        r1.name = "渝北区";
+        com.cqwlw.maintenance.entity.Region r2 = new com.cqwlw.maintenance.entity.Region();
+        r2.id = "reg_2";
+        r2.name = "江北区";
+        when(regionMapper.selectById("reg_1")).thenReturn(r1);
+        when(regionMapper.selectById("reg_2")).thenReturn(r2);
+        EmployeeRegionService regionService = mock(EmployeeRegionService.class);
+        when(regionService.regionIdsOf(anyString())).thenReturn(List.of("reg_1", "reg_2"));
+        service.setEmployeeRegionService(regionService);
+
+        Map<String, Object> row = service.createEmployee(Map.of(
+                "name", "丙", "phone", "13900005555", "role", "MAINT_TECH",
+                "regionIds", List.of("reg_1", "reg_2")));
+
+        ArgumentCaptor<Employee> captor = ArgumentCaptor.forClass(Employee.class);
+        verify(employeeMapper).insert(captor.capture());
+        String id = captor.getValue().id;
+        assertEquals("reg_1", captor.getValue().regionId, "兼容列存第一项");
+        verify(regionService).replace(id, List.of("reg_1", "reg_2"));
+        assertEquals(List.of("reg_1", "reg_2"), row.get("regionIds"));
+        assertEquals(List.of("渝北区", "江北区"), row.get("regionNames"));
+        assertEquals("渝北区、江北区", row.get("regionText"));
+    }
+
+    @Test
+    void createEmployeeDedupesRegionIds() {
+        com.cqwlw.maintenance.mapper.RegionMapper regionMapper =
+                mock(com.cqwlw.maintenance.mapper.RegionMapper.class);
+        service.setRegionMapper(regionMapper);
+        com.cqwlw.maintenance.entity.Region r1 = new com.cqwlw.maintenance.entity.Region();
+        r1.id = "reg_1";
+        r1.name = "渝北区";
+        com.cqwlw.maintenance.entity.Region r2 = new com.cqwlw.maintenance.entity.Region();
+        r2.id = "reg_2";
+        r2.name = "江北区";
+        when(regionMapper.selectById("reg_1")).thenReturn(r1);
+        when(regionMapper.selectById("reg_2")).thenReturn(r2);
+        EmployeeRegionService regionService = mock(EmployeeRegionService.class);
+        service.setEmployeeRegionService(regionService);
+
+        service.createEmployee(Map.of(
+                "name", "丁", "phone", "13900006666", "role", "MAINT_TECH",
+                "regionIds", List.of("reg_1", "reg_1", " ", "reg_2")));
+
+        ArgumentCaptor<Employee> captor = ArgumentCaptor.forClass(Employee.class);
+        verify(employeeMapper).insert(captor.capture());
+        verify(regionService).replace(captor.getValue().id, List.of("reg_1", "reg_2"));
+    }
+
+    @Test
+    void createEmployeeRejectsNonArrayRegionIds() {
+        BizException e = assertThrows(BizException.class, () -> service.createEmployee(Map.of(
+                "name", "戊", "phone", "13900007777", "role", "MAINT_TECH", "regionIds", "reg_1")));
+
+        assertEquals(422, e.getCode());
+        verify(employeeMapper, never()).insert(any(Employee.class));
+    }
+
+    @Test
+    void createEmployeeRejectsUnknownRegionWithoutInsert() {
+        com.cqwlw.maintenance.mapper.RegionMapper regionMapper =
+                mock(com.cqwlw.maintenance.mapper.RegionMapper.class);
+        service.setRegionMapper(regionMapper);
+        when(regionMapper.selectById("reg_x")).thenReturn(null);
+
+        BizException e = assertThrows(BizException.class, () -> service.createEmployee(Map.of(
+                "name", "己", "phone", "13900008888", "role", "MAINT_TECH",
+                "regionIds", List.of("reg_x"))));
+
+        assertEquals(422, e.getCode());
+        assertTrue(e.getMessage().contains("区域不存在"), e.getMessage());
+        verify(employeeMapper, never()).insert(any(Employee.class));
+    }
+
+    @Test
+    void updateEmployeeEmptyRegionIdsClearsAndSetsNullLegacy() {
+        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(
+                new org.apache.ibatis.builder.MapperBuilderAssistant(
+                        new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""), Employee.class);
+        Employee e = new Employee();
+        e.id = "emp_multi_clear";
+        e.name = "王五";
+        e.role = "MAINT_TECH";
+        e.phone = "13900009990";
+        e.regionId = "reg_1";
+        e.regionIds = List.of("reg_1", "reg_2");
+        when(employeeMapper.selectById("emp_multi_clear")).thenReturn(e);
+        EmployeeRegionService regionService = mock(EmployeeRegionService.class);
+        when(regionService.regionIdsOf("emp_multi_clear")).thenReturn(List.of());
+        service.setEmployeeRegionService(regionService);
+
+        service.updateEmployee("emp_multi_clear", Map.of("regionIds", List.of()), "emp_admin");
+
+        verify(regionService).replace("emp_multi_clear", List.of());
+        assertNull(e.regionId);
+        verify(employeeMapper).update(isNull(), any(LambdaUpdateWrapper.class));
+    }
+
+    @Test
+    void deleteEmployeeClearsRegionLinks() {
+        Employee e = new Employee();
+        e.id = "emp_multi_del";
+        e.name = "孙八";
+        e.role = "MAINT_TECH";
+        e.phone = "13900009991";
+        when(employeeMapper.selectById("emp_multi_del")).thenReturn(e);
+        when(workOrderMapper.selectCount(any())).thenReturn(0L);
+        EmployeeRegionService regionService = mock(EmployeeRegionService.class);
+        service.setEmployeeRegionService(regionService);
+
+        service.deleteEmployee("emp_multi_del");
+
+        verify(employeeMapper).deleteById("emp_multi_del");
+        verify(regionService).replace("emp_multi_del", List.of());
     }
 
     // ── 调人校验与审计──

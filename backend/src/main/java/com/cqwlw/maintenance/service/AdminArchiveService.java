@@ -89,6 +89,13 @@ public class AdminArchiveService {
         this.regionMapper = regionMapper;
     }
 
+    private EmployeeRegionService employeeRegionService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEmployeeRegionService(EmployeeRegionService employeeRegionService) {
+        this.employeeRegionService = employeeRegionService;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setClientAccountMapper(com.cqwlw.maintenance.mapper.ClientAccountMapper mapper) {
         this.clientAccountMapper = mapper;
@@ -398,18 +405,12 @@ public class AdminArchiveService {
         e.department = RoleCatalog.departmentOf(role); // V31：部门由角色派生，供部门数据域谓词使用
         e.roleText = str(body, "roleText").isBlank() ? defaultRoleText(role) : str(body, "roleText");
         e.groupName = str(body, "groupName");
-        // 所属区域（region_id，选填；区域工单池前置）：空串=清除；非空须存在（口径同电梯 applyElevator）
-        if (body.get("regionId") != null) {
-            String regionId = str(body, "regionId");
-            if (regionId.isBlank()) {
-                e.regionId = null;
-            } else {
-                if (regionMapper == null || regionMapper.selectById(regionId) == null) {
-                    throw new BizException(422, "区域不存在：" + regionId);
-                }
-                e.regionId = regionId;
-            }
+        // 所属区域（regionIds 数组或旧 regionId 单值）：空集合=不限区域；兼容列存第一项
+        List<String> regions = parseRegionIds(body);
+        if (regions == null) {
+            regions = List.of();
         }
+        e.regionId = regions.isEmpty() ? null : regions.get(0);
         String password = str(body, "password");
         if (!password.isBlank() && password.length() < 8) {
             throw new BizException(422, "请设置至少 8 位初始密码");
@@ -425,6 +426,9 @@ public class AdminArchiveService {
         e.enabled = true;
         requirePlatformIdAvailable(e.platformId, null);
         employeeMapper.insert(e);
+        if (employeeRegionService != null) {
+            employeeRegionService.replace(e.id, regions);
+        }
         // 建档（含平台登记自动建号）必须同步写一行，否则新账号在账号管理页显示为空角色。
         insertPrimaryRole(e.id, role);
         Map<String, Object> out = employeeRow(e);
@@ -475,6 +479,9 @@ public class AdminArchiveService {
             throw new BizException(422, "该人员已在平台登记且绑定正常，请先在人员管理中止后再删除");
         }
         employeeMapper.deleteById(id);
+        if (employeeRegionService != null) {
+            employeeRegionService.replace(id, List.of());
+        }
         return Map.of("ok", true);
     }
 
@@ -625,17 +632,10 @@ public class AdminArchiveService {
             }
             e.groupName = newGroup;
         }
-        // 所属区域（region_id，选填；区域工单池前置）：null=不动 / 空串=清除 / 非空须存在（口径同电梯）
-        if (body.get("regionId") != null) {
-            String regionId = str(body, "regionId");
-            if (regionId.isBlank()) {
-                e.regionId = null;
-            } else {
-                if (regionMapper == null || regionMapper.selectById(regionId) == null) {
-                    throw new BizException(422, "区域不存在：" + regionId);
-                }
-                e.regionId = regionId;
-            }
+        // 所属区域：null=不动 / 空集合=清除 / 非空逐项校验（regionIds 优先，兼容旧 regionId）
+        List<String> regions = parseRegionIds(body);
+        if (regions != null) {
+            e.regionId = regions.isEmpty() ? null : regions.get(0);
         }
         if (!str(body, "password").isBlank()) {
             e.passwordHash = encoder.encode(str(body, "password"));
@@ -649,10 +649,13 @@ public class AdminArchiveService {
                     .set(Employee::getPlatformId, null));
         }
         // 所属区域置空必须显式 SET NULL——updateById 默认跳过 null 字段（同电梯 clearRegion 口径）
-        if (body.get("regionId") != null && str(body, "regionId").isBlank()) {
+        if (regions != null && regions.isEmpty()) {
             employeeMapper.update(null, new LambdaUpdateWrapper<Employee>()
                     .eq(Employee::getId, e.id)
                     .set(Employee::getRegionId, null));
+        }
+        if (regions != null && employeeRegionService != null) {
+            employeeRegionService.replace(e.id, regions);
         }
         // 仅当该账号只有主角色一行时对齐（多角色账号由「分配角色」端点专门管理，不在此覆盖）。
         if (roleChanged) {
@@ -1159,8 +1162,21 @@ public class AdminArchiveService {
         m.put("department", nz(e.department));
         m.put("departmentText", RoleCatalog.departmentName(e.department));
         m.put("groupName", nz(e.groupName));
-        m.put("regionId", nz(e.regionId));
-        m.put("regionName", regionNameOf(e.regionId));
+        List<String> regionIds = employeeRegionService != null
+                ? employeeRegionService.regionIdsOf(e.id)
+                : EmployeeRegions.of(e);
+        if (regionIds == null) {
+            regionIds = List.of();
+        }
+        List<String> regionNames = new ArrayList<>();
+        for (String regionId : regionIds) {
+            regionNames.add(regionNameOf(regionId));
+        }
+        m.put("regionIds", regionIds);
+        m.put("regionNames", regionNames);
+        m.put("regionText", String.join("、", regionNames));
+        m.put("regionId", regionIds.isEmpty() ? "" : regionIds.get(0));
+        m.put("regionName", regionNames.isEmpty() ? "" : regionNames.get(0));
         m.put("platformId", nz(e.platformId));
         m.put("certificate", nz(e.certificate));
         m.put("workStartDate", nz(e.workStartDate));
@@ -1170,6 +1186,36 @@ public class AdminArchiveService {
         m.put("bindStatus", e.bindStatus == null ? 0 : e.bindStatus);
         m.put("enabled", !Boolean.FALSE.equals(e.enabled));
         return m;
+    }
+
+    /** 返回 null=请求未提供；空列表=不限区域；regionIds 优先于旧 regionId */
+    private List<String> parseRegionIds(Map<String, Object> body) {
+        List<String> raw = null;
+        if (body.containsKey("regionIds")) {
+            Object value = body.get("regionIds");
+            if (!(value instanceof List<?> list)) {
+                throw new BizException(422, "regionIds 必须为数组");
+            }
+            raw = new ArrayList<>();
+            for (Object item : list) {
+                if (item != null && !String.valueOf(item).isBlank()) {
+                    raw.add(String.valueOf(item).trim());
+                }
+            }
+        } else if (body.get("regionId") != null) {
+            String single = str(body, "regionId");
+            raw = single.isBlank() ? List.of() : List.of(single);
+        }
+        if (raw == null) {
+            return null;
+        }
+        LinkedHashSet<String> unique = new LinkedHashSet<>(raw);
+        for (String regionId : unique) {
+            if (regionMapper == null || regionMapper.selectById(regionId) == null) {
+                throw new BizException(422, "区域不存在：" + regionId);
+            }
+        }
+        return new ArrayList<>(unique);
     }
 
     /** 区域名称（所在区域展示用）；未配置区域或未注入 mapper 时返回空串 */
