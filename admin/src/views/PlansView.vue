@@ -28,7 +28,6 @@
         </template>
       </DataTable>
     </div>
-    <RuleNote class="mt12">自动派单仅由定时任务驱动（每日 09:00 主扫描 + 每 13 分钟兜底）：到期前一日 09:00 发布到区域抢单池（不带人），同区域或不限区域的持平台ID维保员先签到者认领；「区域无人」= 该区域暂无持平台ID的在职维保员（请在账号管理维护所属区域），「无基线」电梯需手动首保。</RuleNote>
 
     <!-- 延期审批 -->
     <div v-if="delaysOpen" class="card card-pad0 mt16">
@@ -81,7 +80,6 @@ import Modal from '../ui/Modal.vue'
 import FormField from '../ui/FormField.vue'
 import ViewHead from '../ui/ViewHead.vue'
 import PageMeta from '../ui/PageMeta.vue'
-import RuleNote from '../ui/RuleNote.vue'
 import StatusTag from '../ui/StatusTag.vue'
 import PermButton from '../ui/PermButton.vue'
 import { useToast } from '../ui/stores/ui'

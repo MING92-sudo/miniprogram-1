@@ -56,7 +56,6 @@
       </view>
 
       <button class="btn btn-primary" disabled="{{submitting}}" bindtap="onSubmit">{{submitting ? '提交中...' : '提交查验（后端判定）'}}</button>
-      <view class="hint">判定结论由后端按 7.2/7.3 冻结；不合格项 1:1 自动生成整改清单</view>
     </block>
   </view>
 </view>

@@ -29,20 +29,13 @@
       <div class="card-body">
         <div class="col gap8">
           <b>暂无评价记录</b>
-          <span class="dim f12">
-            服务评价由使用单位在小程序侧提交（<span class="mono">client:evaluate</span>），管理端目前没有评价查询端点，
-            因此本页不展示任何示例数据。
-          </span>
-          <span class="dim f12">记录单满意度的原始字段为 <span class="mono">maintain_record.satisfaction</span>，可在记录单复核页查看单条结果。</span>
         </div>
       </div>
     </div>
-    <RuleNote class="mt12" icon="lock">评分 1–5 星 + 意见；超 7 天未评自动「已过期」。低分（≤2）建议回访。数据接入后统计口径与小程序侧一致。</RuleNote>
   </div>
 </template>
 <script setup>
 // 服务评价：后端无评价聚合端点，页面保持空态（记录单 satisfaction 字段可在记录复核页查看）
 import ViewHead from '../ui/ViewHead.vue'
 import PageMeta from '../ui/PageMeta.vue'
-import RuleNote from '../ui/RuleNote.vue'
 </script>

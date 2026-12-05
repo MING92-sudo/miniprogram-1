@@ -55,7 +55,6 @@ describe('CompanyView 主体ID同步与只读态', () => {
     await flushPromises()
 
     expect(inputs(wrapper).every((i) => i.attributes('disabled') !== undefined)).toBe(true)
-    expect(wrapper.text()).toContain('当前档案已记录平台主体ID')
     expect(wrapper.findAll('button').some((b) => b.text().includes('重新同步'))).toBe(true)
 
     await clickButton(wrapper, '编辑')
@@ -81,7 +80,6 @@ describe('CompanyView 主体ID同步与只读态', () => {
     })
     expect(inputs(wrapper).every((i) => i.attributes('disabled') !== undefined)).toBe(true)
     expect(wrapper.findAll('.form-grid input')[4].element.value).toBe('E2')
-    expect(wrapper.text()).toContain('当前档案已记录平台主体ID')
   })
 
   it('平台凭证未配置时按成功提示，不提供无效的重试入口', async () => {

@@ -20,9 +20,6 @@
         </FormField>
       </div>
     </Form>
-    <RuleNote class="mt12" icon="alert">
-      坐标采用 GCJ-02，保存后用于后续维保签到围栏校验。经纬度须同时填写或同时留空；同时留空可清除错误首采，下次主维保签到时按现场定位重新采集。
-    </RuleNote>
   </Modal>
 </template>
 
@@ -31,7 +28,6 @@ import { ref, watch } from 'vue'
 import Modal from './Modal.vue'
 import Form from './Form.vue'
 import FormField from './FormField.vue'
-import RuleNote from './RuleNote.vue'
 import { updateElevator } from '../api/archive'
 import { useToast } from './stores/ui'
 

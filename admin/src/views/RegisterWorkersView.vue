@@ -94,8 +94,6 @@
         <div class="fhelp mt8">证书文件为平台 2.4 必传项（PDF，≤20M）。确认建档后，平台 2.4 登记成功即自动生成本地维保账号（仅「建立」；「终止」只解除绑定，不建号），并调 2.5 查询整个单位所有绑定人员回填平台ID。</div>
       </Form>
     </Modal>
-
-    <RuleNote class="mt12" icon="lock">登记写入按平台登记权限校验；人员身份以服务端换取结果为准，平台凭证仅存环境变量。</RuleNote>
   </div>
 </template>
 <script setup>
@@ -106,7 +104,6 @@ import { backfillWorkers, registerWorker } from '../api/platform'
 import DataTable from '../ui/DataTable.vue'
 import ViewHead from '../ui/ViewHead.vue'
 import PageMeta from '../ui/PageMeta.vue'
-import RuleNote from '../ui/RuleNote.vue'
 import PermButton from '../ui/PermButton.vue'
 import Modal from '../ui/Modal.vue'
 import Form from '../ui/Form.vue'

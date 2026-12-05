@@ -42,8 +42,6 @@
         <view wx:if="{{photos.length < 3}}" class="thumb rp-photo-add" bindtap="onAddPhoto" aria-role="button"><text class="i i-camera"></text></view>
       </view>
     </view>
-
-    <view class="hint">困人急修按 TSG 30 分钟到场口径优先处置</view>
   </view>
   <view class="page-footer">
     <button class="btn btn-primary co-f-main" disabled="{{submitting}}" bindtap="onSubmit">{{submitting ? '提交中...' : '提交报修'}}</button>

@@ -48,7 +48,6 @@ describe('电梯定位编辑', () => {
     expect(w.find('input[name="geo-lng"]').element.value).toBe(ROW.lng)
     expect(w.find('input[name="geo-lat"]').element.value).toBe(ROW.lat)
     expect(w.text()).toContain('GCJ-02')
-    expect(w.text()).toContain('签到围栏')
   })
 
   it('拒绝单边坐标且不调用更新接口', async () => {

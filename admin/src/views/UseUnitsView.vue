@@ -24,7 +24,6 @@
       </DataTable>
     </div>
 
-    <RuleNote class="mt12">平台 2.7 回填的手机号若为脱敏值，请在此补录真实号码。单位主体ID 通过「监管平台同步」拉取，本页不手工维护。</RuleNote>
 
     <!-- 详情抽屉 -->
     <Drawer :open="!!detail" :title="detail?.unitName || ''" sub="使用单位档案" note="client:edit" @close="detail = null">
@@ -161,7 +160,6 @@ import PermButton from '../ui/PermButton.vue'
 import StatusTag from '../ui/StatusTag.vue'
 import ViewHead from '../ui/ViewHead.vue'
 import PageMeta from '../ui/PageMeta.vue'
-import RuleNote from '../ui/RuleNote.vue'
 import { useToast } from '../ui/stores/ui'
 import {
   useUnits, createUseUnit, updateUseUnit, deleteUseUnit,

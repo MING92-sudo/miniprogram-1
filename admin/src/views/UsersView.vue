@@ -38,7 +38,6 @@
         </template>
       </DataTable>
     </div>
-    <RuleNote class="mt12" icon="lock">手机号脱敏程度随角色变化（使用单位管理员掩码、平台明文）；关闭系统配置脱敏开关后出明文。停用即强制下线；离职转交将未完成工单迁移给接手人，接手人自动获得离职人的区域。</RuleNote>
 
     <!-- 账号详情抽屉 -->
     <Drawer :open="!!detail" :title="detail ? detail.name + ' · ' + detail.id : ''"
@@ -128,9 +127,6 @@
             </div>
           </FormField>
         </div>
-        <RuleNote class="mt12">
-          使用单位客户账号不在此开通：请到「使用单位档案 → 客户账号」开通，客户登录走「使用单位客户」入口。
-        </RuleNote>
         <fieldset class="fs mt12">
           <legend>角色（必选 ≥1，同部门兼任）</legend>
           <div class="perm-list">

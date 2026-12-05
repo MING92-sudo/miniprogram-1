@@ -55,8 +55,6 @@
         </div>
       </div>
     </div>
-    <RuleNote class="mt12" icon="lock">聚合口径随角色数据范围变化。普通导出按导出人权限脱敏并写审计；敏感导出需用途 ≥10 字 + 勾选 + 二次确认 → 审批中 → 平台再次确认才产出已完成。</RuleNote>
-
     <!-- 敏感数据导出申请 -->
     <Modal :open="sensitiveOpen" title="敏感数据导出申请" sub="需审批 + 二次确认 + 用途留痕" icon="lock" danger
       note="data:export_sensitive" require-confirm confirm-text="我已知悉本次导出将全程审计留痕" confirm-label="提交申请"

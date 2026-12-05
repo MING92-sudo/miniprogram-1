@@ -93,7 +93,6 @@
         </div>
       </div>
       <div class="card-body" v-if="ledger">
-        <RuleNote icon="lock">金额按角色在服务端脱敏；按年分期到期日为合同开始日，收款流水只增不删、错误走红字冲销。</RuleNote>
         <h4 class="mt12">应收计划</h4>
         <div class="tbl-wrap">
           <table class="tbl">
@@ -160,7 +159,6 @@ import PermButton from '../ui/PermButton.vue'
 import Modal from '../ui/Modal.vue'
 import Form from '../ui/Form.vue'
 import FormField from '../ui/FormField.vue'
-import RuleNote from '../ui/RuleNote.vue'
 import { useToast } from '../ui/stores/ui'
 import { exportCsv } from '../ui/export-csv'
 import { todayGmt8, daysBetween, addDaysGmt8, addYearsGmt8 } from '../ui/datetime'

@@ -67,7 +67,6 @@
       <div v-if="order.status === 'PENDING_CONFIRM'" class="card mt16">
         <div class="card-head"><h3><svg class="ic" aria-hidden="true"><use href="#i-user-check" /></svg>使用单位确认区</h3></div>
         <div class="card-body">
-          <RuleNote>使用单位确认后由维保主管关闭工单。使用单位签字为小程序侧动作；管理端关闭须凭已生成的签字凭证。</RuleNote>
         </div>
       </div>
 
@@ -90,7 +89,6 @@
 
     <!-- 派单 / 改派 -->
     <Drawer :open="dispatchOpen" title="派单 / 改派" sub="必选维保人员 + 原因 → 状态已接单" note="order:dispatch" @close="dispatchOpen = false">
-      <RuleNote class="mb12">确认后工单状态 → 已接单，责任人更新，时间轴追加，写审计。</RuleNote>
       <div class="form-grid one">
         <FormField label="维保人员" required :error="dispatchErr.worker">
           <select v-model="dispatchForm.workerId" class="ctl">
@@ -121,7 +119,6 @@
           <input v-model="closeForm.signature" class="ctl mono" placeholder="小程序侧签署生成的凭证 ID" />
         </FormField>
       </div>
-      <RuleNote class="mt12">签字为使用单位小程序侧动作；此处仅校验凭证已存在，不代签。</RuleNote>
     </Modal>
 
     <!-- 取消工单 -->

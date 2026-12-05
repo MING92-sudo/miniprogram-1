@@ -45,7 +45,6 @@
         </div>
       </div>
     </div>
-    <RuleNote class="mt16" icon="lock">上报由服务端按接口规范 2.6 完成，管理端不代发；重报仅逐条人工（禁批量自动重试）。脱敏在服务端，前端不接收明文。</RuleNote>
     <Drawer :open="!!detail" :title="detail ? '上报详情 ' + (detail.originalRecordId || detail.id) : ''"
       :sub="detail ? (detail.elevatorCode || '') + ' · ' + (detail.workType || '') : ''"
       :meta="{ perm: 'report:view' }" note="只读" @close="detail = null">
@@ -80,7 +79,6 @@ import DataTable from '../ui/DataTable.vue'
 import Drawer from '../ui/Drawer.vue'
 import ViewHead from '../ui/ViewHead.vue'
 import PageMeta from '../ui/PageMeta.vue'
-import RuleNote from '../ui/RuleNote.vue'
 import { reportStatusLabel } from '../ui/labels'
 const loading = ref(false)
 const rows = ref([])

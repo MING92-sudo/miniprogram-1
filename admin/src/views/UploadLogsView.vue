@@ -17,7 +17,6 @@
         <template #cell-platformCode="{ value }"><span :class="['mono', String(value) === '200' ? 'c-ok' : 'c-sig']">{{ value ?? '—' }}</span></template>
       </DataTable>
     </div>
-    <RuleNote class="mt12" icon="info">LEGACY 存量上报受 REG_LEGACY_UPLOAD_ENABLED 控制（默认关闭）；平台码兼容数字/字符串 200。</RuleNote>
   </div>
 </template>
 <script setup>
@@ -26,7 +25,6 @@ import { ref, onMounted } from 'vue'
 import DataTable from '../ui/DataTable.vue'
 import ViewHead from '../ui/ViewHead.vue'
 import PageMeta from '../ui/PageMeta.vue'
-import RuleNote from '../ui/RuleNote.vue'
 import StatusTag from '../ui/StatusTag.vue'
 import { uploadLogs } from '../api/platform'
 const rows = ref([])

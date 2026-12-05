@@ -17,7 +17,6 @@
         <div v-else class="tree" @click="onTreeClick" v-html="treeHtml" />
       </div>
     </div>
-    <RuleNote class="mt12">组织树只含内部主体（公司 → 部门 → 班组）；使用单位属外部客户，请在「使用单位档案」维护。新建/编辑/停用仅平台可操作（使用单位管理员置灰）。联系电话按角色脱敏。</RuleNote>
 
     <Drawer :open="!!detail" :title="detail ? detail.name : ''" :sub="detail ? orgTypeLabel(detail.type) + ' · ' + (detail.code || '—') : ''"
       :meta="{ scope: perspective.scope }" note="role:assign" @close="detail = null">
@@ -134,7 +133,6 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import ViewHead from '../ui/ViewHead.vue'
 import PageMeta from '../ui/PageMeta.vue'
-import RuleNote from '../ui/RuleNote.vue'
 import Drawer from '../ui/Drawer.vue'
 import Modal from '../ui/Modal.vue'
 import Form from '../ui/Form.vue'

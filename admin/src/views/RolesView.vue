@@ -51,7 +51,6 @@
         </table>
       </div>
     </div>
-    <RuleNote class="mt12" icon="lock">矩阵读自数据库快照；PLATFORM_ADMIN 冻结。编辑态点击单元格循环 Y→C→DENY，保存后 permission.version 递增，10 秒内全实例生效。</RuleNote>
 
     <Drawer :open="!!roleDetail" :title="roleDetail ? roleLabel(roleDetail) : ''" :sub="roleDetail ? roleDetail + ' · 默认 ' + (defaultScope(roleDetail) || '—') : ''"
       note="矩阵只读" @close="roleDetail = null">
@@ -96,7 +95,6 @@
 import { ref, computed, onMounted } from 'vue'
 import ViewHead from '../ui/ViewHead.vue'
 import PageMeta from '../ui/PageMeta.vue'
-import RuleNote from '../ui/RuleNote.vue'
 import Drawer from '../ui/Drawer.vue'
 import PermButton from '../ui/PermButton.vue'
 import LoadingSkeleton from '../ui/states/LoadingSkeleton.vue'

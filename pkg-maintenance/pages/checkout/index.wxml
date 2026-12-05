@@ -35,8 +35,6 @@
       <view class="panel-title">电子签名</view>
       <view class="fs20 dim">主维保/配合人员电子签名随账号自动套用（管理端统一上传维护），无需现场手写</view>
     </view>
-
-    <view class="hint">提交后生成维保记录（含 2.6 上报快照），并上报监管平台</view>
   </view>
   <view class="page-footer">
     <button class="btn btn-primary co-f-main" disabled="{{submitting || !durationOk || checkBlocked}}" bindtap="onSubmit">

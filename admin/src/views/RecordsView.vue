@@ -43,7 +43,6 @@
         </template>
       </DataTable>
     </div>
-    <RuleNote class="mt12">双签三条件：① 主检人≠配合人（不同账号）② 主检人先签、配合人后签 ③ 双签完成才可送使用单位——②③ 由服务端在送签时强校验（含存量单人豁免标记）。归档后修订生成 v2 与版本留痕，v1 与签名永久保留，<b>不触发任何上报</b>（P-5）。</RuleNote>
 
     <!-- 详情抽屉 -->
     <Drawer :open="detailOpen" :title="detail.originalRecordId || detail.id || '记录单'" :sub="(detail.elevatorCode || '') + ' · ' + (detail.elevatorName || '')"
@@ -60,7 +59,6 @@
             <div class="kv"><span class="k">拒签分类</span><span class="v"><b class="mono">{{ detail.refuseCode || '—' }}</b> · {{ refuseCodeLabel(detail.refuseCode) || '未分类' }}</span></div>
             <div class="kv"><span class="k">拒签原因</span><span class="v">{{ detail.refuseReason || '—' }}</span></div>
           </div>
-          <RuleNote class="mt8">拒签记录已退回维保侧整改，不产生归档哈希，不触发监管平台上报；整改完成后重新走送签流程。</RuleNote>
         </div>
 
         <div class="sec">
@@ -82,7 +80,6 @@
               <span class="cr-d">服务端门控</span>
             </div>
           </div>
-          <RuleNote class="mt8">送签时服务端校验双签完整性（含单人豁免标记），未完成返回 422 拦截；签字时间戳与设备指纹以服务端留痕为准。</RuleNote>
         </div>
 
         <div class="sec">

@@ -6,9 +6,6 @@
     <div class="card card-pad0 mt16">
       <div class="card-head"><h3><svg class="ic" aria-hidden="true"><use href="#i-building" /></svg>维保单位档案</h3></div>
       <div class="card-body">
-        <RuleNote icon="alert" class="mb8">
-          维保经理姓名 / 手机 = 监管平台 2.6 上报必传项（workMenegerName / workMenegerPhone，规范原文拼写如此）。应急电话按电梯档案逐台维护，不在此处。
-        </RuleNote>
         <div class="form-grid">
           <FormField label="维保单位名称" required :error="errors.name">
             <input v-model="form.name" class="ctl" :disabled="!editing" placeholder="如：重庆博威电梯有限公司" />
@@ -36,10 +33,7 @@
             <PermButton code="config:manage" :label="saving ? '提交中…' : '重新同步'" variant="ghost" icon="refresh" @click="save" />
           </template>
         </div>
-        <RuleNote v-if="!editing" class="mt12">
-          当前档案已记录平台主体ID，名称与统一社会信用代码以平台为准；需修改请点「编辑」，平台侧变更可点「重新同步」复核。
-        </RuleNote>
-        <RuleNote v-else-if="syncHint" icon="alert" class="mt12">
+        <RuleNote v-if="syncHint" icon="alert" class="mt12">
           主体ID未同步：{{ syncHint }}。保存内容已生效{{ canRetry ? '，可点「重试同步主体ID」' : '' }}。
         </RuleNote>
       </div>

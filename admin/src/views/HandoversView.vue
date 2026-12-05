@@ -28,7 +28,6 @@
         </template>
       </DataTable>
     </div>
-    <RuleNote class="mt12">状态机：草稿 → 待安装部审核 → 资料提交 → 查验中 ⇄ 整改复验 → 待确认归档 → 已归档；作废需原因必填并留痕。缺件时「审核通过」被后端拦截；判定结论由后端冻结，前端不改写。</RuleNote>
 
     <!-- 详情抽屉 -->
     <Drawer :open="detailOpen" :title="detail.handoverNo || '移交单'" :sub="(detail.projectName || '') + ' · ' + (detail.elevatorCode || '')"
@@ -302,7 +301,6 @@
           </div>
         </div>
       </div>
-      <RuleNote class="mt12">发起人取当前账号（{{ auth.userName }}）。三份资料全部上传成功后才能创建；电梯编码、注册代码、设备代码在归档时由 2.7 自动回填。</RuleNote>
     </Modal>
 
     <!-- 审核退回 -->
@@ -367,7 +365,6 @@
         </FormField>
         <FormField label="复验人"><input v-model="recheckForm.recheckerName" class="ctl" /></FormField>
       </div>
-      <RuleNote class="mt12">全部整改项复验通过后才回「待确认」。</RuleNote>
     </Modal>
 
     <!-- NA 审批 -->

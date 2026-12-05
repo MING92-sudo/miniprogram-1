@@ -24,7 +24,6 @@
         </template>
       </DataTable>
     </div>
-    <RuleNote class="mt12">邀请码默认有效期 7 天（可 1–30）；生成/撤回走真实 API。</RuleNote>
 
     <!-- 生成邀请码 -->
     <Modal :open="showInvite" title="生成邀请码 / 组织二维码" sub="默认有效期 7 天" icon="key" note="invite:manage"
@@ -57,7 +56,6 @@ defineProps({ embedded: Boolean })
 import { ref, computed, onMounted } from 'vue'
 import ViewHead from '../ui/ViewHead.vue'
 import PageMeta from '../ui/PageMeta.vue'
-import RuleNote from '../ui/RuleNote.vue'
 import DataTable from '../ui/DataTable.vue'
 import Modal from '../ui/Modal.vue'
 import Form from '../ui/Form.vue'

@@ -8,8 +8,6 @@
         search-placeholder="搜索区域名称" empty-hint="暂无区域数据。">
       </DataTable>
     </div>
-    <RuleNote class="mt12" icon="lock">区域主数据为合规保留模块；写操作仅平台可执行；数据范围按区域划分。</RuleNote>
-    <RuleNote class="mt8" icon="map-pin">重庆市为总区域：电梯「所在区域」留空 = 全市可抢单/可见；选区县 = 仅该区域维保员可接（2025-11 区划调整：撤江北区/渝北区，设两江新区，全市 37 区县）。</RuleNote>
   </div>
 </template>
 <script setup>
@@ -21,7 +19,6 @@ import http from '../api/client'
 import DataTable from '../ui/DataTable.vue'
 import ViewHead from '../ui/ViewHead.vue'
 import PageMeta from '../ui/PageMeta.vue'
-import RuleNote from '../ui/RuleNote.vue'
 const rows = ref([])
 const loading = ref(false)
 const cols = [

@@ -15,7 +15,6 @@
       <text class="i i-chevron-right dim"></text>
     </view>
 
-    <view class="rule-note"><text class="i i-circle-info"></text><text>仅显示口令校验通过的单位；选择前不会加载任何单位业务数据。</text></view>
     <button class="btn btn-ghost" bindtap="backLogin">返回重新登录</button>
   </view>
 </view>

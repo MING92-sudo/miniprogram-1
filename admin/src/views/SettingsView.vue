@@ -73,7 +73,6 @@
               <code>{{ model[m.key] === '1' ? '脱敏' : '明文' }}</code>
             </label>
           </div>
-          <RuleNote class="mt12">开关保存后即时生效；脱敏在服务端执行，关闭后对应字段以明文返回。</RuleNote>
         </div>
       </div>
 
@@ -138,7 +137,6 @@ import CompanyView from './CompanyView.vue'
 import http from '../api/client'
 import ViewHead from '../ui/ViewHead.vue'
 import PageMeta from '../ui/PageMeta.vue'
-import RuleNote from '../ui/RuleNote.vue'
 import PermButton from '../ui/PermButton.vue'
 import Modal from '../ui/Modal.vue'
 import FormField from '../ui/FormField.vue'

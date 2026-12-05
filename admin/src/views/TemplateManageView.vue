@@ -11,7 +11,6 @@
         </template>
       </DataTable>
     </div>
-    <RuleNote class="mt12" icon="info">品种四类口径（TSG T5002 第八条）：曳引与强制驱动 / 液压 / 杂物 / 自动扶梯与人行道 → 附件 A/B/C/D；启停由质量负责人操作。</RuleNote>
   </div>
 </template>
 <script setup>
@@ -23,7 +22,6 @@ import http from '../api/client'
 import DataTable from '../ui/DataTable.vue'
 import ViewHead from '../ui/ViewHead.vue'
 import PageMeta from '../ui/PageMeta.vue'
-import RuleNote from '../ui/RuleNote.vue'
 const rows = ref([])
 const loading = ref(false)
 const cols = [

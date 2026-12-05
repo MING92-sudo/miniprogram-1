@@ -52,7 +52,6 @@
             <div class="fhelp mt6">完整金额可见（roles §5.3 / 决策 3）</div>
           </div>
         </div>
-        <RuleNote icon="lock" class="mt12">列表金额随当前角色实时出值；脱敏在服务端完成，前端不接收明文。当前角色：{{ roleLabel(perspective.activeRole) }}。</RuleNote>
       </div>
     </div>
 
@@ -104,7 +103,6 @@
           </div>
         </FormField>
       </Form>
-      <RuleNote class="mt12">同一使用单位可建多个项目，各项目维保起止日期独立；已有生效合同的项目请用「续签」，不可重复建档。电梯按所选项目过滤，已挂生效合同的电梯不可再选。</RuleNote>
     </Modal>
 
     <!-- 编辑 -->
@@ -119,7 +117,6 @@
           <FormField label="备注"><input v-model="editModel.remark" class="ctl" /></FormField>
         </div>
       </Form>
-      <RuleNote class="mt12">有收款核销时金额与期限不可改；修改金额或期限会重置未核销的收费计划。</RuleNote>
     </Modal>
 
     <!-- 终止 -->
@@ -144,7 +141,6 @@
           <FormField label="金额（元）" required :error="errors.amount"><input v-model="renewModel.amount" type="number" class="ctl mono" /></FormField>
         </div>
       </Form>
-      <RuleNote class="mt12">新合同继承项目、使用单位和电梯范围；起始日不得早于旧合同到期日次日。</RuleNote>
     </Modal>
   </div>
 </template>
@@ -165,12 +161,10 @@ import RuleNote from '../ui/RuleNote.vue'
 import { useToast } from '../ui/stores/ui'
 import { exportCsv } from '../ui/export-csv'
 import { todayGmt8, daysBetween, addDaysGmt8, addYearsGmt8 } from '../ui/datetime'
-import { usePerspectiveStore } from '../ui/stores/perspective'
-import { statusLabel, roleLabel, contractStatusLabel } from '../ui/labels'
+import { statusLabel, contractStatusLabel } from '../ui/labels'
 import { listContractsLedger, listUseUnits, listProjects, listOrg, createContract, updateContract, terminateContract, renewContract } from '../api/ledger'
 import http, { idempotencyKey } from '../api/client'
 const toast = useToast()
-const perspective = usePerspectiveStore()
 const rows = ref([])
 const loading = ref(false)
 const unitMap = ref({})

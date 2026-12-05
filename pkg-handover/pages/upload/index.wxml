@@ -4,7 +4,6 @@
     <skeleton wx:if="{{loading}}" rows="{{[{h:100},{h:120},{h:120}]}}"></skeleton>
     <error-retry wx:elif="{{error}}" message="{{error}}" bind:retry="onRetry"></error-retry>
     <block wx:else>
-      <view class="rule-note"><text class="i i-circle-info"></text><text>三项强制资料上传齐全后才可提交；缺件不得生效。</text></view>
       <view wx:for="{{docs}}" wx:key="idx" class="card row between">
         <view class="grow">
           <view class="fs22 w6">{{item.docName || item.docType}}<text wx:if="{{item.required}}" class="tag tag-amber hu-req">强制</text></view>

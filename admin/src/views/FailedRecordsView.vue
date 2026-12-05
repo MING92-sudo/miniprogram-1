@@ -19,7 +19,6 @@
         </template>
       </DataTable>
     </div>
-    <RuleNote class="mt12" icon="lock">仅逐条人工重报/核对，禁止批量自动重试；重报使用签退冻结快照，不重新组装。上报失败只标记状态，不阻断本地归档。停留态先核对平台控制台再标记，标记只改本地状态、绝不调用平台。</RuleNote>
     <Drawer :open="!!detail" :title="detail ? '异常记录 · ' + (detail.originalRecordId || detail.id) : ''"
       :sub="detail ? detail.elevatorCode + ' · ' + workTypeLabel(detail.workTypeCode) : ''" :meta="{ perm: 'report:view' }" note="report:retry 仅逐条" @close="detail = null">
       <template v-if="detail">
@@ -51,7 +50,6 @@
         </div>
         <div class="sec">
           <div class="sec-t"><svg class="ic" aria-hidden="true"><use href="#i-info" /></svg>处理口径</div>
-          <RuleNote icon="lock">人工重报经服务端逐条转发 2.6，使用签退冻结快照；无自动重试、无批量入口。停留态核对先在平台控制台确认结果，标记只改本地状态、绝不调用平台。</RuleNote>
         </div>
       </template>
       <template #footer>
@@ -80,7 +78,6 @@ import DataTable from '../ui/DataTable.vue'
 import PermButton from '../ui/PermButton.vue'
 import ViewHead from '../ui/ViewHead.vue'
 import PageMeta from '../ui/PageMeta.vue'
-import RuleNote from '../ui/RuleNote.vue'
 import StatusTag from '../ui/StatusTag.vue'
 import Drawer from '../ui/Drawer.vue'
 import Modal from '../ui/Modal.vue'

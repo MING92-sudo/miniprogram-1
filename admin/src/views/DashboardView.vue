@@ -102,7 +102,6 @@
         </div>
       </div>
 
-      <RuleNote class="mt16">数据与电梯台账、工单调度、记录单同源；刷新页面即重新拉取。</RuleNote>
     </template>
   </div>
 </template>
@@ -114,7 +113,6 @@ import { usePerspectiveStore } from '../ui/stores/perspective'
 import ViewHead from '../ui/ViewHead.vue'
 import PageMeta from '../ui/PageMeta.vue'
 import AlertStrip from '../ui/AlertStrip.vue'
-import RuleNote from '../ui/RuleNote.vue'
 import ErrorState from '../ui/states/ErrorState.vue'
 const isDev = import.meta.env.DEV
 const perspective = usePerspectiveStore()

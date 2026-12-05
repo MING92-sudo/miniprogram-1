@@ -125,7 +125,6 @@
       </div>
       <div class="sec">
         <div class="sec-t"><svg class="ic" aria-hidden="true"><use href="#i-archive" /></svg>一梯一档归档目录</div>
-        <RuleNote icon="lock">归档不可篡改（含校验指纹，留存 ≥4 年）；档案基础信息可在下方编辑 / 删除。</RuleNote>
         <div v-if="archive.length" class="tbl-wrap mt8">
           <table class="tbl">
             <thead><tr><th>序</th><th>类别</th><th>校验指纹</th><th>归档时间</th></tr></thead>
