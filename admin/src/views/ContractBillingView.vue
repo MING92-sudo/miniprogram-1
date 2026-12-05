@@ -37,8 +37,8 @@
 
     <div class="card mt16">
       <div class="card-head"><h3>欠费排行榜</h3><span class="ch-tag tag tag-amber">逾期 90 / 31-90 / ≤30 天</span></div>
-      <div class="card-body table-wrap">
-        <table class="grid">
+      <div class="tbl-wrap">
+        <table class="tbl">
           <thead><tr><th>合同号</th><th>期次</th><th>到期日</th><th>逾期天数</th><th class="num">欠费</th></tr></thead>
           <tbody>
             <tr v-for="r in overdueRows" :key="r.planId">
@@ -56,8 +56,8 @@
         <h3>项目收费状态</h3>
         <PermButton code="contract:billing_view" label="导出 CSV" variant="ghost" icon="download" @click="exportReport" />
       </div>
-      <div class="card-body table-wrap">
-        <table class="grid">
+      <div class="tbl-wrap">
+        <table class="tbl">
           <thead><tr><th>项目</th><th class="num">应收</th><th class="num">已收</th><th class="num">欠费</th><th>状态</th></tr></thead>
           <tbody>
             <tr v-for="r in groupRows" :key="r.projectId || 'none'">
@@ -74,29 +74,29 @@
     </div>
 
     <div class="card mt16">
-      <div class="card-head">
-        <h3>合同账本</h3>
-        <div class="inline">
-          <select v-model="selectedId" class="ctl mono" @change="loadLedger">
-            <option value="">请选择合同</option>
-            <option v-for="c in contracts" :key="c.id" :value="c.id">{{ c.contractNo }} · {{ c.projectName || c.useUnitName || '' }}</option>
-          </select>
-          <select v-model="planCycle" data-cycle="plan-cycle" class="ctl mono" aria-label="分期周期">
-            <option value="YEAR">按年</option>
-            <option value="QUARTER">按季</option>
-            <option value="MONTH">按月</option>
-          </select>
+      <div class="card-head"><h3>合同账本</h3></div>
+      <div class="tbl-toolbar">
+        <select v-model="selectedId" class="ctl mono ledger-contract" @change="loadLedger">
+          <option value="">请选择合同</option>
+          <option v-for="c in contracts" :key="c.id" :value="c.id">{{ c.contractNo }} · {{ c.projectName || c.useUnitName || '' }}</option>
+        </select>
+        <select v-model="planCycle" data-cycle="plan-cycle" class="ctl mono" aria-label="分期周期">
+          <option value="YEAR">按年</option>
+          <option value="QUARTER">按季</option>
+          <option value="MONTH">按月</option>
+        </select>
+        <div class="toolbar-actions">
           <PermButton code="contract:billing_edit" label="生成分期" variant="ghost" icon="calendar" @click="generatePlan" />
           <PermButton code="contract:billing_edit" label="收款登记" variant="primary" icon="plus" @click="openReceipt" />
-          <PermButton code="contract:billing_edit" label="复制催缴话术" variant="ghost" icon="copy" @click="copyRemindText" />
+          <PermButton code="contract:billing_edit" label="复制催缴话术" variant="ghost" icon="file-text" @click="copyRemindText" />
           <PermButton code="contract:edit" label="续签" variant="ghost" icon="edit" @click="openRenew" />
         </div>
       </div>
       <div class="card-body" v-if="ledger">
         <RuleNote icon="lock">金额按角色在服务端脱敏；按年分期到期日为合同开始日，收款流水只增不删、错误走红字冲销。</RuleNote>
         <h4 class="mt12">应收计划</h4>
-        <div class="table-wrap">
-          <table class="grid">
+        <div class="tbl-wrap">
+          <table class="tbl">
             <thead><tr><th>期次</th><th>到期日</th><th class="num">应收</th><th class="num">已核销</th><th>状态</th></tr></thead>
             <tbody>
               <tr v-for="p in ledger.plans" :key="p.id">
@@ -110,14 +110,14 @@
           </table>
         </div>
         <h4 class="mt12">收款流水</h4>
-        <div class="table-wrap">
-          <table class="grid">
+        <div class="tbl-wrap">
+          <table class="tbl">
             <thead><tr><th>收款日</th><th class="num">金额</th><th>方式</th><th>备注</th><th>操作</th></tr></thead>
             <tbody>
               <tr v-for="r in ledger.receipts" :key="r.id">
                 <td class="mono">{{ r.payDate }}</td><td class="num">{{ money(r.amount, r.amountText) }}</td>
                 <td>{{ r.payMethod || '—' }}</td><td>{{ r.remark || '—' }}</td>
-                <td><PermButton v-if="r.amount > 0 && !r.voidOfReceiptId" code="contract:billing_edit" label="红字冲销" variant="ghost" size="xs" icon="undo" @click="openVoid(r)" /></td>
+                <td><PermButton v-if="r.amount > 0 && !r.voidOfReceiptId" code="contract:billing_edit" label="红字冲销" variant="ghost" size="xs" icon="history" @click="openVoid(r)" /></td>
               </tr>
               <tr v-if="!ledger.receipts.length"><td colspan="5" class="empty">暂无收款流水</td></tr>
             </tbody>
@@ -197,16 +197,16 @@ const overdueRows = computed(() => (summary.value.overduePlans || []).map((p) =>
   const d = days(p.dueDate)
   return { ...p, days: d, tierClass: d > 90 ? 'tier-red' : d >= 31 ? 'tier-amber' : 'tier-normal' }
 }).sort((a, b) => b.unpaid - a.unpaid))
-const GROUP_STATUS_CLS = { PAID: 'tag-ok', OVERDUE: 'tag-sig', PARTIAL: 'tag-amber', UNPAID: 'tag-ghost' }
+const GROUP_STATUS_CLS = { PAID: 'tag-ok', OVERDUE: 'tag-signal', PARTIAL: 'tag-amber', UNPAID: 'tag-ghost' }
 function groupStatus(r) {
   // 金额脱敏角色拿不到 receivable/received/owed，状态以后端脱敏前派生值为准
   if (r.statusText) return { text: r.statusText, cls: GROUP_STATUS_CLS[r.status] || 'tag-ghost' }
   if (r.receivable > 0 && r.received >= r.receivable) return { text: '已结清', cls: 'tag-ok' }
-  if (r.owed > 0) return { text: '逾期', cls: 'tag-sig' }
+  if (r.owed > 0) return { text: '逾期', cls: 'tag-signal' }
   if (r.received > 0) return { text: '部分', cls: 'tag-amber' }
   return { text: '未收', cls: 'tag-ghost' }
 }
-const groupRows = computed(() => (summary.value.groups || []).map((r) => ({ ...r, status: groupStatus(r).text })))
+const groupRows = computed(() => (summary.value.groups || []).map((r) => ({ ...r })))
 
 async function loadLedger() {
   if (!selectedId.value) { ledger.value = null; return }
@@ -321,20 +321,15 @@ function exportReport() {
     { key: 'owed', label: '欠费' },
     { key: 'status', label: '状态' }
   ]
-  toast.success('已导出 ' + exportCsv('收费账本报表', cols, groupRows.value) + ' 条项目数据', 'CSV · 按角色脱敏')
+  const rows = groupRows.value.map((r) => ({ ...r, status: groupStatus(r).text }))
+  toast.success('已导出 ' + exportCsv('收费账本报表', cols, rows) + ' 条项目数据', 'CSV · 按角色脱敏')
 }
 </script>
 <style scoped>
-.inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.table-wrap { overflow-x: auto; }
-.grid { width: 100%; border-collapse: collapse; font-size: 13px; }
-.grid th, .grid td { padding: 8px 10px; border-bottom: 1px solid var(--line, #e6e8eb); text-align: left; }
-.grid th { color: var(--muted, #667); font-weight: 600; }
-.grid .num { text-align: right; }
+.tbl-toolbar .ledger-contract { flex: 1 1 260px; max-width: 420px; }
+.toolbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
 .empty { text-align: center; color: var(--muted, #667); padding: 18px; }
-.ok { color: #1a7f4b; } .sig { color: #c0392b; }
-.tier-red { color: #c0392b; font-weight: 600; }
-.tier-amber { color: #b7791f; font-weight: 600; }
-.tier-normal { color: #466; }
-.tag-ok { color: #1a7f4b; } .tag-sig { color: #c0392b; } .tag-amber { color: #b7791f; } .tag-ghost { color: #667; }
+.tier-red { color: var(--signal-soft, #c0392b); font-weight: 600; }
+.tier-amber { color: var(--amber-soft, #b7791f); font-weight: 600; }
+.tier-normal { color: var(--muted, #466); }
 </style>

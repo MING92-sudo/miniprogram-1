@@ -65,6 +65,27 @@ describe('ContractBillingView 老板报表', () => {
     expect(w.find('.tier-red').exists()).toBe(true)
     expect(w.text()).toContain('世纪大厦')
     expect(w.text()).toContain('逾期')
+    expect(w.findAll('table.tbl').length).toBe(4)
+    expect(w.find('.tbl-toolbar select[data-cycle="plan-cycle"]').exists()).toBe(true)
+    expect(w.findAll('.tag-sig').length).toBe(0)
+    expect(w.find('.tag.tag-signal').exists()).toBe(true)
+    w.unmount()
+  })
+
+  it('空数据时表格渲染空态', async () => {
+    api.getBillingSummary.mockResolvedValue({ overduePlans: [], groups: [] })
+    api.listContractsLedger.mockResolvedValue([])
+    api.getBillingLedger.mockResolvedValue(null)
+    const w = mount(ContractBillingView, {
+      global: {
+        plugins: [router],
+        stubs: { ViewHead: true, PageMeta: true, PermButton: true, Modal: true, Form: true, FormField: true, RuleNote: true }
+      }
+    })
+    await flushPromises()
+
+    expect(w.findAll('table.tbl').length).toBe(2)
+    expect(w.findAll('.empty').length).toBeGreaterThanOrEqual(2)
     w.unmount()
   })
 
