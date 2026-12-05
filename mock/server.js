@@ -1128,8 +1128,31 @@ const routes = [
       quickActions, actions, badges
     }
   }],
-  ['POST', '/work-orders/:id/signature-refuse', () => ({ ok: true })],
-  ['POST', '/work-orders/:id/review', ({ body }) => ({ ok: true, lifecycleStatus: body.pass ? 'PENDING_CLIENT_SIGN' : '' })],
+  ['POST', '/work-orders/:id/signature-refuse', ({ params }) => {
+    const o = (d.db.orders || []).find((x) => x.id === params.id)
+    if (!o) throw { code: 1404, message: '工单不存在' }
+    const me = currentEmployee()
+    if (!me || !me.platformId || me.platformId !== o.assistantPlatformId) {
+      throw { code: 1403, message: '仅配合人员可退回签字' }
+    }
+    if (o.status !== 'PROCESSING') throw { code: 422, message: '工单不在作业中状态' }
+    o.assistantSignatureFileId = null
+    o.assistantSignatureUrl = ''
+    return { ok: true }
+  }],
+  ['POST', '/work-orders/:id/review', ({ params, body }) => {
+    requireWrite('record:review')
+    const rec = (d.db.unitRecords || []).find((r) => r.id === params.id)
+    if (!rec) throw { code: 1404, message: '维保记录不存在' }
+    if (rec.lifecycleStatus !== 'PENDING_REVIEW') throw { code: 422, message: '记录不在待复核状态' }
+    if (body && body.pass) {
+      rec.lifecycleStatus = 'PENDING_CLIENT_SIGN'
+    } else {
+      rec.lifecycleStatus = null
+      rec.refuseReason = (body && body.reason) || ''
+    }
+    return { ok: true, lifecycleStatus: rec.lifecycleStatus || '' }
+  }],
   ['POST', '/work-orders/:id/sign-request', ({ params }) => {
     const canon = currentRoles.map((r) => permMirror.canonical(r))
     if (canon.indexOf('MAINT_TECH') < 0 && canon.indexOf('MAINT_SUP') < 0) {
@@ -1140,12 +1163,27 @@ const routes = [
       (o ? (d.db.unitRecords || []).find((r) => r.originalRecordId && r.originalRecordId === o.originalRecordId) : null)
     if (!rec) throw { code: 1404, message: '维保记录不存在' }
     if (rec.lifecycleStatus !== 'PENDING_CLIENT_SIGN') throw { code: 422, message: '记录不在待使用单位签字状态' }
+    if (!((rec.workerSignatureUrl && rec.assistantSignatureUrl) || rec.soloExempt === 1)) {
+      throw { code: 422, message: '双人签字未完成，不能发起使用单位签字' }
+    }
     rec.lifecycleStatus = 'PENDING_CLIENT_SIGNATURE'
     rec.signRequestedAt = formatTime()
     rec.signRemindedAt = null
     return { ok: true, shareToken: rec.shareToken || '' }
   }],
-  ['GET', '/work-orders/:id/archive', () => ({ url: 'https://mock/files/arch?s=mock', hash: '0'.repeat(64), archivedAt: '2026-11-15 00:00:00' })],
+  ['GET', '/work-orders/:id/archive', ({ params }) => {
+    requireRead('record:view')
+    const rec = (d.db.unitRecords || []).find((r) => r.id === params.id)
+    if (!rec) throw { code: 1404, message: '维保记录不存在' }
+    if (rec.confirmStatus !== 'CONFIRMED' || (rec.lifecycleStatus !== 'SIGNED' && rec.lifecycleStatus !== 'ARCHIVED')) {
+      throw { code: 422, message: '记录尚未归档' }
+    }
+    return {
+      url: 'https://mock/files/' + rec.id + '?s=mock',
+      hash: rec.hash || '0'.repeat(64),
+      archivedAt: rec.archivedAt || formatTime()
+    }
+  }],
   ['POST', '/unit/records/:id/refuse-by-token', ({ params, query, body, header }) => {
     const r = findOr401Token(d.db.unitRecords, params.id) // C-25⑧：不存在 → 401 同错 token 文案
     const token = shareTokenOf(header)
@@ -1780,7 +1818,41 @@ const routes = [
     requireRead('record:view')
     const r = findOr404(d.db.unitRecords, params.id, '维保记录')
     requireRecordScope(r)
-    return Object.assign({}, r)
+    const view = Object.assign({}, r)
+    // shareToken 是匿名签署令牌：仅记录主/配合人本人可见（同后端 RecordController.isAssignee）
+    const me = currentEmployee()
+    if (!me || (me.platformId !== r.workerPlatformId && me.platformId !== r.assistantPlatformId)) {
+      delete view.shareToken
+      delete view.signUrl
+    }
+    return view
+  }],
+  ['POST', '/records/:id/amend', ({ params, body }) => {
+    requireWrite('record:amend')
+    const r = findOr404(d.db.unitRecords, params.id, '维保记录')
+    if (r.confirmStatus !== 'CONFIRMED' || r.lifecycleStatus !== 'ARCHIVED') {
+      throw { code: 422, message: '记录未归档，不能修订' }
+    }
+    if (!isLatestVersion(r)) throw { code: 422, message: '记录已被新版本替代，请处理最新记录' }
+    const v2 = Object.assign({}, r, {
+      id: d.nextId('ur'),
+      version: (r.version || 1) + 1,
+      prevVersionId: r.id,
+      items: Array.isArray(body.items) ? body.items : r.items,
+      todoDesc: body.todoDesc || '',
+      safety: body.safety || null,
+      amendReason: body.reason || '',
+      amendedBy: currentRole || '',
+      amendedAt: formatTime(),
+      confirmStatus: 'PENDING',
+      lifecycleStatus: 'PENDING_CLIENT_SIGN',
+      reportStatus: 'DRAFT',
+      signatureFileId: '',
+      signatureUrl: '',
+      shareToken: 'sg' + Date.now().toString(36)
+    })
+    d.db.unitRecords.unshift(v2)
+    return Object.assign({}, v2)
   }],
   ['POST', '/unit/records/:id/confirm', ({ params, body }) => {
     const unitId = requireClientUnit()

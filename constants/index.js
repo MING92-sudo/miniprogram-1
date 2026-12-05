@@ -95,6 +95,8 @@ const ERROR_CODES = {
 
 // 签到定位超阈错误码（服务端 Haversine 校验 1001）
 const GEO_FENCE_ERROR_CODE = 1001
+// 状态类拦截错误码（重复签到、工单已结束、认领冲突等）
+const STATE_ERROR_CODE = 1003
 
 const IMAGE_LIMIT = {
   MAX_EDGE: 1200, // 压缩后长边上限 px
@@ -498,6 +500,7 @@ module.exports = {
   MIN_WORK_DURATION_MINUTES,
   ERROR_CODES,
   GEO_FENCE_ERROR_CODE,
+  STATE_ERROR_CODE,
   IMAGE_LIMIT,
   TOAST_TEXT,
   POOL_TEXT,

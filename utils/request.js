@@ -71,11 +71,34 @@ function createTransport(options, send) {
   })
 }
 
+// mock 模式写请求幂等：同 key + 同 body 重放首次成功结果，避免 useMock 下签到/签退重试被误判为重复操作。
+const mockIdempotency = new Map()
+function mockRequestWithIdempotency(options) {
+  const { mockRequestEnveloped } = require('../mock/server')
+  const method = String(options.method || 'GET').toUpperCase()
+  const key = options.idempotencyKey || (options.header && options.header['X-Idempotency-Key'])
+  if (!key || ['POST', 'PUT', 'PATCH'].indexOf(method) < 0) return mockRequestEnveloped(options)
+  let fingerprint
+  try {
+    fingerprint = key + '|' + method + '|' + options.url + '|' + JSON.stringify(options.data || {})
+  } catch (e) {
+    return mockRequestEnveloped(options)
+  }
+  if (mockIdempotency.has(fingerprint)) {
+    return Promise.resolve(JSON.parse(JSON.stringify(mockIdempotency.get(fingerprint))))
+  }
+  return mockRequestEnveloped(options).then((data) => {
+    try {
+      mockIdempotency.set(fingerprint, JSON.parse(JSON.stringify(data)))
+    } catch (e) { /* 非 JSON 数据不缓存 */ }
+    return data
+  })
+}
+
 function request(options) {
   // Mock 模式：用与生产相同的信封解包，services 看到的成功数据形状一致
   if (config.useMock) {
-    const { mockRequestEnveloped } = require('../mock/server')
-    return mockRequestEnveloped(options)
+    return mockRequestWithIdempotency(options)
   }
 
   const { url, data } = options

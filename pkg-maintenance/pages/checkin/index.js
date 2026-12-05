@@ -7,8 +7,8 @@ const { checkin, getOrderDetail } = require('../../../services/order')
 const { uploadImage } = require('../../../services/upload')
 const { reverseGeocode } = require('../../services/location')
 const { getAccountId } = require('../../../utils/auth')
-const { formatTime, distanceMeters } = require('../../../utils/util')
-const { POOL_TEXT, GEO_FENCE_ERROR_CODE } = require('../../../constants/index')
+const { formatTime, distanceMeters, uuid } = require('../../../utils/util')
+const { POOL_TEXT, GEO_FENCE_ERROR_CODE, STATE_ERROR_CODE } = require('../../../constants/index')
 
 definePage(ROUTES['/pkg-maintenance/pages/checkin/index'], {
   data: {
@@ -78,6 +78,8 @@ definePage(ROUTES['/pkg-maintenance/pages/checkin/index'], {
   },
 
   getLocation() {
+    // 每次定位视为一次新签到尝试：重试同一份定位/照片命中幂等结果，换定位则换幂等键
+    this._checkinAttemptId = uuid()
     // 重新定位前清掉上一次坐标，避免定位失败时残留旧坐标被误用
     this.setData({ locateFailed: false, location: null, geoState: '', geoText: '', locationText: '定位获取中...' })
     // 合规约定：定位失败必须如实提示并重试，严禁伪造坐标兜底。
@@ -136,12 +138,14 @@ definePage(ROUTES['/pkg-maintenance/pages/checkin/index'], {
   onPhotoReady(photo) {
     this._photoFileId = null
     this._collectedAt = null
+    this._checkinAttemptId = uuid()
     this.setData({ photo })
   },
 
   removePhoto() {
     this._photoFileId = null
     this._collectedAt = null
+    this._checkinAttemptId = uuid()
     this.setData({ photo: '' })
   },
 
@@ -178,8 +182,9 @@ definePage(ROUTES['/pkg-maintenance/pages/checkin/index'], {
         role: 'PRINCIPAL',
         collectedAt: collectedAt
       }
-      // 幂等键按账号唯一：同账号重试命中首次结果；两个账号抢同一池单时落败者回显认领人（1003）而非幂等 422
-      await checkin(this.data.orderId, payload, { idempotencyKey: 'ci_' + this.data.orderId + '_' + getAccountId() })
+      // 幂等键按「账号 + 本次尝试」唯一：重试同一份定位/照片命中首次结果；换定位/重拍则换键
+      const idem = 'ci_' + this.data.orderId + '_' + getAccountId() + '_' + (this._checkinAttemptId || '')
+      await checkin(this.data.orderId, payload, { idempotencyKey: idem })
       if (this._wasUnclaimed) {
         wx.showModal({
           title: POOL_TEXT.CLAIMED_GUIDE_TITLE,
@@ -202,6 +207,10 @@ definePage(ROUTES['/pkg-maintenance/pages/checkin/index'], {
           confirmText: '知道了',
           showCancel: false
         })
+      } else if (e.code === STATE_ERROR_CODE && String(e.message || '').indexOf('已签到') > -1) {
+        // 首次请求已成功但响应丢失：换定位/重拍后用新键重试会得到 1003，按已签到收口
+        wx.showToast({ title: '已签到', icon: 'success' })
+        wx.redirectTo({ url: `/pkg-maintenance/pages/task/index?orderId=${this.data.orderId}` })
       } else {
         wx.showToast({ title: e.message || '签到失败', icon: 'none' })
       }
