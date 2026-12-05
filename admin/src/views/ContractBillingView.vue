@@ -7,11 +7,31 @@
     <div class="card mt16">
       <div class="card-head"><h3>资金总览</h3><PermButton code="contract:billing_view" label="刷新" variant="ghost" icon="refresh" @click="load" /></div>
       <div class="card-body kpi-grid">
-        <div class="kpi"><div class="kpi-k">应收</div><div class="kpi-n">{{ money(summary.receivable, summary.receivableText) }}</div></div>
-        <div class="kpi"><div class="kpi-k">已收</div><div class="kpi-n ok">{{ money(summary.received, summary.receivedText) }}</div></div>
-        <div class="kpi"><div class="kpi-k">欠费</div><div class="kpi-n sig">{{ money(summary.owed, summary.owedText) }}</div></div>
-        <div class="kpi"><div class="kpi-k">逾期</div><div class="kpi-n sig">{{ money(summary.overdue, summary.overdueText) }}</div></div>
-        <div class="kpi"><div class="kpi-k">回款率</div><div class="kpi-n">{{ rate }}</div></div>
+        <div class="kpi">
+          <div class="kpi-k"><svg class="ic" aria-hidden="true"><use href="#i-file-sign" /></svg>应收</div>
+          <div class="kpi-n">{{ money(summary.receivable, summary.receivableText) }}</div>
+          <div class="kpi-x">合同应收合计</div>
+        </div>
+        <div class="kpi k-ok">
+          <div class="kpi-k"><svg class="ic" aria-hidden="true"><use href="#i-check" /></svg>已收</div>
+          <div class="kpi-n">{{ money(summary.received, summary.receivedText) }}</div>
+          <div class="kpi-x">累计核销</div>
+        </div>
+        <div class="kpi k-sig">
+          <div class="kpi-k"><svg class="ic" aria-hidden="true"><use href="#i-alert" /></svg>欠费</div>
+          <div class="kpi-n">{{ money(summary.owed, summary.owedText) }}</div>
+          <div class="kpi-x">逾期未结清</div>
+        </div>
+        <div class="kpi k-sig">
+          <div class="kpi-k"><svg class="ic" aria-hidden="true"><use href="#i-clock" /></svg>逾期</div>
+          <div class="kpi-n">{{ money(summary.overdue, summary.overdueText) }}</div>
+          <div class="kpi-x">超期金额</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-k"><svg class="ic" aria-hidden="true"><use href="#i-chart" /></svg>回款率</div>
+          <div class="kpi-n">{{ rate }}</div>
+          <div class="kpi-x">已收 ÷ 应收</div>
+        </div>
       </div>
     </div>
 
@@ -305,7 +325,6 @@ function exportReport() {
 }
 </script>
 <style scoped>
-.kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(120px, 1fr)); gap: 12px; }
 .inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .table-wrap { overflow-x: auto; }
 .grid { width: 100%; border-collapse: collapse; font-size: 13px; }

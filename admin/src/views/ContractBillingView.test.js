@@ -51,7 +51,15 @@ describe('ContractBillingView 老板报表', () => {
     })
     await flushPromises()
 
-    expect(w.findAll('.kpi').length).toBe(5)
+    expect(w.find('.kpi-grid').exists()).toBe(true)
+    const kpis = w.findAll('.kpi')
+    expect(kpis.length).toBe(5)
+    for (const k of kpis) {
+      expect(k.find('.kpi-k').exists()).toBe(true)
+      expect(k.find('.kpi-x').exists()).toBe(true)
+    }
+    expect(w.findAll('.kpi.k-ok').length).toBe(1)
+    expect(w.findAll('.kpi.k-sig').length).toBe(2)
     expect(w.find('select[data-cycle="plan-cycle"]').element.value).toBe('YEAR')
     expect(w.text()).toContain('欠费排行榜')
     expect(w.find('.tier-red').exists()).toBe(true)
