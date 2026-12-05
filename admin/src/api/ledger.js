@@ -14,10 +14,6 @@ export const listInvites = () => http.get('/invites')
 export const createInvite = (b) => http.post('/invites', b)
 export const withdrawInvite = (id) => http.post(`/invites/${id}/withdraw`, {})
 
-export const listGrants = () => http.get('/grants')
-export const createGrant = (b) => http.post('/grants', b)
-export const withdrawGrant = (id) => http.post(`/grants/${id}/withdraw`, {})
-
 export const listChanges = () => http.get('/elevator-changes')
 export const confirmChange = (id, b) => http.post(`/elevator-changes/${id}/confirm`, b)
 

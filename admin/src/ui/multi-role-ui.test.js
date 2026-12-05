@@ -60,11 +60,11 @@ describe('多角色 UI 权限并集', () => {
     expect(w.find('.tab-bar').text()).toContain('系统配置')
   })
 
-  it('RolesView 使用次要角色的授权管理入口', async () => {
+  it('RolesView 使用次要角色的邀请码入口', async () => {
     const w = mountWithRouter(RolesView)
     await flushPromises()
 
-    expect(w.find('.tab-bar').text()).toContain('授权管理')
+    expect(w.find('.tab-bar').text()).toContain('邀请码')
   })
 
   it('ProjectsView 使用次要角色的合同台账入口', async () => {

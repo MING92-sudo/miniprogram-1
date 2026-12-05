@@ -40,7 +40,7 @@ describe('M3-M5 business views render（原型对齐版）', () => {
   it('GrantsView renders heading', async () => {
     const w = mountView(GrantsView)
     await flushPromises()
-    expect(w.text()).toContain('授权管理')
+    expect(w.text()).toContain('邀请码与组织二维码')
   })
   it('RecordsView renders heading', async () => {
     const w = mountView(RecordsView)

@@ -10,7 +10,7 @@
     </ViewHead>
         <div class="tab-bar mt16">
       <button v-if="canMatrix" type="button" :class="['tab-i', { on: tab === 'matrix' }]" @click="go('matrix')">角色权限矩阵</button>
-      <button v-if="canGrants" type="button" :class="['tab-i', { on: tab === 'grants' }]" @click="go('grants')">授权管理</button>
+      <button v-if="canGrants" type="button" :class="['tab-i', { on: tab === 'grants' }]" @click="go('grants')">邀请码</button>
     </div>
     <GrantsView v-if="tab === 'grants'" embedded />
     <template v-else>
