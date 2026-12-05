@@ -250,6 +250,7 @@ class ClientExclusionTest {
         SysUserRoleMapper userRoles = mock(SysUserRoleMapper.class);
         ElevatorMapper elevators = mock(ElevatorMapper.class);
         MiniappMenuService menus = new MiniappMenuService(records, userRoles, elevators);
+        menus.setPermissionService(com.cqwlw.maintenance.auth.SeedPermissionService.create());
 
         Employee me = emp("emp_zw", "王芳", "CLIENT_ADMIN");
         when(userRoles.selectList(any())).thenReturn(List.of(
@@ -284,6 +285,7 @@ class ClientExclusionTest {
         SysUserRoleMapper userRoles = mock(SysUserRoleMapper.class);
         ElevatorMapper elevators = mock(ElevatorMapper.class);
         MiniappMenuService menus = new MiniappMenuService(records, userRoles, elevators);
+        menus.setPermissionService(com.cqwlw.maintenance.auth.SeedPermissionService.create());
 
         Employee me = emp("emp_zw", "王芳", "CLIENT_ADMIN");
         when(userRoles.selectList(any())).thenReturn(List.of(ur("emp_zw", "CLIENT_ADMIN", null)));

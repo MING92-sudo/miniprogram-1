@@ -411,15 +411,14 @@ public class AuthController {
         out.put("role", user.role);
         // 旧字段保留兼容
         java.util.Set<String> roles = userRoleService.canonicalRolesOf(user.id, user.role);
+        Map<String, String> permissions = permissionStates(roles);
         out.put("roles", new java.util.ArrayList<>(roles));
-        out.put("permissions", permissionStates(roles));
+        out.put("permissions", permissions);
         out.put("principalType", (RoleCatalog.isCustomerPrincipal(roles)
                 ? RoleCatalog.PrincipalType.CUSTOMER
                 : RoleCatalog.PrincipalType.EMPLOYEE).name());
         // 渲染面 perms=Y∪C（C 级读页可渲染可达，数据范围由 ScopeResolver 谓词强制）；按钮 actions 仍 Y-only
-        out.put("perms", PermissionMatrix.canonicalCapabilities().stream()
-                .filter(c -> roles.stream().anyMatch(r -> PermissionMatrix.state(r, c) != PermissionMatrix.TriState.DENY))
-                .collect(java.util.stream.Collectors.toList()));
+        out.put("perms", new java.util.ArrayList<>(permissions.keySet()));
         out.put("scope", scopeText(user));
         out.put("activeWorkspace", MiniappMenuService.activeWorkspace(roles));
         out.put("home", MiniappMenuService.resolveHome(roles));

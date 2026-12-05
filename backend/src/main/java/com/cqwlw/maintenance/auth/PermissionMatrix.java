@@ -1,8 +1,6 @@
 package com.cqwlw.maintenance.auth;
 
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
-import java.util.Map;
 import java.util.Set;
 
 /** 能力码只表达"允许做这个动作"； */
@@ -137,15 +135,11 @@ public final class PermissionMatrix {
     public static final String CLIENT_EDIT = "client:edit";
     public static final String USER_RESET_PASSWORD = "user:reset_password";
 
-    private static final java.util.Map<String, java.util.Map<String, TriState>> STATES = new java.util.HashMap<>();
     private static final java.util.Set<String> CANONICAL_CAPS = new java.util.LinkedHashSet<>();
 
+    /** 仅登记能力码词汇；角色×能力授权事实在 sys_role_capability。 */
     private static void g(String code, TriState st, String... roles) {
         CANONICAL_CAPS.add(code);
-        java.util.Map<String, TriState> row = STATES.computeIfAbsent(code, k -> new java.util.HashMap<>());
-        for (String r : roles) {
-            row.put(r, st);
-        }
     }
     private static void y(String code, String... roles) { g(code, TriState.Y, roles); }
     private static void c(String code, String... roles) { g(code, TriState.C, roles); }
@@ -246,40 +240,12 @@ public final class PermissionMatrix {
         y(CLIENT_EDIT, PA, MB);
         y(USER_RESET_PASSWORD, PA, MM, IM);
 
-        for (String code : CANONICAL_CAPS) {
-            STATES.computeIfAbsent(code, k -> new java.util.HashMap<>()).put(PA, TriState.Y);
-        }
-
-        // fail-closed 一致性校验：码集==常量集（86），每码至少一个持有者
         if (CANONICAL_CAPS.size() != 86) {
-            throw new IllegalStateException("三态矩阵码数异常: " + CANONICAL_CAPS.size());
-        }
-        for (String code : CANONICAL_CAPS) {
-            java.util.Map<String, TriState> row = STATES.get(code);
-            boolean hasHolder = row.values().stream().anyMatch(s -> s == TriState.Y || s == TriState.C);
-            if (!hasHolder) {
-                throw new IllegalStateException("三态码无持有者: " + code);
-            }
+            throw new IllegalStateException("能力码数量异常: " + CANONICAL_CAPS.size());
         }
     }
 
-    /** 规范角色×新码三态；未知角色→DENY，未知码→IllegalArgumentException（fail-closed）。 */
-    public static TriState state(String role, String code) {
-        if (code == null || !CANONICAL_CAPS.contains(code)) {
-            throw new IllegalArgumentException("未知权限码: " + code);
-        }
-        String canonical = RoleCatalog.canonical(role);
-        if (canonical == null) {
-            return TriState.DENY;
-        }
-        return STATES.get(code).getOrDefault(canonical, TriState.DENY);
-    }
-
-    public static boolean allowsNew(String role, String code) {
-        return state(role, code) == TriState.Y;
-    }
-
-    /** 84 新码集合。 */
+    /** 86 能力码词汇集合；授权三态见 sys_role_capability。 */
     public static java.util.Set<String> canonicalCapabilities() {
         return java.util.Collections.unmodifiableSet(CANONICAL_CAPS);
     }

@@ -138,6 +138,5 @@ class AdminRecordReadScopeTest {
                 .getMethod("exportPdf", String.class, HttpServletRequest.class).getAnnotation(RequirePerm.class);
         assertEquals(PermissionMatrix.RECORD_VIEW, detail.value());
         assertEquals(PermissionMatrix.RECORD_EXPORT, export.value());
-        assertEquals(PermissionMatrix.TriState.DENY, PermissionMatrix.state("INST_PM", PermissionMatrix.RECORD_VIEW));
     }
 }

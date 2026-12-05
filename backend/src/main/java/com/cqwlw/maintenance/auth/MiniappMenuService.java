@@ -65,6 +65,13 @@ public class MiniappMenuService {
         this.workOrderService = workOrderService;
     }
 
+    private PermissionService permissionService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPermissionService(PermissionService permissionService) {
+        this.permissionService = permissionService;
+    }
+
     public MiniappMenuService(MaintainRecordMapper recordMapper,
                               SysUserRoleMapper userRoleMapper, ElevatorMapper elevatorMapper) {
         this.recordMapper = recordMapper;
@@ -102,7 +109,8 @@ public class MiniappMenuService {
         out.put("quickActions", quickActions(ws, effective));
         Map<String, Object> actions = new LinkedHashMap<>();
         for (String code : BUTTON_CODES) {
-            actions.put(code, effective.stream().anyMatch(r -> PermissionMatrix.allowsNew(r, code)));
+            actions.put(code, effective.stream().anyMatch(r -> permissionService != null
+                    && permissionService.state(r, code) == PermissionMatrix.TriState.Y));
         }
         out.put("actions", actions);
         out.put("badges", badges(effective, me));
@@ -182,7 +190,9 @@ public class MiniappMenuService {
                 if (role == null) {
                     return false;
                 }
-                PermissionMatrix.TriState state = PermissionMatrix.state(role, "plan:view");
+                PermissionMatrix.TriState state = permissionService == null
+                        ? PermissionMatrix.TriState.DENY
+                        : permissionService.state(role, "plan:view");
                 return state == PermissionMatrix.TriState.Y || state == PermissionMatrix.TriState.C;
             });
             if (canViewPlan) {

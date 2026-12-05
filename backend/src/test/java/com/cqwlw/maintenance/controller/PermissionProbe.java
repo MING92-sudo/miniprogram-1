@@ -1,7 +1,7 @@
 package com.cqwlw.maintenance.controller;
 
 import com.cqwlw.maintenance.auth.PermissionInterceptor;
-import com.cqwlw.maintenance.auth.StaticPermissionService;
+import com.cqwlw.maintenance.auth.SeedPermissionService;
 import com.cqwlw.maintenance.common.BizException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.method.HandlerMethod;
@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 final class PermissionProbe {
 
     private static final PermissionInterceptor INTERCEPTOR =
-            new PermissionInterceptor(new StaticPermissionService());
+            new PermissionInterceptor(SeedPermissionService.create());
 
     private PermissionProbe() {
     }

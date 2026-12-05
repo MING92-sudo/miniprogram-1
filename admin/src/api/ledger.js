@@ -17,8 +17,6 @@ export const withdrawInvite = (id) => http.post(`/invites/${id}/withdraw`, {})
 export const listChanges = () => http.get('/elevator-changes')
 export const confirmChange = (id, b) => http.post(`/elevator-changes/${id}/confirm`, b)
 
-export const rolesMatrix = () => http.get('/roles-matrix')
-
 export const permissionMatrix = () => http.get('/admin/permissions/matrix')
 export const updateRoleCapabilities = (role, states) => http.put(`/admin/roles/${role}/capabilities`, { states })
 

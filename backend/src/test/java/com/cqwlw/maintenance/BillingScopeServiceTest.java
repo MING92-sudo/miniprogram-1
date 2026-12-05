@@ -52,6 +52,7 @@ class BillingScopeServiceTest {
         when(projectMapper.selectList(null)).thenReturn(List.of());
         when(contractMapper.selectList(any())).thenReturn(List.of(contract));
         BillingScopeService svc = new BillingScopeService(scopeService, elevatorMapper, contractMapper, projectMapper);
+        svc.setPermissionService(com.cqwlw.maintenance.auth.SeedPermissionService.create());
 
         Set<String> visible = svc.visibleContractIds("emp_sup", Set.of("MAINT_SUP"));
 
@@ -62,6 +63,7 @@ class BillingScopeServiceTest {
     void managerHasUnlimitedScope() {
         BillingScopeService svc = new BillingScopeService(mock(EmployeeScopeService.class),
                 mock(ElevatorMapper.class), mock(MaintenanceContractMapper.class), mock(BizProjectMapper.class));
+        svc.setPermissionService(com.cqwlw.maintenance.auth.SeedPermissionService.create());
 
         assertNull(svc.visibleContractIds("emp_mgr", Set.of("MAINT_MGR")));
         assertNull(svc.visibleContractIds("emp_biz", Set.of("MAINT_BIZ")));

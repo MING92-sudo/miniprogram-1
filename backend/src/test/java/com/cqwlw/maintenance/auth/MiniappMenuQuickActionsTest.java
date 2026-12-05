@@ -23,7 +23,9 @@ class MiniappMenuQuickActionsTest {
     private MiniappMenuService svc() {
         MaintainRecordMapper records = mock(MaintainRecordMapper.class);
         when(records.selectCount(any())).thenReturn(0L);
-        return new MiniappMenuService(records, mock(SysUserRoleMapper.class), mock(ElevatorMapper.class));
+        MiniappMenuService service = new MiniappMenuService(records, mock(SysUserRoleMapper.class), mock(ElevatorMapper.class));
+        service.setPermissionService(SeedPermissionService.create());
+        return service;
     }
 
     @SuppressWarnings("unchecked")

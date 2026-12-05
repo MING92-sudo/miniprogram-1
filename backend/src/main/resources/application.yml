@@ -54,11 +54,6 @@ app:
   # （可伪造 role=SYS_ADMIN），已移除；缺失时 JwtService 启动即失败并给出可操作提示。
   jwt-secret: ${JWT_SECRET:}
   jwt-expire-hours: ${JWT_EXPIRE_HOURS:72}
-  rbac:
-    # db=数据库快照；static=回退静态矩阵（灰度回滚）
-    source: ${APP_RBAC_SOURCE:db}
-    # 阶段 4 起允许在线改授权，默认不再断言 DB == 静态
-    assert-static: ${APP_RBAC_ASSERT_STATIC:false}
   # 微信小程序凭证：code 换 openid（jscode2session）用，只允许环境变量注入。
   # 未配置时 /auth/bind-wechat、/auth/wx-login 明确报错，不再用 dev_openid 或 X-WX-OPENID 兜底。
   wx-appid: ${WX_APPID:}

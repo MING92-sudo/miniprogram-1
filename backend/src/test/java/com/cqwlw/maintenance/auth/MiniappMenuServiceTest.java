@@ -26,7 +26,9 @@ class MiniappMenuServiceTest {
     private MiniappMenuService svc() {
         MaintainRecordMapper records = mock(MaintainRecordMapper.class);
         when(records.selectCount(any())).thenReturn(2L);
-        return new MiniappMenuService(records, mock(SysUserRoleMapper.class), mock(ElevatorMapper.class));
+        MiniappMenuService service = new MiniappMenuService(records, mock(SysUserRoleMapper.class), mock(ElevatorMapper.class));
+        service.setPermissionService(SeedPermissionService.create());
+        return service;
     }
 
     @SuppressWarnings("unchecked")
@@ -187,6 +189,7 @@ class MiniappMenuServiceTest {
         SysUserRoleMapper userRoles = mock(SysUserRoleMapper.class);
         ElevatorMapper elevators = mock(ElevatorMapper.class);
         MiniappMenuService svc = new MiniappMenuService(records, userRoles, elevators);
+        svc.setPermissionService(SeedPermissionService.create());
 
         Employee me = new Employee();
         me.id = "emp_zw";

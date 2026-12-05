@@ -1,7 +1,7 @@
 package com.cqwlw.maintenance;
 
 import com.cqwlw.maintenance.auth.PermissionInterceptor;
-import com.cqwlw.maintenance.auth.StaticPermissionService;
+import com.cqwlw.maintenance.auth.SeedPermissionService;
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.controller.ContractController;
 import com.cqwlw.maintenance.entity.MaintenanceContract;
@@ -27,7 +27,7 @@ class ContractPermissionTest {
 
     private final ContractService contractService = mock(ContractService.class);
     private final ContractController controller = new ContractController(contractService);
-    private final PermissionInterceptor interceptor = new PermissionInterceptor(new StaticPermissionService());
+    private final PermissionInterceptor interceptor = new PermissionInterceptor(SeedPermissionService.create());
 
     private static MockHttpServletRequest request(String method, String role) {
         MockHttpServletRequest req = new MockHttpServletRequest();

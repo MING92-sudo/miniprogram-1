@@ -3,7 +3,6 @@ package com.cqwlw.maintenance.controller;
 import com.cqwlw.maintenance.auth.AuthInterceptor;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
 import com.cqwlw.maintenance.auth.RequirePerm;
-import com.cqwlw.maintenance.auth.RoleCatalog;
 import com.cqwlw.maintenance.common.ApiResponse;
 import com.cqwlw.maintenance.entity.BizElevatorChange;
 import com.cqwlw.maintenance.entity.BizProject;
@@ -114,22 +113,4 @@ public class LedgerController {
         return ApiResponse.ok(ledger.confirmChange(id, actor(req)));
     }
 
-    @RequirePerm(value = PermissionMatrix.ROLE_ASSIGN, access = RequirePerm.Access.READ)
-    @GetMapping("/roles-matrix")
-    public ApiResponse<List<Map<String, Object>>> rolesMatrix(HttpServletRequest req) {
-        List<String> roles = new ArrayList<>(RoleCatalog.canonicalCodes());
-        List<Map<String, Object>> rows = new ArrayList<>();
-        for (String code : PermissionMatrix.canonicalCapabilities()) {
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("code", code);
-            Map<String, String> states = new LinkedHashMap<>();
-            for (String role : roles) {
-                PermissionMatrix.TriState s = PermissionMatrix.state(role, code);
-                states.put(role, s == PermissionMatrix.TriState.Y ? "Y" : s == PermissionMatrix.TriState.C ? "C" : "-");
-            }
-            row.put("states", states);
-            rows.add(row);
-        }
-        return ApiResponse.ok(rows);
-    }
 }

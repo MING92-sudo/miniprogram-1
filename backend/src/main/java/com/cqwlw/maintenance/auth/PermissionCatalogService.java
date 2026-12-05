@@ -11,7 +11,6 @@ import com.cqwlw.maintenance.mapper.SysConfigMapper;
 import com.cqwlw.maintenance.mapper.SysRoleCapabilityMapper;
 import com.cqwlw.maintenance.mapper.SysRoleDefMapper;
 import com.cqwlw.maintenance.util.TimeUtil;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,22 +31,16 @@ public class PermissionCatalogService implements PermissionService {
     private final SysCapabilityMapper capabilityMapper;
     private final SysRoleCapabilityMapper grantMapper;
     private final SysConfigMapper configMapper;
-    private final String source;
-    private final boolean assertStatic;
 
     private volatile Snapshot snapshot;
     private volatile String loadedVersion = "0";
 
     public PermissionCatalogService(SysRoleDefMapper roleMapper, SysCapabilityMapper capabilityMapper,
-                                    SysRoleCapabilityMapper grantMapper, SysConfigMapper configMapper,
-                                    @Value("${app.rbac.source:db}") String source,
-                                    @Value("${app.rbac.assert-static:false}") boolean assertStatic) {
+                                    SysRoleCapabilityMapper grantMapper, SysConfigMapper configMapper) {
         this.roleMapper = roleMapper;
         this.capabilityMapper = capabilityMapper;
         this.grantMapper = grantMapper;
         this.configMapper = configMapper;
-        this.source = source;
-        this.assertStatic = assertStatic;
     }
 
     public record RoleDef(String code, String name, String department, String principalType,
@@ -130,36 +123,6 @@ public class PermissionCatalogService implements PermissionService {
                 throw new IllegalStateException("PLATFORM_ADMIN 必须对能力为 Y: " + code);
             }
         }
-        if (assertStatic) {
-            Set<String> dbRoles = new java.util.HashSet<>();
-            for (RoleDef role : roles) {
-                dbRoles.add(role.code());
-            }
-            if (!dbRoles.equals(RoleCatalog.canonicalCodes())) {
-                throw new IllegalStateException("角色目录与静态不一致: db=" + dbRoles
-                        + " static=" + RoleCatalog.canonicalCodes());
-            }
-            Set<String> expectedCaps = new java.util.HashSet<>(PermissionMatrix.canonicalCapabilities());
-            expectedCaps.add(PermissionMatrix.CONSOLE_READ);
-            expectedCaps.add(PermissionMatrix.CONSOLE_WRITE);
-            if (!states.keySet().equals(expectedCaps)) {
-                throw new IllegalStateException("能力目录与静态不一致: db=" + states.keySet()
-                        + " static=" + expectedCaps);
-            }
-            StaticPermissionService statics = new StaticPermissionService();
-            for (RoleDef role : roles) {
-                for (String code : states.keySet()) {
-                    PermissionMatrix.TriState expected = statics.state(role.code(), code);
-                    PermissionMatrix.TriState actual = states.get(code)
-                            .getOrDefault(role.code(), PermissionMatrix.TriState.DENY);
-                    if (expected != actual) {
-                        throw new IllegalStateException("DB 与静态矩阵不一致: " + role.code() + "/" + code
-                                + " db=" + actual + " static=" + expected);
-                    }
-                }
-            }
-        }
-
         Map<String, Map<String, PermissionMatrix.TriState>> immutable = new LinkedHashMap<>();
         states.forEach((code, row) -> immutable.put(code, Map.copyOf(row)));
         loadedVersion = readVersion();
@@ -257,7 +220,7 @@ public class PermissionCatalogService implements PermissionService {
 
     @Scheduled(fixedDelay = 10_000)
     public void refreshIfVersionChanged() {
-        if (!"db".equals(source) || snapshot == null) {
+        if (snapshot == null) {
             return;
         }
         String current = readVersion();

@@ -36,9 +36,15 @@ class AuthMePermissionStatesTest {
         UserRoleService roles = mock(UserRoleService.class);
         when(roles.canonicalRolesOf("emp_1", "MAINT_TECH")).thenReturn(java.util.Set.of("MAINT_TECH"));
 
+        PermissionService permissionService = mock(PermissionService.class);
+        when(permissionService.capabilities()).thenReturn(List.of("checklist:fill", "handover:view", "handover:create"));
+        when(permissionService.state("MAINT_TECH", "checklist:fill")).thenReturn(PermissionMatrix.TriState.Y);
+        when(permissionService.state("MAINT_TECH", "handover:view")).thenReturn(PermissionMatrix.TriState.C);
+        when(permissionService.state("MAINT_TECH", "handover:create")).thenReturn(PermissionMatrix.TriState.DENY);
+
         AuthController controller = new AuthController(employees, jwt, mock(WxAuthService.class),
                 mock(ClientLoginService.class), roles);
-        controller.setPermissionService(new StaticPermissionService());
+        controller.setPermissionService(permissionService);
 
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer t");

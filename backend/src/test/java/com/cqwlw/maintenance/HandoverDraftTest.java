@@ -44,6 +44,7 @@ class HandoverDraftTest {
                 mock(HandoverCheckItemMapper.class), mock(HandoverRectificationMapper.class),
                 mock(HandoverSignMapper.class), mock(ElevatorMapper.class), mock(EmployeeMapper.class),
                 mock(WorkOrderMapper.class), mock(DispatchService.class), archiveSupport);
+        service.setPermissionService(com.cqwlw.maintenance.auth.SeedPermissionService.create());
     }
 
     private static Map<String, Object> validDraft() {

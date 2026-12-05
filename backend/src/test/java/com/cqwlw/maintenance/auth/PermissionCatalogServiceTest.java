@@ -15,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -29,13 +28,9 @@ import static org.mockito.Mockito.when;
 
 class PermissionCatalogServiceTest {
 
-    private static final StaticPermissionService STATICS = new StaticPermissionService();
-
     private List<SysRoleDef> roleRows;
     private List<SysCapability> capRows;
     private List<SysRoleCapability> grantRows;
-    private SysRoleDefMapper roleMapper;
-    private SysCapabilityMapper capabilityMapper;
     private SysRoleCapabilityMapper grantMapper;
     private SysConfigMapper configMapper;
     private PermissionCatalogService service;
@@ -45,33 +40,26 @@ class PermissionCatalogServiceTest {
         roleRows = roleRows();
         capRows = capRows();
         grantRows = grantRows();
-        roleMapper = mock(SysRoleDefMapper.class);
-        capabilityMapper = mock(SysCapabilityMapper.class);
+        SysRoleDefMapper roleMapper = mock(SysRoleDefMapper.class);
+        SysCapabilityMapper capabilityMapper = mock(SysCapabilityMapper.class);
         grantMapper = mock(SysRoleCapabilityMapper.class);
         configMapper = mock(SysConfigMapper.class);
         when(roleMapper.selectList(isNull())).thenReturn(roleRows);
         when(capabilityMapper.selectList(isNull())).thenReturn(capRows);
         when(grantMapper.selectList(isNull())).thenReturn(grantRows);
         when(configMapper.selectOne(any())).thenReturn(config("1"));
-        service = new PermissionCatalogService(roleMapper, capabilityMapper, grantMapper, configMapper, "db", false);
-    }
-
-    @Test
-    void snapshotParityWithStaticMatrix() {
-        service.load();
-        for (String role : RoleCatalog.canonicalCodes()) {
-            for (String code : allCodes()) {
-                assertEquals(STATICS.state(role, code), service.state(role, code), role + "/" + code);
-            }
-        }
+        service = new PermissionCatalogService(roleMapper, capabilityMapper, grantMapper, configMapper);
     }
 
     @Test
     void requireSemantics() {
         service.load();
-        service.require(Set.of("LEADER"), "contract:view", false);
-        assertThrows(BizException.class, () -> service.require(Set.of("LEADER"), "contract:view", true));
-        service.require(Set.of("PLATFORM_ADMIN"), "handover:create", true);
+        service.require(java.util.Set.of("MAINT_TECH"), "handover:view", false);
+        service.require(java.util.Set.of("MAINT_TECH"), "handover:view", true);
+        service.require(java.util.Set.of("INST_CLERK"), "console:read", false);
+        assertThrows(BizException.class,
+                () -> service.require(java.util.Set.of("INST_CLERK"), "console:read", true));
+        service.require(java.util.Set.of("PLATFORM_ADMIN"), "console:write", true);
     }
 
     @Test
@@ -88,7 +76,7 @@ class PermissionCatalogServiceTest {
 
     @Test
     void loadFailsWhenCapabilityHasNoHolder() {
-        grantRows.removeIf(g -> "client:evaluate".equals(g.capCode));
+        grantRows.removeIf(grant -> "console:write".equals(grant.capCode));
         assertThrows(IllegalStateException.class, service::load);
     }
 
@@ -122,40 +110,6 @@ class PermissionCatalogServiceTest {
     }
 
     @Test
-    void loadFailsWhenDbDiffersFromStatic() {
-        for (SysRoleCapability grant : grantRows) {
-            if ("LEADER".equals(grant.roleCode) && "handover:view".equals(grant.capCode)) {
-                grant.state = "C";
-            }
-        }
-        assertThrows(IllegalStateException.class, strictService()::load);
-    }
-
-    @Test
-    void loadFailsWhenRoleMissingFromDb() {
-        roleRows.removeIf(role -> "INSTALLER".equals(role.roleCode));
-        grantRows.removeIf(grant -> "INSTALLER".equals(grant.roleCode));
-        assertThrows(IllegalStateException.class, strictService()::load);
-    }
-
-    @Test
-    void loadFailsWhenCapabilityMissingFromDb() {
-        capRows.removeIf(capability -> "client:download".equals(capability.code));
-        grantRows.removeIf(grant -> "client:download".equals(grant.capCode));
-        assertThrows(IllegalStateException.class, strictService()::load);
-    }
-
-    private PermissionCatalogService strictService() {
-        SysRoleDefMapper roleMapper = mock(SysRoleDefMapper.class);
-        SysCapabilityMapper capabilityMapper = mock(SysCapabilityMapper.class);
-        SysRoleCapabilityMapper grantMapper = mock(SysRoleCapabilityMapper.class);
-        when(roleMapper.selectList(isNull())).thenReturn(roleRows);
-        when(capabilityMapper.selectList(isNull())).thenReturn(capRows);
-        when(grantMapper.selectList(isNull())).thenReturn(grantRows);
-        return new PermissionCatalogService(roleMapper, capabilityMapper, grantMapper, configMapper, "db", true);
-    }
-
-    @Test
     void updateRejectsBuiltinRole() {
         service.load();
         BizException ex = assertThrows(BizException.class,
@@ -186,20 +140,6 @@ class PermissionCatalogServiceTest {
         verify(configMapper, never()).updateById(any(SysConfig.class));
     }
 
-    private static SysConfig config(String value) {
-        SysConfig config = new SysConfig();
-        config.cfgKey = "permission.version";
-        config.cfgValue = value;
-        return config;
-    }
-
-    private static List<String> allCodes() {
-        List<String> codes = new ArrayList<>(PermissionMatrix.canonicalCapabilities());
-        codes.add(PermissionMatrix.CONSOLE_READ);
-        codes.add(PermissionMatrix.CONSOLE_WRITE);
-        return codes;
-    }
-
     private static List<SysRoleDef> roleRows() {
         List<SysRoleDef> rows = new ArrayList<>();
         int sort = 0;
@@ -222,7 +162,7 @@ class PermissionCatalogServiceTest {
     private static List<SysCapability> capRows() {
         List<SysCapability> rows = new ArrayList<>();
         int sort = 0;
-        for (String code : allCodes()) {
+        for (String code : List.of("handover:view", "console:read", "console:write")) {
             SysCapability capability = new SysCapability();
             capability.code = code;
             capability.module = code.split(":")[0];
@@ -237,18 +177,26 @@ class PermissionCatalogServiceTest {
 
     private static List<SysRoleCapability> grantRows() {
         List<SysRoleCapability> rows = new ArrayList<>();
-        for (String role : RoleCatalog.canonicalCodes()) {
-            for (String code : allCodes()) {
-                PermissionMatrix.TriState state = STATICS.state(role, code);
-                if (state != PermissionMatrix.TriState.DENY) {
-                    SysRoleCapability grant = new SysRoleCapability();
-                    grant.roleCode = role;
-                    grant.capCode = code;
-                    grant.state = state.name();
-                    rows.add(grant);
-                }
-            }
-        }
+        rows.add(grant("PLATFORM_ADMIN", "handover:view", "Y"));
+        rows.add(grant("MAINT_TECH", "handover:view", "Y"));
+        rows.add(grant("PLATFORM_ADMIN", "console:read", "Y"));
+        rows.add(grant("INST_CLERK", "console:read", "C"));
+        rows.add(grant("PLATFORM_ADMIN", "console:write", "Y"));
         return rows;
+    }
+
+    private static SysRoleCapability grant(String role, String cap, String state) {
+        SysRoleCapability grant = new SysRoleCapability();
+        grant.roleCode = role;
+        grant.capCode = cap;
+        grant.state = state;
+        return grant;
+    }
+
+    private static SysConfig config(String value) {
+        SysConfig config = new SysConfig();
+        config.cfgKey = "permission.version";
+        config.cfgValue = value;
+        return config;
     }
 }

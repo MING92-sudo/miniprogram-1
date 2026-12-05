@@ -5,9 +5,7 @@ import com.cqwlw.maintenance.auth.PermissionCatalogService;
 import com.cqwlw.maintenance.auth.PermissionCatalogService.CapabilityDef;
 import com.cqwlw.maintenance.auth.PermissionCatalogService.Snapshot;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
-import com.cqwlw.maintenance.auth.PermissionService;
 import com.cqwlw.maintenance.auth.RequirePerm;
-import com.cqwlw.maintenance.auth.RoleCatalog;
 import com.cqwlw.maintenance.common.ApiResponse;
 import com.cqwlw.maintenance.common.BizException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,17 +24,18 @@ import java.util.Map;
 public class PermissionMatrixController {
 
     private final PermissionCatalogService catalog;
-    private final PermissionService permissionService;
 
-    public PermissionMatrixController(PermissionCatalogService catalog, PermissionService permissionService) {
+    public PermissionMatrixController(PermissionCatalogService catalog) {
         this.catalog = catalog;
-        this.permissionService = permissionService;
     }
 
     @GetMapping("/admin/permissions/matrix")
     @RequirePerm(value = PermissionMatrix.ROLE_ASSIGN, access = RequirePerm.Access.READ)
     public ApiResponse<Map<String, Object>> matrix() {
-        return ApiResponse.ok(catalog.isLoaded() ? fromSnapshot(catalog.snapshot()) : fromService());
+        if (!catalog.isLoaded()) {
+            throw new BizException(503, "权限目录未加载");
+        }
+        return ApiResponse.ok(fromSnapshot(catalog.snapshot()));
     }
 
     @PutMapping("/admin/roles/{role}/capabilities")
@@ -77,34 +76,6 @@ public class PermissionMatrixController {
                 states.put(code, values);
             }
         });
-        return matrix(roles, capabilities, states);
-    }
-
-    private Map<String, Object> fromService() {
-        List<Map<String, Object>> roles = RoleCatalog.canonicalCodes().stream()
-                .map(code -> {
-                    RoleCatalog.Role role = RoleCatalog.canonicalRole(code);
-                    return roleMap(code, role.name(), role.department(), role.adminConsole(),
-                            RoleCatalog.PLATFORM_ADMIN.equals(code));
-                })
-                .toList();
-        List<String> codes = permissionService.capabilities();
-        List<Map<String, Object>> capabilities = codes.stream()
-                .map(code -> capabilityMap(new CapabilityDef(code, code.split(":")[0], code, "ACTION")))
-                .toList();
-        Map<String, Object> states = new LinkedHashMap<>();
-        for (String code : codes) {
-            Map<String, String> values = new LinkedHashMap<>();
-            for (String role : RoleCatalog.canonicalCodes()) {
-                PermissionMatrix.TriState state = permissionService.state(role, code);
-                if (state == PermissionMatrix.TriState.Y || state == PermissionMatrix.TriState.C) {
-                    values.put(role, state.name());
-                }
-            }
-            if (!values.isEmpty()) {
-                states.put(code, values);
-            }
-        }
         return matrix(roles, capabilities, states);
     }
 

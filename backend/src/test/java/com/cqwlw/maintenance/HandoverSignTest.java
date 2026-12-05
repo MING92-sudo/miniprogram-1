@@ -48,6 +48,7 @@ class HandoverSignTest {
                 mock(HandoverCheckItemMapper.class), mock(HandoverRectificationMapper.class),
                 signMapper, mock(ElevatorMapper.class), employeeMapper, mock(WorkOrderMapper.class),
                 mock(DispatchService.class), mock(com.cqwlw.maintenance.service.HandoverArchiveSupport.class));
+        service.setPermissionService(com.cqwlw.maintenance.auth.SeedPermissionService.create());
 
         HandoverOrder order = new HandoverOrder();
         order.id = ORDER;

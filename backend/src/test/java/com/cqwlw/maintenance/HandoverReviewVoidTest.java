@@ -29,10 +29,12 @@ class HandoverReviewVoidTest {
     private final EmployeeMapper employeeMapper = mock(EmployeeMapper.class);
 
     private HandoverService service() {
-        return new HandoverService(orderMapper, mock(HandoverCheckMapper.class),
+        HandoverService service = new HandoverService(orderMapper, mock(HandoverCheckMapper.class),
                 mock(HandoverCheckItemMapper.class), mock(HandoverRectificationMapper.class),
                 mock(HandoverSignMapper.class), mock(ElevatorMapper.class), employeeMapper,
                 mock(WorkOrderMapper.class), mock(DispatchService.class), mock(com.cqwlw.maintenance.service.HandoverArchiveSupport.class));
+        service.setPermissionService(com.cqwlw.maintenance.auth.SeedPermissionService.create());
+        return service;
     }
 
     private HandoverOrder order(String status) {

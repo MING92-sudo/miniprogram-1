@@ -39,6 +39,13 @@ import java.util.Objects;
 @Service
 public class HandoverService {
 
+    private com.cqwlw.maintenance.auth.PermissionService permissionService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPermissionService(com.cqwlw.maintenance.auth.PermissionService permissionService) {
+        this.permissionService = permissionService;
+    }
+
     private static final String INIT = "INIT";
     private static final String DOC_SUBMITTING = "DOC_SUBMITTING";
     private static final String INSPECTING = "INSPECTING";
@@ -443,7 +450,10 @@ public class HandoverService {
         if (actor == null) {
             throw new BizException(401, "登录已过期，请重新登录");
         }
-        if (PermissionMatrix.state(actor.role, capability) != PermissionMatrix.TriState.Y) {
+        PermissionMatrix.TriState state = permissionService == null
+                ? PermissionMatrix.TriState.DENY
+                : permissionService.state(actor.role, capability);
+        if (state != PermissionMatrix.TriState.Y) {
             throw new BizException(1403, "仅授权岗位可签「" + nodeType + "」节点");
         }
         HandoverSign sign = new HandoverSign();

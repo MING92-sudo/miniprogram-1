@@ -2,6 +2,7 @@ package com.cqwlw.maintenance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
+import com.cqwlw.maintenance.auth.PermissionService;
 import com.cqwlw.maintenance.auth.RoleCatalog;
 import com.cqwlw.maintenance.entity.BizProject;
 import com.cqwlw.maintenance.entity.Elevator;
@@ -26,6 +27,12 @@ public class BillingScopeService {
     private final ElevatorMapper elevatorMapper;
     private final MaintenanceContractMapper contractMapper;
     private final BizProjectMapper projectMapper;
+    private PermissionService permissionService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPermissionService(PermissionService permissionService) {
+        this.permissionService = permissionService;
+    }
 
     public BillingScopeService(EmployeeScopeService scopeService, ElevatorMapper elevatorMapper,
                                MaintenanceContractMapper contractMapper, BizProjectMapper projectMapper) {
@@ -43,7 +50,9 @@ public class BillingScopeService {
                 if (role == null) {
                     continue;
                 }
-                PermissionMatrix.TriState state = PermissionMatrix.state(role, PermissionMatrix.CONTRACT_BILLING_VIEW);
+                PermissionMatrix.TriState state = permissionService == null
+                        ? PermissionMatrix.TriState.DENY
+                        : permissionService.state(role, PermissionMatrix.CONTRACT_BILLING_VIEW);
                 if (state == PermissionMatrix.TriState.Y) {
                     return null;
                 }

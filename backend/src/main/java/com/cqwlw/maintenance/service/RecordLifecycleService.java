@@ -3,6 +3,7 @@ package com.cqwlw.maintenance.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
+import com.cqwlw.maintenance.auth.PermissionService;
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.entity.AppFile;
 import com.cqwlw.maintenance.entity.Elevator;
@@ -49,10 +50,16 @@ public class RecordLifecycleService {
     private final FileStorageService fileStorage;
     private final SysConfigMapper configMapper;
     private EmployeeScopeService scopeService;
+    private PermissionService permissionService;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setScopeService(EmployeeScopeService scopeService) {
         this.scopeService = scopeService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPermissionService(PermissionService permissionService) {
+        this.permissionService = permissionService;
     }
 
     public RecordLifecycleService(MaintainRecordMapper recordMapper, WorkOrderMapper orderMapper,
@@ -82,7 +89,8 @@ public class RecordLifecycleService {
     }
 
     public Map<String, Object> review(String recordId, boolean pass, String reason, Set<String> roles, String empId) {
-        if (roles.stream().noneMatch(r -> PermissionMatrix.allowsNew(r, PermissionMatrix.RECORD_REVIEW))) {
+        if (roles.stream().noneMatch(r -> permissionService != null
+                && permissionService.state(r, PermissionMatrix.RECORD_REVIEW) == PermissionMatrix.TriState.Y)) {
             throw new BizException(1403, "无复核权限");
         }
         MaintainRecord r = findOr404(recordId);
@@ -124,7 +132,8 @@ public class RecordLifecycleService {
     }
 
     public Map<String, Object> signRequest(String recordId, Set<String> roles, String empId) {
-        if (roles.stream().noneMatch(r -> PermissionMatrix.allowsNew(r, PermissionMatrix.RECORD_SIGN_REQUEST))) {
+        if (roles.stream().noneMatch(r -> permissionService != null
+                && permissionService.state(r, PermissionMatrix.RECORD_SIGN_REQUEST) == PermissionMatrix.TriState.Y)) {
             throw new BizException(1403, "无发起签署权限");
         }
         MaintainRecord r = findOr404(recordId);

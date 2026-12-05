@@ -51,6 +51,7 @@ class RecordLifecycleTest {
         configs = mock(SysConfigMapper.class);
         svc = new RecordLifecycleService(records, orders, employees,
                 mock(ElevatorMapper.class), mock(UseUnitMapper.class), pdf, files, configs);
+        svc.setPermissionService(com.cqwlw.maintenance.auth.SeedPermissionService.create());
     }
 
     @BeforeAll

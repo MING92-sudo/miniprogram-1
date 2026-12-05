@@ -76,6 +76,7 @@ class HandoverArchiveTest {
         service = new HandoverService(handoverMapper, mock(HandoverCheckMapper.class),
                 mock(HandoverCheckItemMapper.class), mock(HandoverRectificationMapper.class),
                 mock(HandoverSignMapper.class), elevatorMapper, employeeMapper, workOrderMapper, dispatch, archiveSupport);
+        service.setPermissionService(com.cqwlw.maintenance.auth.SeedPermissionService.create());
     }
 
     private static HandoverOrder handover(String id, boolean withReceiver) {

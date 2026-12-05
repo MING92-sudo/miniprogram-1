@@ -41,9 +41,11 @@ class HandoverServiceTest {
                                            HandoverCheckItemMapper checkItemMapper,
                                            HandoverRectificationMapper rectificationMapper,
                                            HandoverSignMapper signMapper) {
-        return new HandoverService(orderMapper, checkMapper, checkItemMapper, rectificationMapper, signMapper,
+        HandoverService service = new HandoverService(orderMapper, checkMapper, checkItemMapper, rectificationMapper, signMapper,
                 mock(ElevatorMapper.class), mock(EmployeeMapper.class), mock(WorkOrderMapper.class),
                 mock(DispatchService.class), mock(com.cqwlw.maintenance.service.HandoverArchiveSupport.class));
+        service.setPermissionService(com.cqwlw.maintenance.auth.SeedPermissionService.create());
+        return service;
     }
 
     private static Map<String, Object> draft(String projectName) {
@@ -209,6 +211,7 @@ class HandoverServiceTest {
         HandoverService service = new HandoverService(orderMapper, checkMapper, itemMapper, rectMapper, signMapper,
                 elevatorMapper, employeeMapper, workOrderMapper, mock(DispatchService.class),
                 mock(com.cqwlw.maintenance.service.HandoverArchiveSupport.class));
+        service.setPermissionService(com.cqwlw.maintenance.auth.SeedPermissionService.create());
         return new ConfirmFixture(service, order, orderMapper, elevatorMapper, workOrderMapper);
     }
 
@@ -240,6 +243,7 @@ class HandoverServiceTest {
                 mock(HandoverCheckItemMapper.class), mock(HandoverRectificationMapper.class),
                 mock(HandoverSignMapper.class), mock(ElevatorMapper.class), employeeMapper,
                 mock(WorkOrderMapper.class), mock(DispatchService.class), mock(com.cqwlw.maintenance.service.HandoverArchiveSupport.class));
+        svc.setPermissionService(com.cqwlw.maintenance.auth.SeedPermissionService.create());
 
         HandoverOrder created = new HandoverOrder();
         created.id = "ho_recheck";
@@ -313,6 +317,7 @@ class HandoverServiceTest {
                 mock(com.cqwlw.maintenance.mapper.WorkOrderMapper.class),
                 mock(com.cqwlw.maintenance.service.DispatchService.class),
                 mock(com.cqwlw.maintenance.service.HandoverArchiveSupport.class));
+        svc.setPermissionService(com.cqwlw.maintenance.auth.SeedPermissionService.create());
 
         Map<String, Object> out = svc.detail("ho_1");
         assertEquals("ho_1", out.get("id"));
