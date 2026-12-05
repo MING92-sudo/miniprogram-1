@@ -34,16 +34,22 @@ async function check(name, fn) {
 
 ;(async () => {
   await login(ACC_ZHANG)
-  await check('A1 张伟（rg_yubei）可见同区域未认领池工单，不可见跨区池工单', async () => {
+  await check('A1 多区域张伟（rg_yubei+rg_jiangbei）可见两区未认领池工单，区域快照正确', async () => {
     const r = await req('GET', '/work-orders', { page: 1, size: 50 })
     const ids = (r.list || []).map((o) => o.id)
     assert(ids.indexOf(POOL_ORDER) > -1, '同区域池工单不可见: ' + JSON.stringify(ids))
     const crossRegion = (r.list || []).filter((o) => o.regionId === 'rg_jiangbei' && o.status === 'PENDING' && !o.workerPlatformId)
-    assert.strictEqual(crossRegion.length, 0, '跨区（rg_jiangbei）池工单泄漏')
+    assert(crossRegion.length > 0, '多区域张伟应可见江北未认领池工单')
     const pool = (r.list || []).find((o) => o.id === POOL_ORDER)
     assert.strictEqual(pool.workerName, '', '池工单 workerName 应为空')
     assert.strictEqual(pool.workerPlatformId, '', '池工单 workerPlatformId 应为空')
     assert.strictEqual(pool.regionId, 'rg_yubei', '池工单缺 regionId 快照')
+  })
+  await check('A1b 单区域李强（rg_jiangbei）不可见渝北未认领池工单', async () => {
+    await login(ACC_LI)
+    const r = await req('GET', '/work-orders', { page: 1, size: 50 })
+    const yubei = (r.list || []).filter((o) => o.regionId === 'rg_yubei' && o.status === 'PENDING' && !o.workerPlatformId)
+    assert.strictEqual(yubei.length, 0, '单区域李强不应见渝北池工单: ' + JSON.stringify((r.list || []).map((o) => o.id + '/' + o.regionId)))
   })
   await check('A2 无平台ID账号（INST_PM）：池谓词 fail-closed，工单列表为空', async () => {
     await login(ACC_NO_PLATFORM)
