@@ -43,7 +43,7 @@ describe('RegisterWorkersView 平台人员字段映射', () => {
     http.get.mockResolvedValue(platformRows)
   })
 
-  it('将 2.5 原始字段渲染为姓名、证书编号、手机号和绑定状态', async () => {
+  it('将 2.5 原始字段渲染为姓名、证书编号、手机号、平台人员ID和绑定状态', async () => {
     const wrapper = mount(RegisterWorkersView, { global: { stubs: { PageMeta: true } } })
     await flushPromises()
 
@@ -54,6 +54,10 @@ describe('RegisterWorkersView 平台人员字段映射', () => {
     expect(wrapper.text()).toContain('CQ3601030003')
     expect(wrapper.text()).toContain('13800000001')
     expect(wrapper.text()).toContain('13800000002')
+    // 回填的平台人员 ID 必须可见（旧 Element 表有「平台人员ID」列，迁移自建表时丢失）
+    expect(wrapper.text()).toContain('平台人员ID')
+    expect(wrapper.text()).toContain('platform-1')
+    expect(wrapper.text()).toContain('platform-2')
     expect(wrapper.findAll('tbody .tag-ok')).toHaveLength(2)
     expect(wrapper.findAll('tbody .tag-ok')[0].text()).toBe('已绑定')
   })

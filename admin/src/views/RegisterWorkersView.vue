@@ -25,6 +25,7 @@
     <div class="mt16">
       <DataTable :columns="cols" :rows="rows" :loading="loading" :search-keys="['name', 'certificateNo']"
         search-placeholder="搜索姓名 / 证书编号" empty-hint="暂无平台登记人员。">
+        <template #cell-id="{ value }"><span class="mono f12">{{ value || '—' }}</span></template>
         <template #cell-certificateNo="{ value }"><span class="mono f12">{{ value || '—' }}</span></template>
         <template #cell-phone="{ value }"><span class="mono f12">{{ value || '—' }}</span></template>
         <template #cell-bindStatus="{ value }">
@@ -190,6 +191,7 @@ async function backfill() {
 }
 const cols = [
   { key: 'name', label: '姓名', sortable: true },
+  { key: 'id', label: '平台人员ID' },
   { key: 'certificateNo', label: '证书编号' },
   { key: 'phone', label: '手机号' },
   { key: 'bindStatus', label: '绑定状态' }
