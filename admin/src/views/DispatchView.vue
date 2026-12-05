@@ -79,7 +79,7 @@
       </DataTable>
     </div>
     <RuleNote v-if="tab === 'faults'" class="mt12" icon="clock">剩余 &lt;0 → 超时（红）；≤30% → 临期（黄）；P1 困人默认 {{ slaP1 }} 分钟（读系统配置）。平台为运维只读（D3）；使用单位仅见本单位工单且接单前可取消。</RuleNote>
-    <RuleNote v-else class="mt12" icon="refresh">区域抢单池：派单只落区域快照不带人，同区域持平台ID的维保员先签到者认领。「退回池」审计先行——已签到工单的签到留痕转入审计快照后清空，工单回待接单重新入池；已签退（DONE）工单不可退回。</RuleNote>
+    <RuleNote v-else class="mt12" icon="refresh">区域抢单池：派单只落区域快照不带人，同区域或不限区域的持平台ID维保员先签到者认领。「退回池」审计先行——已签到工单的签到留痕转入审计快照后清空，工单回待接单重新入池；已签退（DONE）工单不可退回。</RuleNote>
 
     <!-- 派单 / 改派（原型 openDispatch Drawer） -->
     <Drawer :open="dispatchOpen" :title="dispatchIds.length > 1 ? '批量派单（' + dispatchIds.length + ' 单）' : '派单 / 改派'"

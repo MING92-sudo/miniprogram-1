@@ -219,14 +219,15 @@ function orderVisible(o) {
   if (o.assistantPlatformId && ids.has(o.assistantPlatformId)) return true
   const me = currentEmployee()
   if (o.status === 'PENDING' && !o.workerPlatformId && !o.workerName && me.platformId &&
-      (o.regionId == null || o.regionId === '' || o.regionId === me.regionId)) return true
+      (o.regionId == null || o.regionId === '' || me.regionId == null || me.regionId === '' ||
+        o.regionId === me.regionId)) return true
   return false
 }
 function partnerEligible(o, e) {
   if (!e || !e.platformId) return false
   if (e.enabled === false) return false
   if (e.platformId === o.workerPlatformId) return false
-  return o.regionId == null || o.regionId === '' || o.regionId === e.regionId
+  return o.regionId == null || o.regionId === '' || !e.regionId || o.regionId === e.regionId
 }
 // 移交 mock 状态（模块级，进程重启即清空）
 const mockHandovers = []
@@ -1442,7 +1443,7 @@ const routes = [
     const cand = Object.keys(d.db.employees).map((k) => d.db.employees[k])
       .find((e) => e.id === String((body && body.employeeId) || ''))
     if (!partnerEligible(o, cand)) {
-      throw { code: 422, message: '该员工不在配合人候选范围（需与本工单同区域且已完成平台人员登记）' }
+      throw { code: 422, message: '该员工不在配合人候选范围（需为本工单同区域或不限区域，且已完成平台人员登记）' }
     }
     // 指定即登记签到：自动留痕（无 GPS/自拍/动态码），改选清旧签名（与后端 assignPartner 同口径）
     const now = formatTime()

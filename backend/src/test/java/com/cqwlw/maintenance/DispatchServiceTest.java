@@ -16,6 +16,7 @@ import com.cqwlw.maintenance.mapper.UseUnitMapper;
 import com.cqwlw.maintenance.mapper.WorkOrderMapper;
 import com.cqwlw.maintenance.service.ChecklistService;
 import com.cqwlw.maintenance.service.DispatchService;
+import com.cqwlw.maintenance.service.MessageDeliveryService;
 import com.cqwlw.maintenance.service.MigrationIssueService;
 import com.cqwlw.maintenance.service.OrderNoIssuer;
 import com.cqwlw.maintenance.service.TenantSnapshotService;
@@ -303,6 +304,53 @@ class DispatchServiceTest {
         java.util.Map<String, Object> r2 = rows.stream()
                 .filter(r -> "el_p2".equals(r.get("elevatorId"))).findFirst().orElseThrow();
         assertEquals(Boolean.FALSE, r2.get("regionStaffed"), "rg_empty 无人持平台ID，前端应标「区域无人」");
+    }
+
+    /** 不限区域（regionId 空）的持平台ID在职维保员视为覆盖全部区域 */
+    @Test
+    void dueProjectionTreatsUnlimitedRegionWorkerAsCoveringEveryRegion() {
+        Elevator el = dueElevator("el_unlimited_cover");
+        el.regionId = "rg_far";
+        givenElevators(List.of(el));
+        Employee unlimited = employee("emp_unlimited", "MAINT_TECH", null, "pid_u");
+        when(employeeMapper.selectList(any())).thenReturn(List.of(unlimited));
+
+        java.util.Map<String, Object> row = service.dueProjection().stream()
+                .filter(r -> "el_unlimited_cover".equals(r.get("elevatorId"))).findFirst().orElseThrow();
+        assertEquals(Boolean.TRUE, row.get("regionStaffed"), "不限区域维保员可接任意区域，不能标「区域无人」");
+    }
+
+    /** 派单通知目标：不限区域维保员应收到任意区域的派单通知，异区域仍不通知 */
+    @Test
+    void dispatchNotificationReachesUnlimitedRegionWorker() {
+        MessageDeliveryService delivery = mock(MessageDeliveryService.class);
+        service.setMessageDelivery(delivery);
+        givenElevators(List.of(dueElevator("el_notify"))); // 区域 rg_1
+        when(employeeMapper.selectList(any())).thenReturn(List.of(
+                employee("emp_same", "MAINT_TECH", "rg_1", "pid_s"),
+                employee("emp_unlimited", "MAINT_TECH", null, "pid_u"),
+                employee("emp_other", "MAINT_TECH", "rg_2", "pid_o")));
+
+        service.ensureDueOrders();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.Collection<String>> targets =
+                ArgumentCaptor.forClass(java.util.Collection.class);
+        verify(delivery).sendToEmployees(any(Message.class), targets.capture());
+        assertTrue(targets.getValue().contains("emp_same"), "同区域维保员应收到通知");
+        assertTrue(targets.getValue().contains("emp_unlimited"), "不限区域维保员应收到通知");
+        assertFalse(targets.getValue().contains("emp_other"), "异区域维保员不应收到通知");
+    }
+
+    private static Employee employee(String id, String role, String regionId, String platformId) {
+        Employee e = new Employee();
+        e.id = id;
+        e.name = id;
+        e.role = role;
+        e.regionId = regionId;
+        e.platformId = platformId;
+        e.enabled = Boolean.TRUE;
+        return e;
     }
 
     @Test

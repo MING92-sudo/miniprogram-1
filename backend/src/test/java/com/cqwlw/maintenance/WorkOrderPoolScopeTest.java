@@ -1,5 +1,9 @@
 package com.cqwlw.maintenance;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.config.AppProperties;
 import com.cqwlw.maintenance.entity.Employee;
@@ -21,20 +25,28 @@ import com.cqwlw.maintenance.service.EmployeeScopeService;
 import com.cqwlw.maintenance.service.FileStorageService;
 import com.cqwlw.maintenance.service.PlatformReportService;
 import com.cqwlw.maintenance.service.WorkOrderService;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** 区域抢单池可见性与归属谓词：未认领（workerPlatformId 空）工单——登录人持平台ID 且（工单不限区域 regionId 空，或工单 regionId == 登录人 regionId）即可见/可操作； */
+/** 区域抢单池可见性与归属谓词：未认领工单——登录人持平台ID 且（工单无区域，或登录人无区域=不限区域，或工单 regionId == 登录人 regionId）即可见/可操作。 */
 class WorkOrderPoolScopeTest {
 
     private static final String R1 = "region_yubei";
@@ -51,19 +63,22 @@ class WorkOrderPoolScopeTest {
     private static final String EMP_NOREGION = "emp_noregion"; // 赵六：无区域但持平台ID
     private static final String EMP_ADMIN = "emp_admin";       // 管理角色：全可见
 
+    private WorkOrderMapper orderMapper;
+    private EmployeeMapper employeeMapper;
     private WorkOrderService service;
+
+    @BeforeAll
+    static void initMybatisPlusLambdaCache() {
+        // 纯 Mockito 单测无 MyBatis 环境，getSqlSegment() 需 TableInfo 缓存
+        MapperBuilderAssistant assistant = new MapperBuilderAssistant(new MybatisConfiguration(), "");
+        TableInfoHelper.initTableInfo(assistant, WorkOrder.class);
+    }
 
     @BeforeEach
     void setUp() {
-        WorkOrderMapper orderMapper = mock(WorkOrderMapper.class);
-        EmployeeMapper employeeMapper = mock(EmployeeMapper.class);
-        service = new WorkOrderService(orderMapper, mock(ElevatorMapper.class), mock(UseUnitMapper.class),
-                employeeMapper, mock(CompanyMapper.class), mock(MaintainRecordMapper.class),
-                mock(FaultMapper.class), mock(InspectRecordMapper.class),
-                mock(HandoverOrderMapper.class), mock(MessageMapper.class), mock(ChecklistService.class),
-                mock(PlatformReportService.class), new EmployeeScopeService(employeeMapper),
-                new CheckinThresholdService(mock(SysParamMapper.class), new AppProperties()),
-                mock(FileStorageService.class), TxTestSupport.noopTx(), new AppProperties());
+        orderMapper = mock(WorkOrderMapper.class);
+        employeeMapper = mock(EmployeeMapper.class);
+        service = serviceWith(new AppProperties());
 
         when(employeeMapper.selectById(EMP_W1)).thenReturn(employee(EMP_W1, "MAINT_TECH", R1, PID_W1));
         when(employeeMapper.selectById(EMP_PEER)).thenReturn(employee(EMP_PEER, "MAINT_TECH", R1, PID_PEER));
@@ -75,6 +90,16 @@ class WorkOrderPoolScopeTest {
         when(employeeMapper.selectList(any())).thenReturn(List.of(
                 employee(EMP_W1, "MAINT_TECH", R1, PID_W1),
                 employee(EMP_PEER, "MAINT_TECH", R1, PID_PEER)));
+    }
+
+    private WorkOrderService serviceWith(AppProperties props) {
+        return new WorkOrderService(orderMapper, mock(ElevatorMapper.class), mock(UseUnitMapper.class),
+                employeeMapper, mock(CompanyMapper.class), mock(MaintainRecordMapper.class),
+                mock(FaultMapper.class), mock(InspectRecordMapper.class),
+                mock(HandoverOrderMapper.class), mock(MessageMapper.class), mock(ChecklistService.class),
+                mock(PlatformReportService.class), new EmployeeScopeService(employeeMapper),
+                new CheckinThresholdService(mock(SysParamMapper.class), new AppProperties()),
+                mock(FileStorageService.class), TxTestSupport.noopTx(), props);
     }
 
     /** 池象限①：同区域 + 持平台ID → 未认领工单可见且可过归属校验 */
@@ -123,6 +148,82 @@ class WorkOrderPoolScopeTest {
         // 管理角色（ids==null）全可见语义不变
         assertDoesNotThrow(() -> service.requireOrderScope(claimed, EMP_ADMIN));
         assertEquals(1, service.scopeOrders(List.of(claimed), EMP_ADMIN).size());
+    }
+
+    /** 不限区域：员工 regionId 为空时可认领任意区域的池工单 */
+    @Test
+    void unlimitedRegionWorkerSeesAndClaimsRegionalPoolOrders() {
+        WorkOrder r1 = poolOrder("wo_pool_r1", R1);
+        WorkOrder r2 = poolOrder("wo_pool_r2", R2);
+        assertEquals(2, service.scopeOrders(List.of(r1, r2), EMP_NOREGION).size());
+        assertDoesNotThrow(() -> service.requireOrderScope(r1, EMP_NOREGION));
+        assertDoesNotThrow(() -> service.requireOrderScope(r2, EMP_NOREGION));
+    }
+
+    /** 强校验开关只约束电梯/工单区域；员工不限区域仍可认领已分区工单，无区域工单仍不进池 */
+    @Test
+    void regionRequiredModeStillLetsUnlimitedWorkerClaimRegionalOrders() {
+        AppProperties props = new AppProperties();
+        props.setRegionRequired(true);
+        WorkOrderService strict = serviceWith(props);
+
+        WorkOrder regional = poolOrder("wo_strict_r1", R1);
+        WorkOrder unregional = poolOrder("wo_strict_free", null);
+        assertEquals(1, strict.scopeOrders(List.of(regional, unregional), EMP_NOREGION).size());
+        assertDoesNotThrow(() -> strict.requireOrderScope(regional, EMP_NOREGION));
+        assertTrue(strict.scopeOrders(List.of(unregional), EMP_NOREGION).isEmpty());
+    }
+
+    /** 列表查询：不限区域员工不得附加 region_id 限制，否则列表看不到其他区域工单 */
+    @Test
+    void listQueryForUnlimitedRegionWorkerHasNoRegionRestriction() {
+        Page<WorkOrder> empty = new Page<>(1, 20);
+        when(orderMapper.selectPage(any(), any())).thenReturn(empty);
+
+        service.listOrders(Map.of(), EMP_NOREGION);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaQueryWrapper<WorkOrder>> captor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(orderMapper).selectPage(any(), captor.capture());
+        String sql = captor.getValue().getSqlSegment().toLowerCase();
+        assertFalse(sql.contains("region_id"), "不限区域员工列表查询不应限制 region_id：" + sql);
+    }
+
+    /** 列表查询：绑定区域的员工仍只看本区域池工单 */
+    @Test
+    void listQueryForRegionBoundWorkerStillRestrictsToOwnRegion() {
+        Page<WorkOrder> empty = new Page<>(1, 20);
+        when(orderMapper.selectPage(any(), any())).thenReturn(empty);
+
+        service.listOrders(Map.of(), EMP_W1);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaQueryWrapper<WorkOrder>> captor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(orderMapper).selectPage(any(), captor.capture());
+        String sql = captor.getValue().getSqlSegment().toLowerCase();
+        assertTrue(sql.contains("region_id"), "绑定区域员工的列表查询必须带 region_id 谓词：" + sql);
+    }
+
+    /** 配合人候选：不限区域员工可被任意区域工单指定，异区域仍排除 */
+    @Test
+    void partnerCandidatesIncludeUnlimitedRegionWorker() {
+        WorkOrder o = claimedOrder("wo_partner", R1, PID_W1);
+        when(orderMapper.selectById(o.id)).thenReturn(o);
+        when(employeeMapper.selectList(isNull())).thenReturn(List.of(
+                employee(EMP_W1, "MAINT_TECH", R1, PID_W1),
+                employee(EMP_PEER, "MAINT_TECH", R1, PID_PEER),
+                employee(EMP_W2, "MAINT_TECH", R2, PID_W2),
+                employee(EMP_NOREGION, "MAINT_TECH", null, PID_NOREGION)));
+
+        Map<String, Object> out = service.partnerCandidates(o.id, EMP_W1);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> list = (List<Map<String, Object>>) out.get("list");
+        java.util.Set<String> ids = list.stream().map(m -> String.valueOf(m.get("id")))
+                .collect(java.util.stream.Collectors.toSet());
+        assertTrue(ids.contains(EMP_PEER), "同区域同事应可指定");
+        assertTrue(ids.contains(EMP_NOREGION), "不限区域员工应可指定");
+        assertFalse(ids.contains(EMP_W2), "异区域员工不可指定");
+        assertFalse(ids.contains(EMP_W1), "主维保本人不可指定为配合人");
     }
 
     private static WorkOrder poolOrder(String id, String regionId) {

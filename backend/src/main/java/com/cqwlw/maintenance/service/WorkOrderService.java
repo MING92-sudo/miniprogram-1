@@ -328,22 +328,25 @@ public class WorkOrderService {
                 root.or(poolScope -> {
                     poolScope.and(worker -> worker.isNull(WorkOrder::getWorkerPlatformId)
                             .or().eq(WorkOrder::getWorkerPlatformId, ""));
-                    poolScope.and(region -> {
-                        if (props != null && props.isRegionRequired()) {
-                            // 强校验：无区域工单不进池；员工无区域则池谓词不成立
-                            region.isNotNull(WorkOrder::getRegionId).ne(WorkOrder::getRegionId, "");
-                            if (emp.regionId != null && !emp.regionId.isBlank()) {
-                                region.eq(WorkOrder::getRegionId, emp.regionId);
-                            } else {
-                                region.apply("1 = 0");
+                    // 员工区域为空 = 不限区域；强校验开关只约束电梯/工单区域
+                    boolean unlimited = emp.regionId == null || emp.regionId.isBlank();
+                    boolean strict = props != null && props.isRegionRequired();
+                    if (unlimited) {
+                        if (strict) {
+                            poolScope.and(region -> region.isNotNull(WorkOrder::getRegionId)
+                                    .ne(WorkOrder::getRegionId, ""));
+                        }
+                    } else {
+                        poolScope.and(region -> {
+                            if (strict) {
+                                region.isNotNull(WorkOrder::getRegionId).ne(WorkOrder::getRegionId, "")
+                                        .eq(WorkOrder::getRegionId, emp.regionId);
+                                return;
                             }
-                            return;
-                        }
-                        region.isNull(WorkOrder::getRegionId).or().eq(WorkOrder::getRegionId, "");
-                        if (emp.regionId != null && !emp.regionId.isBlank()) {
-                            region.or().eq(WorkOrder::getRegionId, emp.regionId);
-                        }
-                    });
+                            region.isNull(WorkOrder::getRegionId).or().eq(WorkOrder::getRegionId, "")
+                                    .or().eq(WorkOrder::getRegionId, emp.regionId);
+                        });
+                    }
                 });
             }
         });
@@ -438,6 +441,9 @@ public class WorkOrderService {
         }
         if (props != null && props.isRegionRequired() && (o.regionId == null || o.regionId.isBlank())) {
             return false; // 强校验：无区域工单不进池，只允许管理端处理
+        }
+        if (emp.regionId == null || emp.regionId.isBlank()) {
+            return true; // 员工不限区域：可认领任意区域池工单
         }
         return o.regionId == null || o.regionId.isBlank() || o.regionId.equals(emp.regionId);
     }
@@ -608,7 +614,7 @@ public class WorkOrderService {
         String employeeId = str(body.get("employeeId"));
         Employee cand = isBlank(employeeId) ? null : employeeMapper.selectById(employeeId);
         if (cand == null || !partnerEligible(o, cand)) {
-            throw new BizException(422, "该员工不在配合人候选范围（需与本工单同区域且已完成平台人员登记）");
+            throw new BizException(422, "该员工不在配合人候选范围（需为本工单同区域或不限区域，且已完成平台人员登记）");
         }
         String autoCheckin = autoAssistantCheckinJson();
         LambdaUpdateWrapper<WorkOrder> assignment = new LambdaUpdateWrapper<>();
@@ -670,7 +676,7 @@ public class WorkOrderService {
         if (e.platformId.equals(o.workerPlatformId)) {
             return false;
         }
-        return isBlank(o.regionId) || o.regionId.equals(e.regionId);
+        return isBlank(o.regionId) || isBlank(e.regionId) || o.regionId.equals(e.regionId);
     }
 
 

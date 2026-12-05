@@ -205,7 +205,7 @@ public class DispatchService {
         msg.id = Ids.next("msg");
         msg.title = msgTitle;
         msg.content = el.displayName() + " " + o.workType + msgReason
-                + "，已发布到区域池，请同区域维保员到场签到接单。";
+                + "，已发布到区域池，请维保员到场签到接单。";
         msg.createdAt = TimeUtil.now();
         msg.readFlag = false;
         if (messageDelivery == null) {
@@ -216,7 +216,7 @@ public class DispatchService {
         return o;
     }
 
-    /** 区域派单通知目标：同区域维保人员；区域为空或无人匹配时回退全体维保人员。 */
+    /** 区域派单通知目标：同区域 + 不限区域维保人员；区域为空或无人匹配时回退全体维保人员。 */
     private List<String> dispatchTargets(Elevator el) {
         List<Employee> all = employeeMapper.selectList(null);
         if (all == null) {
@@ -225,7 +225,9 @@ public class DispatchService {
         List<String> sameRegion = all.stream()
                 .filter(e -> !Boolean.FALSE.equals(e.enabled))
                 .filter(e -> isMaintRole(e.role))
-                .filter(e -> el.regionId == null || el.regionId.isBlank() || el.regionId.equals(e.regionId))
+                .filter(e -> el.regionId == null || el.regionId.isBlank()
+                        || e.regionId == null || e.regionId.isBlank()
+                        || el.regionId.equals(e.regionId))
                 .map(e -> e.id).toList();
         if (!sameRegion.isEmpty()) {
             return sameRegion;
@@ -281,6 +283,7 @@ public class DispatchService {
         // 区域人员覆盖一次算出（避免逐电梯 N+1）：在职（enabled 非 false）+ 持平台ID
         Set<String> staffedRegions = new HashSet<>();
         boolean anyStaffed = false;
+        boolean anyUnlimited = false;
         List<Employee> employees = employeeMapper.selectList(null);
         if (employees != null) {
             for (Employee e : employees) {
@@ -290,6 +293,8 @@ public class DispatchService {
                 anyStaffed = true;
                 if (e.regionId != null && !e.regionId.isBlank()) {
                     staffedRegions.add(e.regionId);
+                } else {
+                    anyUnlimited = true;
                 }
             }
         }
@@ -305,8 +310,8 @@ public class DispatchService {
             row.put("projectId", el.projectId);
             row.put("projectName", el.projectName);
             row.put("regionId", el.regionId);
-            row.put("regionStaffed", el.regionId == null || el.regionId.isBlank()
-                    ? anyStaffed : staffedRegions.contains(el.regionId));
+            row.put("regionStaffed", anyUnlimited || (el.regionId == null || el.regionId.isBlank()
+                    ? anyStaffed : staffedRegions.contains(el.regionId)));
             LocalDateTime last = lastMaintenance(el.id, null);
             if (last == null) {
                 last = el.lastMaintenanceAt;

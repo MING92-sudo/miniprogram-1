@@ -468,7 +468,7 @@ function ensureDueOrders() {
       id: nextId('msg'),
       title: '自动派单通知',
       content: elevatorDisplayName(el) + ' ' + order.workType + '已到维保周期（上次维保 ' +
-        formatTime(last).slice(0, 10) + '），已发布到区域池，请同区域维保员到场签到接单。',
+        formatTime(last).slice(0, 10) + '），已发布到区域池，请维保员到场签到接单。',
       createdAt: formatTime(),
       read: false
     })

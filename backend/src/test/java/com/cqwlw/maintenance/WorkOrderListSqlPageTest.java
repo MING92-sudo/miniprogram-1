@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -130,7 +131,7 @@ class WorkOrderListSqlPageTest {
     }
 
     @Test
-    void workerListScopeIncludesPoolOrderWithNullWorkerAndRegion() {
+    void unlimitedRegionWorkerListScopeDropsRegionRestriction() {
         Employee worker = new Employee();
         worker.id = "worker";
         worker.role = "MAINT_TECH";
@@ -149,7 +150,7 @@ class WorkOrderListSqlPageTest {
         service.listOrders(Map.of(), "worker");
 
         assertTrue(sql.get().contains("}) OR ((worker_platform_id IS NULL"), sql.get());
-        assertTrue(sql.get().contains("region_id IS NULL"), sql.get());
+        assertFalse(sql.get().contains("region_id"), "不限区域员工不应再限制 region_id：" + sql.get());
     }
 
     @Test
