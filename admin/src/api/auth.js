@@ -7,3 +7,7 @@ export function login(phone, password) {
 export function logout() {
   return http.post('/auth/logout', {})
 }
+
+export function me() {
+  return http.get('/auth/me')
+}

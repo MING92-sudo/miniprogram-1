@@ -26,9 +26,14 @@ const props = defineProps({
 })
 defineEmits(['click', 'blocked'])
 const auth = useAuthStore()
+function fallbackState() {
+  const roles = Array.isArray(auth.roles) && auth.roles.length ? auth.roles : (auth.role ? [auth.role] : [])
+  try { return roles.length ? stateForRoles(roles, props.code) : 'DENY' } catch { return 'DENY' }
+}
 const gate = computed(() => {
-  const roles = props.role ? [props.role] : (Array.isArray(auth.roles) && auth.roles.length ? auth.roles : [auth.role])
-  const s = stateForRoles(roles, props.code)
+  const s = props.role
+    ? stateForRoles([props.role], props.code)
+    : (typeof auth.stateOf === 'function' ? auth.stateOf(props.code) : fallbackState())
   return s === 'Y' ? 'allow' : s === 'C' ? 'conditional' : 'deny'
 })
 const tip = computed(() => props.cTip || ('需权限 ' + props.code + '：当前角色为只读 / 需审批 / 仅限非管理角色'))
