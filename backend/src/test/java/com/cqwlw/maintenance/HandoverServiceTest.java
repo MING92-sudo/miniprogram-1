@@ -185,6 +185,7 @@ class HandoverServiceTest {
         order.insideNumber = "KT-01";
         order.factoryNumber = "SGL-2026-001";
         when(orderMapper.selectById(order.id)).thenReturn(order);
+        when(orderMapper.update(any(), any())).thenReturn(1);
         Employee manager = new Employee();
         manager.id = "emp_mgr";
         manager.name = "王经理";

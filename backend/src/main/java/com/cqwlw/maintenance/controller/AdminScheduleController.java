@@ -24,6 +24,12 @@ public class AdminScheduleController {
     private final AdminScheduleService scheduleService;
     private final com.cqwlw.maintenance.service.DispatchService dispatchService;
     private final WorkOrderService workOrderService;
+    private com.cqwlw.maintenance.service.IdempotencyService idempotencyService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setIdempotencyService(com.cqwlw.maintenance.service.IdempotencyService idempotencyService) {
+        this.idempotencyService = idempotencyService;
+    }
 
     public AdminScheduleController(AdminScheduleService scheduleService,
                                  com.cqwlw.maintenance.service.DispatchService dispatchService,
@@ -31,6 +37,12 @@ public class AdminScheduleController {
         this.scheduleService = scheduleService;
         this.dispatchService = dispatchService;
         this.workOrderService = workOrderService;
+    }
+
+    private <T> T idempotent(HttpServletRequest request, Object body, java.util.function.Supplier<T> action) {
+        String key = request.getHeader("X-Idempotency-Key");
+        return idempotencyService == null ? action.get()
+                : idempotencyService.executeDb(key, body, request, action);
     }
 
     /** 到期投影：与自动派单同一基线的只读投影，解决 maintain_plan 表无数据（D-A1 不做批量生成）导致计划页恒空的问题。 */
@@ -56,10 +68,11 @@ public class AdminScheduleController {
 
     @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PostMapping("/admin/plans/generate")
-    public ApiResponse<Map<String, Object>> generate(@RequestBody(required = false) Map<String, Object> body) {
+    public ApiResponse<Map<String, Object>> generate(@RequestBody(required = false) Map<String, Object> body,
+                                                     HttpServletRequest request) {
         Map<String, Object> b = body == null ? Map.of() : body;
-        return ApiResponse.ok(scheduleService.generatePlans(
-                str(b, "dateFrom"), str(b, "dateTo"), str(b, "useUnitId")));
+        return ApiResponse.ok(idempotent(request, b, () -> scheduleService.generatePlans(
+                str(b, "dateFrom"), str(b, "dateTo"), str(b, "useUnitId"))));
     }
 
     @GetMapping("/admin/plans/schedule-suggestion")
@@ -85,9 +98,10 @@ public class AdminScheduleController {
     @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
     @PutMapping("/admin/plans/{id}/assign")
     public ApiResponse<Map<String, Object>> assign(@PathVariable String id,
-                                                   @RequestBody Map<String, Object> body) {
-        return ApiResponse.ok(scheduleService.assign(id,
-                str(body, "principalId"), str(body, "assistantId"), str(body, "planDate")));
+                                                   @RequestBody Map<String, Object> body,
+                                                   HttpServletRequest request) {
+        return ApiResponse.ok(idempotent(request, body, () -> scheduleService.assign(id,
+                str(body, "principalId"), str(body, "assistantId"), str(body, "planDate"))));
     }
 
     @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
@@ -95,9 +109,9 @@ public class AdminScheduleController {
     public ApiResponse<Map<String, Object>> delay(@PathVariable String id,
                                                   @RequestBody Map<String, Object> body,
                                                   HttpServletRequest request) {
-        return ApiResponse.ok(scheduleService.applyDelay(id, str(body, "reason"),
+        return ApiResponse.ok(idempotent(request, body, () -> scheduleService.applyDelay(id, str(body, "reason"),
                 intOrNull(body.get("delayDays")), str(body, "expectedDate"),
-                String.valueOf(request.getAttribute(AuthInterceptor.ATTR_EMP_ID))));
+                String.valueOf(request.getAttribute(AuthInterceptor.ATTR_EMP_ID)))));
     }
 
     @RequirePerm(PermissionMatrix.CONSOLE_WRITE)
@@ -106,8 +120,8 @@ public class AdminScheduleController {
                                                    @RequestBody Map<String, Object> body,
                                                    HttpServletRequest request) {
         boolean approved = Boolean.parseBoolean(String.valueOf(body.get("approved")));
-        return ApiResponse.ok(scheduleService.decideDelay(id, approved,
-                str(body, "comment"), String.valueOf(request.getAttribute(AuthInterceptor.ATTR_EMP_ID))));
+        return ApiResponse.ok(idempotent(request, body, () -> scheduleService.decideDelay(id, approved,
+                str(body, "comment"), String.valueOf(request.getAttribute(AuthInterceptor.ATTR_EMP_ID)))));
     }
 
     /** 未认领 PENDING 幂等 ok。 */
@@ -115,8 +129,8 @@ public class AdminScheduleController {
     @PostMapping("/admin/orders/{id}/release-to-pool")
     public ApiResponse<Map<String, Object>> releaseToPool(@PathVariable String id,
                                                           HttpServletRequest request) {
-        return ApiResponse.ok(workOrderService.releaseToPool(id,
-                String.valueOf(request.getAttribute(AuthInterceptor.ATTR_EMP_ID))));
+        return ApiResponse.ok(idempotent(request, Map.of(), () -> workOrderService.releaseToPool(id,
+                String.valueOf(request.getAttribute(AuthInterceptor.ATTR_EMP_ID)))));
     }
 
     private static String nz(String s) {

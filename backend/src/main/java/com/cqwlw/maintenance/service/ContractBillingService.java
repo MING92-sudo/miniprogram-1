@@ -143,6 +143,8 @@ public class ContractBillingService {
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> addReceipt(String contractId, Map<String, Object> body, String operatorId) {
         requireContract(contractId);
+        // 同一合同的收款串行化，避免两笔并发各自按同一快照把同一期次全额冲抵
+        lockContract(contractId);
         BigDecimal amount = money(str(body, "amount"), "收款金额");
         if (amount.compareTo(ZERO) <= 0) {
             throw new BizException(422, "收款金额必须大于 0");
@@ -174,6 +176,7 @@ public class ContractBillingService {
         if (original.amount == null || original.amount.compareTo(ZERO) <= 0) {
             throw new BizException(422, "红字流水不可再次冲销");
         }
+        lockContract(original.contractId);
         Long voided = receiptMapper.selectCount(new LambdaQueryWrapper<ContractReceipt>()
                 .eq(ContractReceipt::getVoidOfReceiptId, receiptId));
         if (voided != null && voided > 0) {
@@ -403,6 +406,8 @@ public class ContractBillingService {
             throw new BizException(422, "催缴服务不可用");
         }
         MaintenanceContract contract = requireContract(contractId);
+        // 30 天防重是查后插：锁合同行让并发手动催缴串行化
+        lockContract(contractId);
         String planId = trimToNull(str(body, "planId"));
         String channel = trimToNull(str(body, "channel"));
         if (channel == null) {
@@ -421,7 +426,7 @@ public class ContractBillingService {
             recentQuery.eq(ContractBillingReminder::getPlanId, planId);
         }
         List<ContractBillingReminder> recent = reminderMapper.selectList(
-                recentQuery.orderByDesc(ContractBillingReminder::getCreatedAt).last("LIMIT 1"));
+                recentQuery.orderByDesc(ContractBillingReminder::getCreatedAt).last("LIMIT 1 FOR UPDATE"));
         if (recent != null && !recent.isEmpty()) {
             throw new BizException(422,
                     "30 天内已催缴，上次提醒时间：" + TimeUtil.format(recent.get(0).createdAt));
@@ -581,6 +586,15 @@ public class ContractBillingService {
         return r == null ? null : r.contractId;
     }
 
+    /** 锁合同行：收款/冲销按合同串行化；单测无 DB 时返回 null，不影响后续逻辑。 */
+    private void lockContract(String contractId) {
+        if (contractId == null || contractId.isBlank()) {
+            return;
+        }
+        contractMapper.selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<MaintenanceContract>()
+                .eq("id", contractId).last("FOR UPDATE"));
+    }
+
     private MaintenanceContract requireContract(String contractId) {
         MaintenanceContract c = contractMapper.selectById(contractId);
         if (c == null) {
@@ -612,6 +626,10 @@ public class ContractBillingService {
     }
 
     private Map<String, BigDecimal> appliedByPlan(List<ContractBillingPlan> plans) {
+        return appliedByPlan(plans, false);
+    }
+
+    private Map<String, BigDecimal> appliedByPlan(List<ContractBillingPlan> plans, boolean lock) {
         Map<String, BigDecimal> out = new HashMap<>();
         if (plans == null || plans.isEmpty()) {
             return out;
@@ -620,8 +638,12 @@ public class ContractBillingService {
         if (ids.isEmpty()) {
             return out;
         }
-        List<ContractReceiptApply> applies = applyMapper.selectList(
-                new LambdaQueryWrapper<ContractReceiptApply>().in(ContractReceiptApply::getPlanId, ids));
+        LambdaQueryWrapper<ContractReceiptApply> query = new LambdaQueryWrapper<ContractReceiptApply>()
+                .in(ContractReceiptApply::getPlanId, ids);
+        if (lock) {
+            query.last("FOR UPDATE");
+        }
+        List<ContractReceiptApply> applies = applyMapper.selectList(query);
         if (applies != null) {
             for (ContractReceiptApply a : applies) {
                 out.merge(a.planId, a.amount, BigDecimal::add);
@@ -643,7 +665,8 @@ public class ContractBillingService {
         if (plans.isEmpty()) {
             return;
         }
-        Map<String, BigDecimal> appliedByPlan = appliedByPlan(plans);
+        // 锁定读：并发收款各自基于旧快照会把同一期次全额各冲一次
+        Map<String, BigDecimal> appliedByPlan = appliedByPlan(plans, true);
         Set<String> alreadyTouched = new HashSet<>();
         for (ContractReceiptApply a : appliesOf(receipt.id)) {
             alreadyTouched.add(a.planId);

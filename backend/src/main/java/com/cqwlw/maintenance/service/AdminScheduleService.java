@@ -20,6 +20,8 @@ import com.cqwlw.maintenance.mapper.WorkOrderMapper;
 import com.cqwlw.maintenance.util.JsonUtil;
 import com.cqwlw.maintenance.util.TimeUtil;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -39,6 +41,19 @@ public class AdminScheduleService {
     private final UseUnitMapper useUnitMapper;
     private final com.cqwlw.maintenance.mapper.MaintainRecordMapper recordMapper;
     private final com.cqwlw.maintenance.mapper.MessageMapper messageMapper;
+    /** 员工消息按人投递；单测未注入时回退旧全局口径。 */
+    private MessageDeliveryService messageDelivery;
+    private com.cqwlw.maintenance.config.AppProperties props;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAppProperties(com.cqwlw.maintenance.config.AppProperties props) {
+        this.props = props;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setMessageDelivery(MessageDeliveryService messageDelivery) {
+        this.messageDelivery = messageDelivery;
+    }
     private final ChecklistService checklistService;
     private final OrderNoIssuer orderNoIssuer;
     private final TenantSnapshotService tenantSnapshots;
@@ -65,6 +80,7 @@ public class AdminScheduleService {
 
     // ── 生成排班池（POST /admin/plans/generate）──
 
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> generatePlans(String dateFrom, String dateTo, String useUnitId) {
         LocalDate from = TimeUtil.parseDate(dateFrom);
         LocalDate to = TimeUtil.parseDate(dateTo);
@@ -82,8 +98,14 @@ public class AdminScheduleService {
                 skipped.add(skip(el, "未配置维保周期"));
                 continue;
             }
+            // 锁电梯行后再做重复判断：并发生成/人工派单按电梯串行，READ COMMITTED 保证看到对方已提交的工单/计划
+            Elevator locked = lockElevator(el.id);
+            if (locked != null) {
+                el = locked;
+            }
             Long active = orderMapper.selectCount(new LambdaQueryWrapper<WorkOrder>()
-                    .eq(WorkOrder::getElevatorId, el.id).ne(WorkOrder::getStatus, "DONE"));
+                    .eq(WorkOrder::getElevatorId, el.id).ne(WorkOrder::getStatus, "DONE")
+                    .last("FOR UPDATE"));
             if (active != null && active > 0) {
                 skipped.add(skip(el, "已有未完成工单"));
                 continue;
@@ -105,7 +127,8 @@ public class AdminScheduleService {
             Long dup = planMapper.selectCount(new LambdaQueryWrapper<MaintainPlan>()
                     .eq(MaintainPlan::getElevatorId, el.id)
                     .eq(MaintainPlan::getPlanDate, dueDate)
-                    .ne(MaintainPlan::getStatus, "CANCELLED"));
+                    .ne(MaintainPlan::getStatus, "CANCELLED")
+                    .last("FOR UPDATE"));
             if (dup != null && dup > 0) {
                 skipped.add(skip(el, "该到期日已存在计划"));
                 continue;
@@ -175,6 +198,7 @@ public class AdminScheduleService {
 
     // ── 指派（PUT /admin/plans/{id}/assign）──
 
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> assign(String planId, String principalId, String assistantId, String planDate) {
         MaintainPlan p = requirePlan(planId);
         if (!"UNASSIGNED".equals(p.status) && !"ASSIGNED".equals(p.status)) {
@@ -194,6 +218,14 @@ public class AdminScheduleService {
             requirePlatformId(assistant);
         }
         Elevator el = requireElevator(p.elevatorId);
+        if (props != null && props.isRegionRequired()
+                && (el.regionId == null || el.regionId.isBlank())) {
+            throw new BizException(422, "电梯未配置区域，无法人工指派；请先在电梯台账补区域");
+        }
+        Elevator locked = lockElevator(el.id);
+        if (locked != null) {
+            el = locked;
+        }
         checkElevatorFree(el);
         if (assistant == null) {
             throw new BizException(422, "所有新工单必须双人作业，请选择配合人员");
@@ -226,7 +258,8 @@ public class AdminScheduleService {
         planMapper.updateById(p);
 
         notify(el, "人工派单通知", el.displayName() + " " + o.workType + " 已排班（计划 "
-                + date + "），维保人员 " + principal.name + "，请按时扫码签到。");
+                + date + "），维保人员 " + principal.name + "，请按时扫码签到。",
+                List.of(principal.id, assistant.id));
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("planId", p.id);
@@ -346,8 +379,7 @@ public class AdminScheduleService {
                 conflicts.add(Map.of("type", "PLATFORM_ID_MISSING", "code", 1004,
                         "message", e.name + " platform_id 未同步，不可派工"));
             }
-            if (e.workEndDate != null && !e.workEndDate.isBlank()
-                    && p.planDate != null && TimeUtil.parseDate(e.workEndDate).isBefore(p.planDate)) {
+            if (certExpiredBefore(e.workEndDate, p.planDate)) {
                 conflicts.add(Map.of("type", "CERT_EXPIRED", "code", 1007,
                         "message", e.name + " 证件有效期至 " + e.workEndDate + "，早于计划日期"));
             }
@@ -375,8 +407,7 @@ public class AdminScheduleService {
             long open = orderMapper.selectCount(new LambdaQueryWrapper<WorkOrder>()
                     .eq(WorkOrder::getWorkerName, e.name).ne(WorkOrder::getStatus, "DONE"));
             boolean platformOk = notBlank(e.platformId);
-            boolean certOk = e.workEndDate == null || e.workEndDate.isBlank()
-                    || !TimeUtil.parseDate(e.workEndDate).isBefore(date);
+            boolean certOk = !certExpiredBefore(e.workEndDate, date);
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", e.id);
             m.put("name", e.name);
@@ -418,15 +449,30 @@ public class AdminScheduleService {
     }
 
     private void checkCert(Employee e, LocalDate planDate) {
-        if (e.workEndDate != null && !e.workEndDate.isBlank()
-                && TimeUtil.parseDate(e.workEndDate).isBefore(planDate)) {
+        if (certExpiredBefore(e.workEndDate, planDate)) {
             throw new BizException(1007, "配置冲突：" + e.name + " 证件有效期至 " + e.workEndDate
                     + "，早于计划日期 " + TimeUtil.formatDate(planDate));
         }
     }
 
+    /** 证件有效期非法/缺失按「无有效期」处理，避免脏数据把排班接口打成 500。 */
+    private static boolean certExpiredBefore(String workEndDate, LocalDate date) {
+        if (workEndDate == null || workEndDate.isBlank() || date == null) {
+            return false;
+        }
+        LocalDate end = TimeUtil.parseDate(workEndDate);
+        return end != null && end.isBefore(date);
+    }
+
     private void checkElevatorFree(Elevator el) {
         checkElevatorFree(el, null);
+    }
+
+    /** 与 DispatchService 同口径：锁电梯行，避免人工派单/自动派单并发各建一单。 */
+    private Elevator lockElevator(String elevatorId) {
+        // 用字符串列避免单测未初始化 MyBatis-Plus lambda 缓存
+        return elevatorMapper.selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<Elevator>()
+                .eq("id", elevatorId).last("FOR UPDATE"));
     }
 
     private void checkElevatorFree(Elevator el, String excludeOrderId) {
@@ -436,7 +482,8 @@ public class AdminScheduleService {
         if (excludeOrderId != null) {
             q.ne(WorkOrder::getId, excludeOrderId);
         }
-        Long active = orderMapper.selectCount(q);
+        // 锁定读：外层幂等事务可能已建立 REPEATABLE READ 快照，普通 count 会漏掉并发方刚提交的工单
+        Long active = orderMapper.selectCount(q.last("FOR UPDATE"));
         if (active != null && active > 0) {
             throw new BizException(1007, "配置冲突：" + el.displayName() + " 已有未完成工单，一次只派一单");
         }
@@ -456,14 +503,18 @@ public class AdminScheduleService {
         return LocalDateTime.of(p.planDate, java.time.LocalTime.MIN).withHour(9);
     }
 
-    private void notify(Elevator el, String title, String content) {
+    private void notify(Elevator el, String title, String content, List<String> employeeIds) {
         com.cqwlw.maintenance.entity.Message msg = new com.cqwlw.maintenance.entity.Message();
         msg.id = Ids.next("msg");
         msg.title = title;
         msg.content = content;
         msg.createdAt = TimeUtil.now();
         msg.readFlag = false;
-        messageMapper.insert(msg);
+        if (messageDelivery == null) {
+            messageMapper.insert(msg);
+        } else {
+            messageDelivery.sendToEmployees(msg, employeeIds);
+        }
     }
 
     private MaintainPlan requirePlan(String id) {

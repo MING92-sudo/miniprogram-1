@@ -1,6 +1,7 @@
 package com.cqwlw.maintenance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
 import com.cqwlw.maintenance.auth.PermissionService;
 import com.cqwlw.maintenance.common.BizException;
@@ -163,7 +164,6 @@ public class HandoverService {
         }
         HandoverOrder o = new HandoverOrder();
         o.id = Ids.next("ho");
-        o.handoverNo = Ids.next("ho");
         o.createdAt = TimeUtil.now();
         o.status = PENDING_INST_REVIEW;
         o.projectName = projectName.trim();
@@ -195,8 +195,18 @@ public class HandoverService {
         o.installCompleteDate = trimToNull(str(body, "installCompleteDate"));
         o.installUnitName = trimToNull(str(body, "installUnitName"));
         o.specialType = trimToNull(str(body, "specialType"));
-        orderMapper.insert(o);
-        return o;
+        for (int attempt = 1; attempt <= 5; attempt++) {
+            o.handoverNo = nextHandoverNo(attempt - 1);
+            try {
+                orderMapper.insert(o);
+                return o;
+            } catch (org.springframework.dao.DuplicateKeyException e) {
+                if (attempt == 5) {
+                    throw e;
+                }
+            }
+        }
+        throw new BizException(422, "移交单号生成失败，请重试");
     }
 
     /** 三份资料齐全后转待安装部审核。 */
@@ -367,6 +377,16 @@ public class HandoverService {
         return o;
     }
 
+    /** 移交单号：YJ-{yyyyMM}-{三位序号}；旧单保留原编号，新单按业务号生成。 */
+    private String nextHandoverNo(int offset) {
+        String prefix = "YJ-" + java.time.YearMonth.now(TimeUtil.ZONE)
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMM")) + "-";
+        Long count = orderMapper.selectCount(new LambdaQueryWrapper<HandoverOrder>()
+                .likeRight(HandoverOrder::getHandoverNo, prefix));
+        long seq = (count == null ? 0 : count) + 1 + Math.max(0, offset);
+        return prefix + String.format("%03d", seq);
+    }
+
     /** 确认后归档，并在同一事务创建电梯档案和首保工单。 */
     @Transactional(rollbackFor = Exception.class)
     public HandoverOrder confirm(String id, Map<String, Object> body, String actorEmpId) {
@@ -380,8 +400,18 @@ public class HandoverService {
         o.confirmedById = actor.id;
         o.confirmedByName = actor.name;
         o.confirmedAt = TimeUtil.now();
+        // 条件更新抢占：并发双确认只有一方能进入归档建梯
+        UpdateWrapper<HandoverOrder> archive = new UpdateWrapper<>();
+        archive.eq("id", id)
+                .eq("status", PENDING_CONFIRM)
+                .set("status", ARCHIVED)
+                .set("confirmed_by_id", o.confirmedById)
+                .set("confirmed_by_name", o.confirmedByName)
+                .set("confirmed_at", o.confirmedAt);
+        if (orderMapper.update(null, archive) != 1) {
+            throw new BizException(422, "移交单状态已变更，请刷新后重试");
+        }
         o.status = ARCHIVED;
-        orderMapper.updateById(o);
         return archive(o.id);
     }
 

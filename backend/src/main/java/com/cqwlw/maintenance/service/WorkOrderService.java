@@ -61,6 +61,13 @@ public class WorkOrderService {
     private final ElevatorMapper elevatorMapper;
     private final UseUnitMapper useUnitMapper;
     private final EmployeeMapper employeeMapper;
+    /** 员工消息按人投递；单测未注入时回退旧全局口径。 */
+    private MessageDeliveryService messageDelivery;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setMessageDelivery(MessageDeliveryService messageDelivery) {
+        this.messageDelivery = messageDelivery;
+    }
     private final CompanyMapper companyMapper;
     private final MaintainRecordMapper recordMapper;
     private final FaultMapper faultMapper;
@@ -322,6 +329,16 @@ public class WorkOrderService {
                     poolScope.and(worker -> worker.isNull(WorkOrder::getWorkerPlatformId)
                             .or().eq(WorkOrder::getWorkerPlatformId, ""));
                     poolScope.and(region -> {
+                        if (props != null && props.isRegionRequired()) {
+                            // 强校验：无区域工单不进池；员工无区域则池谓词不成立
+                            region.isNotNull(WorkOrder::getRegionId).ne(WorkOrder::getRegionId, "");
+                            if (emp.regionId != null && !emp.regionId.isBlank()) {
+                                region.eq(WorkOrder::getRegionId, emp.regionId);
+                            } else {
+                                region.apply("1 = 0");
+                            }
+                            return;
+                        }
                         region.isNull(WorkOrder::getRegionId).or().eq(WorkOrder::getRegionId, "");
                         if (emp.regionId != null && !emp.regionId.isBlank()) {
                             region.or().eq(WorkOrder::getRegionId, emp.regionId);
@@ -399,7 +416,7 @@ public class WorkOrderService {
         requireOrderInScope(o, emp, scopeService.visibleReadPlatformIds(emp));
     }
 
-    private static void requireOrderInScope(WorkOrder o, Employee emp, Set<String> ids) {
+    private void requireOrderInScope(WorkOrder o, Employee emp, Set<String> ids) {
         if (ids == null || in(ids, o.workerPlatformId) || in(ids, o.assistantPlatformId)
                 || (!ids.isEmpty() && poolVisible(o, emp))) {
             return;
@@ -412,12 +429,15 @@ public class WorkOrderService {
         return platformId != null && ids.contains(platformId);
     }
 
-    private static boolean poolVisible(WorkOrder o, Employee emp) {
+    private boolean poolVisible(WorkOrder o, Employee emp) {
         if (o.workerPlatformId != null && !o.workerPlatformId.isBlank()) {
             return false; // 已认领：维持 worker/assistant 命中判断
         }
         if (emp.platformId == null || emp.platformId.isBlank()) {
             return false;
+        }
+        if (props != null && props.isRegionRequired() && (o.regionId == null || o.regionId.isBlank())) {
+            return false; // 强校验：无区域工单不进池，只允许管理端处理
         }
         return o.regionId == null || o.regionId.isBlank() || o.regionId.equals(emp.regionId);
     }
@@ -790,6 +810,19 @@ public class WorkOrderService {
         return items;
     }
 
+    /** 必拍门禁以「能解析出可访问 URL」为准；仅凭 photoFileIds 非空不足以证明有现场照片。 */
+    private boolean hasResolvedPhoto(Map<String, Object> item) {
+        for (Object id : asList(item.get("photoFileIds"))) {
+            String url = fileStorage.urlOf(String.valueOf(id));
+            if (url != null && !url.isEmpty()) {
+                return true;
+            }
+        }
+        return asList(item.get("photos")).stream()
+                .map(String::valueOf)
+                .anyMatch(WorkOrderService::isHttpUrl);
+    }
+
     private void persistChecklist(WorkOrder o) {
         LambdaUpdateWrapper<WorkOrder> update = new LambdaUpdateWrapper<>();
         update.eq(WorkOrder::getId, o.id).set(WorkOrder::getChecklistJson, o.checklistJson);
@@ -814,6 +847,9 @@ public class WorkOrderService {
     public Map<String, Object> submitItem(String orderId, String itemId, Map<String, Object> body, String empId) {
         WorkOrder o = findOr404(orderId);
         requireOrderScope(o, empId);
+        if (!"PENDING".equals(o.status) && !"PROCESSING".equals(o.status)) {
+            throw new BizException(1003, "工单已结束，清单不可修改");
+        }
         String result = str(body.get("result"));
         if (!"NORMAL".equals(result) && !"ABNORMAL".equals(result) && !"NA".equals(result)) {
             throw new BizException(422, "检查结果非法：须为 NORMAL、ABNORMAL 或 NA");
@@ -826,7 +862,14 @@ public class WorkOrderService {
         if ("NA".equals(result) && isBlank(str(body.get("skipReason")))) {
             throw new BizException(422, "「" + name + "」标记不适用时必须填写跳过原因（TSG 注 A-1）");
         }
-        boolean hasPhoto = asList(body.get("photoFileIds")).size() > 0 || asList(body.get("photoUrls")).size() > 0;
+        List<String> submittedPhotoIds = asList(body.get("photoFileIds")).stream()
+                .map(String::valueOf).toList();
+        // 只认可解析到真实文件记录的 fileId：伪造一个不存在的 ID 不能充当现场照片
+        List<String> resolvedPhotoUrls = submittedPhotoIds.stream()
+                .map(fileStorage::urlOf)
+                .filter(s -> s != null && !s.isEmpty())
+                .collect(Collectors.toList());
+        boolean hasPhoto = !resolvedPhotoUrls.isEmpty();
         if ("ABNORMAL".equals(result) && isBlank(str(body.get("abnormalDesc")))) {
             throw new BizException(422, "「" + name + "」为异常时必须填写异常描述");
         }
@@ -854,12 +897,8 @@ public class WorkOrderService {
         item.put("skipReason", strOrEmpty(body.get("skipReason")));
         item.put("problemCode", strOrEmpty(body.get("problemCode")));
         // 照片落档以 photoFileIds 解析出的可访问 URL 为准，不落本地临时路径（wxfile://、http://tmp/），否则照片只在拍照设备可见、其他设备/管理端乱图
-        List<String> photoUrls = asList(body.get("photoFileIds")).stream()
-                .map(id -> fileStorage.urlOf(String.valueOf(id)))
-                .filter(s -> !s.isEmpty())
-                .collect(Collectors.toList());
-        item.put("photos", photoUrls);
-        item.put("photoFileIds", body.get("photoFileIds") == null ? new ArrayList<>() : body.get("photoFileIds"));
+        item.put("photos", resolvedPhotoUrls);
+        item.put("photoFileIds", submittedPhotoIds);
         String recordedAt = str(body.get("recordedAt"));
         item.put("recordedAt", recordedAt == null || recordedAt.isEmpty()
                 ? TimeUtil.format(TimeUtil.now()) : recordedAt);
@@ -871,6 +910,9 @@ public class WorkOrderService {
     public Map<String, Object> runThisTime(String orderId, String itemId, String empId) {
         WorkOrder o = findOr404(orderId);
         requireOrderScope(o, empId);
+        if (!"PENDING".equals(o.status) && !"PROCESSING".equals(o.status)) {
+            throw new BizException(1003, "工单已结束，清单不可修改");
+        }
         List<Map<String, Object>> items = items(o);
         Map<String, Object> item = items.stream()
                 .filter(i -> itemId.equals(i.get("id"))).findFirst()
@@ -924,7 +966,7 @@ public class WorkOrderService {
         List<Map<String, Object>> noPhotoRequired = mustRun.stream().filter(i ->
                 (Boolean.TRUE.equals(i.get("photoRequired")) || MandatoryPhoto.isMandatory(i.get("name")))
                         && i.get("result") != null && !"NA".equals(String.valueOf(i.get("result")))
-                        && asList(i.get("photoFileIds")).isEmpty() && asList(i.get("photos")).isEmpty()
+                        && !hasResolvedPhoto(i)
         ).collect(Collectors.toList());
         if (!noPhotoRequired.isEmpty()) {
             throw new BizException(422, "「" + noPhotoRequired.get(0).get("name")
@@ -1105,6 +1147,17 @@ public class WorkOrderService {
                         props.getPublicBaseUrl(), r.id, r.shareToken));
     }
 
+    /** 无发起人时通知安装部全体（主管/项目负责人/资料员/安装员）。 */
+    private List<String> installTargets() {
+        return employeeMapper.selectList(null).stream()
+                .filter(e -> !Boolean.FALSE.equals(e.enabled))
+                .filter(e -> {
+                    String c = com.cqwlw.maintenance.auth.RoleCatalog.canonical(e.role);
+                    return c != null && (c.startsWith("INST") || "INSTALLER".equals(c));
+                })
+                .map(e -> e.id).toList();
+    }
+
     /** 回写失败只记录日志，不回滚签退。 */
     private void writeBackHandoverIssue(WorkOrder o) {
         try {
@@ -1122,7 +1175,13 @@ public class WorkOrderService {
                     + nz(ho.initiatorName) + "）跟进处理。";
             msg.createdAt = TimeUtil.now();
             msg.readFlag = false;
-            messageMapper.insert(msg);
+            if (messageDelivery == null) {
+                messageMapper.insert(msg);
+            } else {
+                List<String> targets = ho.initiatorId == null || ho.initiatorId.isBlank()
+                        ? installTargets() : List.of(ho.initiatorId);
+                messageDelivery.sendToEmployees(msg, targets);
+            }
         } catch (Exception e) {
             log.warn("首保签退回写遗留问题失败（不阻断签退）：{}", e.getMessage());
         }

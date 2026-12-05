@@ -24,9 +24,22 @@ import java.util.Map;
 public class ContractController {
 
     private final ContractService contractService;
+    /** 写接口幂等（setter 注入，保持既有构造器签名）。 */
+    private com.cqwlw.maintenance.service.IdempotencyService idempotencyService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setIdempotencyService(com.cqwlw.maintenance.service.IdempotencyService idempotencyService) {
+        this.idempotencyService = idempotencyService;
+    }
 
     public ContractController(ContractService contractService) {
         this.contractService = contractService;
+    }
+
+    private <T> T idempotent(HttpServletRequest request, Object body, java.util.function.Supplier<T> action) {
+        String key = request.getHeader("X-Idempotency-Key");
+        return idempotencyService == null ? action.get()
+                : idempotencyService.executeDb(key, body, request, action);
     }
 
     @RequirePerm(value = PermissionMatrix.CONTRACT_VIEW, access = RequirePerm.Access.READ)
@@ -41,7 +54,33 @@ public class ContractController {
     @PostMapping("/contracts")
     public ApiResponse<MaintenanceContract> create(@RequestBody(required = false) Map<String, Object> body,
                                                    HttpServletRequest request) {
-        return ApiResponse.ok(contractService.create(body));
+        return ApiResponse.ok(idempotent(request, body, () -> contractService.create(body)));
+    }
+
+    /** 存量合同补挂项目。 */
+    @RequirePerm(PermissionMatrix.CONTRACT_EDIT)
+    @PostMapping("/contracts/{id}/attach-project")
+    public ApiResponse<Map<String, Object>> attachProject(@PathVariable String id,
+                                                          @RequestBody(required = false) Map<String, Object> body,
+                                                          HttpServletRequest request) {
+        Map<String, Object> b = body == null ? Map.of() : body;
+        idempotent(request, b, () -> contractService.attachProject(id,
+                b.get("projectId") == null ? "" : String.valueOf(b.get("projectId")), actor(request)));
+        return ApiResponse.ok(maskedView(id, request));
+    }
+
+    /** 存量合同设置覆盖电梯（整体替换）。 */
+    @RequirePerm(PermissionMatrix.CONTRACT_EDIT)
+    @PostMapping("/contracts/{id}/cover-elevators")
+    public ApiResponse<Map<String, Object>> coverElevators(@PathVariable String id,
+                                                           @RequestBody(required = false) Map<String, Object> body,
+                                                           HttpServletRequest request) {
+        Map<String, Object> b = body == null ? Map.of() : body;
+        Object raw = b.get("elevatorIds");
+        java.util.List<String> ids = raw instanceof java.util.List<?> list
+                ? list.stream().map(String::valueOf).toList() : java.util.List.of();
+        return ApiResponse.ok(idempotent(request, b,
+                () -> contractService.coverElevators(id, ids, actor(request))));
     }
 
     @RequirePerm(PermissionMatrix.CONTRACT_EDIT)
@@ -49,7 +88,7 @@ public class ContractController {
     public ApiResponse<Map<String, Object>> terminate(@PathVariable String id,
                                                       @RequestBody(required = false) Map<String, Object> body,
                                                       HttpServletRequest request) {
-        contractService.terminate(id, body, actor(request));
+        idempotent(request, body, () -> contractService.terminate(id, body, actor(request)));
         return ApiResponse.ok(maskedView(id, request));
     }
 
@@ -58,7 +97,8 @@ public class ContractController {
     public ApiResponse<Map<String, Object>> renew(@PathVariable String id,
                                                   @RequestBody(required = false) Map<String, Object> body,
                                                   HttpServletRequest request) {
-        MaintenanceContract created = contractService.renew(id, body, actor(request));
+        MaintenanceContract created = idempotent(request, body,
+                () -> contractService.renew(id, body, actor(request)));
         return ApiResponse.ok(maskedView(created.id, request));
     }
 
@@ -67,7 +107,8 @@ public class ContractController {
     public ApiResponse<Map<String, Object>> update(@PathVariable String id,
                                                    @RequestBody(required = false) Map<String, Object> body,
                                                    HttpServletRequest request) {
-        Map<String, Object> result = contractService.update(id, body, actor(request));
+        Map<String, Object> result = new java.util.LinkedHashMap<>(idempotent(request, body,
+                () -> contractService.update(id, body, actor(request))));
         result.put("contract", maskedView(id, request));
         return ApiResponse.ok(result);
     }

@@ -137,7 +137,9 @@ public class WorkOrderController {
     @PostMapping("/work-orders/{id}/checklist/{itemId}/run-this-time")
     public ApiResponse<Map<String, Object>> runThisTime(@PathVariable String id, @PathVariable String itemId,
                                                         HttpServletRequest request) {
-        return ApiResponse.ok(workOrderService.runThisTime(id, itemId, empId(request)));
+        String idemKey = request.getHeader("X-Idempotency-Key");
+        return ApiResponse.ok(idempotencyService.executeDb(idemKey, Map.of(), request,
+                () -> workOrderService.runThisTime(id, itemId, empId(request))));
     }
 
     @PostMapping("/work-orders/{id}/checkout")

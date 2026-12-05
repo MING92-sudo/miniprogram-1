@@ -27,7 +27,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
-/** 维保记录详情与 PDF 导出，均需 console:read。 */
+/** 维保记录详情（record:view）与 PDF 导出（record:export）；数据范围由 EmployeeScopeService 判定。 */
 @RestController
 public class AdminRecordController {
 

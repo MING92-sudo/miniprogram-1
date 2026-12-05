@@ -19,6 +19,7 @@ import com.cqwlw.maintenance.mapper.ElevatorMapper;
 import com.cqwlw.maintenance.mapper.MaintenanceContractMapper;
 import com.cqwlw.maintenance.util.TimeUtil;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -163,7 +164,7 @@ public class ContractService {
         return row;
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public MaintenanceContract create(Map<String, Object> body) {
         String projectId = str(body, "projectId");
         boolean projectIdFromBody = projectId != null && !projectId.isBlank();
@@ -181,6 +182,11 @@ public class ContractService {
             }
             if (project.useUnitId == null || project.useUnitId.isBlank()) {
                 throw new BizException(422, "项目未绑定使用单位");
+            }
+            // 按项目行串行化：并发建档/续签时“无生效合同”检查与插入之间不能有窗口
+            BizProject locked = lockProject(project.id);
+            if (locked != null) {
+                project = locked;
             }
         } else {
             project = resolveProjectFromContractBody(body);
@@ -220,7 +226,8 @@ public class ContractService {
                 new LambdaQueryWrapper<MaintenanceContract>()
                         .eq(MaintenanceContract::getProjectId, projectId.trim())
                         .eq(MaintenanceContract::getStatus, "ACTIVE")
-                        .ge(MaintenanceContract::getEndDate, today));
+                        .ge(MaintenanceContract::getEndDate, today)
+                        .last("FOR UPDATE"));
         if (active != null && active > 0) {
             throw new BizException(422, "项目已有生效合同");
         }
@@ -364,6 +371,118 @@ public class ContractService {
         }
         for (ContractElevator link : links) {
             if (activeIds.contains(link.contractId)) {
+                throw new BizException(422, "电梯已有生效合同");
+            }
+        }
+    }
+
+    /** 存量合同补挂项目：项目/使用单位/其他生效合同校验后回写项目指针。 */
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public MaintenanceContract attachProject(String id, String projectId, String operatorId) {
+        MaintenanceContract c = get(id);
+        if ("TERMINATED".equals(c.status)) {
+            throw new BizException(422, "合同已终止，不能挂项目");
+        }
+        if (projectId == null || projectId.isBlank()) {
+            throw new BizException(422, "请选择项目");
+        }
+        if (projectMapper == null) {
+            throw new BizException(422, "项目信息不可用");
+        }
+        BizProject project = projectMapper.selectById(projectId.trim());
+        if (project == null) {
+            throw new BizException(422, "项目不存在");
+        }
+        if (c.useUnitId != null && !c.useUnitId.isBlank()
+                && !c.useUnitId.equals(project.useUnitId)) {
+            throw new BizException(422, "合同使用单位与项目不一致");
+        }
+        BizProject locked = lockProject(project.id);
+        if (locked != null) {
+            project = locked;
+        }
+        LocalDate today = LocalDate.now(TimeUtil.ZONE);
+        Long otherActive = contractMapper.selectCount(new LambdaQueryWrapper<MaintenanceContract>()
+                .eq(MaintenanceContract::getProjectId, project.id)
+                .eq(MaintenanceContract::getStatus, "ACTIVE")
+                .ge(MaintenanceContract::getEndDate, today)
+                .ne(MaintenanceContract::getId, id)
+                .last("FOR UPDATE"));
+        if (otherActive != null && otherActive > 0) {
+            throw new BizException(422, "项目已有其他生效合同");
+        }
+        List<ContractElevator> links = contractElevatorMapper.selectList(
+                new LambdaQueryWrapper<ContractElevator>().eq(ContractElevator::getContractId, id));
+        List<String> elevatorIds = links == null ? List.of()
+                : links.stream().map(l -> l.elevatorId).toList();
+        requireProjectElevators(elevatorIds, project);
+
+        c.projectId = project.id;
+        c.updatedAt = TimeUtil.now();
+        contractMapper.updateById(c);
+        if (project.contractId == null || project.contractId.isBlank()) {
+            project.contractId = c.id;
+            project.contractEndDate = c.endDate == null ? null : c.endDate.toString();
+            projectMapper.updateById(project);
+        }
+        audit(operatorId, "CONTRACT_ATTACH_PROJECT", id, "SUCCESS", "projectId:" + project.id);
+        return c;
+    }
+
+    /** 存量合同覆盖电梯：先校验归属与生效合同占用，再整体替换关联。 */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> coverElevators(String id, List<String> elevatorIds, String operatorId) {
+        MaintenanceContract c = get(id);
+        if (c.projectId == null || c.projectId.isBlank()) {
+            throw new BizException(422, "合同未挂项目，不能设置覆盖电梯");
+        }
+        BizProject project = projectMapper == null ? null : projectMapper.selectById(c.projectId);
+        if (project == null) {
+            throw new BizException(422, "项目不存在");
+        }
+        List<String> ids = elevatorIds == null ? List.of() : elevatorIds.stream()
+                .filter(Objects::nonNull).map(String::trim).filter(s -> !s.isEmpty()).distinct().toList();
+        requireProjectElevators(ids, project);
+        requireElevatorsNotInOtherActiveContract(ids, id);
+
+        contractElevatorMapper.delete(new LambdaQueryWrapper<ContractElevator>()
+                .eq(ContractElevator::getContractId, id));
+        List<ContractElevator> saved = new ArrayList<>();
+        for (String elevatorId : ids) {
+            ContractElevator link = new ContractElevator();
+            link.id = Ids.next("ce");
+            link.contractId = id;
+            link.elevatorId = elevatorId;
+            contractElevatorMapper.insert(link);
+            saved.add(link);
+        }
+        backfillElevatorProject(ids, project);
+        audit(operatorId, "CONTRACT_COVER_ELEVATORS", id, "SUCCESS", "elevators:" + ids);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("contractId", id);
+        out.put("elevators", saved);
+        return out;
+    }
+
+    private void requireElevatorsNotInOtherActiveContract(List<String> elevatorIds, String ownContractId) {
+        if (elevatorIds == null || elevatorIds.isEmpty()) {
+            return;
+        }
+        List<ContractElevator> links = contractElevatorMapper.selectList(
+                new LambdaQueryWrapper<ContractElevator>()
+                        .in(ContractElevator::getElevatorId, elevatorIds)
+                        .ne(ContractElevator::getContractId, ownContractId));
+        if (links == null || links.isEmpty()) {
+            return;
+        }
+        List<String> contractIds = links.stream().map(l -> l.contractId)
+                .filter(Objects::nonNull).distinct().toList();
+        if (contractIds.isEmpty()) {
+            return;
+        }
+        LocalDate today = LocalDate.now(TimeUtil.ZONE);
+        for (MaintenanceContract other : contractMapper.selectBatchIds(contractIds)) {
+            if ("ACTIVE".equals(other.status) && other.endDate != null && !other.endDate.isBefore(today)) {
                 throw new BizException(422, "电梯已有生效合同");
             }
         }
@@ -533,7 +652,7 @@ public class ContractService {
         return c;
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public MaintenanceContract renew(String id, Map<String, Object> body, String operatorId) {
         MaintenanceContract old = get(id);
         if ("TERMINATED".equals(old.status)) {
@@ -549,8 +668,22 @@ public class ContractService {
         if (project == null) {
             throw new BizException(422, "项目不存在");
         }
+        BizProject locked = lockProject(project.id);
+        if (locked != null) {
+            project = locked;
+        }
         if (project.contractId != null && !project.contractId.isBlank() && !id.equals(project.contractId)) {
             throw new BizException(422, "请先处理项目当前合同");
+        }
+        LocalDate todayForActive = LocalDate.now(TimeUtil.ZONE);
+        Long otherActive = contractMapper.selectCount(new LambdaQueryWrapper<MaintenanceContract>()
+                .eq(MaintenanceContract::getProjectId, old.projectId)
+                .eq(MaintenanceContract::getStatus, "ACTIVE")
+                .ge(MaintenanceContract::getEndDate, todayForActive)
+                .ne(MaintenanceContract::getId, id)
+                .last("FOR UPDATE"));
+        if (otherActive != null && otherActive > 0) {
+            throw new BizException(422, "项目已有其他生效合同");
         }
         Map<String, Object> b = body == null ? new HashMap<>() : body;
         LocalDate today = LocalDate.now(TimeUtil.ZONE);
@@ -600,6 +733,15 @@ public class ContractService {
         projectMapper.updateById(project);
         audit(operatorId, "CONTRACT_RENEW", created.id, "SUCCESS", "oldContractId:" + id);
         return created;
+    }
+
+    /** 锁项目行：并发建档/续签按项目串行化；单测无 DB 时返回 null，调用方回退已读实体。 */
+    private BizProject lockProject(String projectId) {
+        if (projectMapper == null || projectId == null || projectId.isBlank()) {
+            return null;
+        }
+        return projectMapper.selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<BizProject>()
+                .eq("id", projectId).last("FOR UPDATE"));
     }
 
     /** 合同号：WB-{yyyyMM}-{三位顺序号}；唯一键冲突时重新取号重试。 */

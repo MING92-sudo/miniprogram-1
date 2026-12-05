@@ -99,8 +99,14 @@ public class RecordLifecycleService {
             throw new BizException(422, "记录不在待复核状态");
         }
         if (pass) {
+            LambdaUpdateWrapper<MaintainRecord> passed = new LambdaUpdateWrapper<>();
+            passed.eq(MaintainRecord::getId, r.id)
+                    .eq(MaintainRecord::getLifecycleStatus, "PENDING_REVIEW")
+                    .set(MaintainRecord::getLifecycleStatus, "PENDING_CLIENT_SIGN");
+            if (recordMapper.update(null, passed) != 1) {
+                throw new BizException(422, "记录状态已变更，请刷新后重试");
+            }
             r.lifecycleStatus = "PENDING_CLIENT_SIGN";
-            recordMapper.updateById(r);
         } else {
             if (reason == null || reason.trim().isEmpty()) {
                 throw new BizException(422, "退回原因必填");

@@ -22,7 +22,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -50,10 +49,17 @@ public class ContractBillingReminderSchedule {
     private final MessageMapper messageMapper;
     private final BizProjectMapper projectMapper;
     private BillingSubscribePushService subscribePushService;
+    /** 提醒与站内消息必须同事务：消息写入失败时不能留下当日 dedupe 记录导致静默丢一天。 */
+    private org.springframework.transaction.support.TransactionTemplate transactions;
 
     @Autowired(required = false)
     public void setSubscribePushService(BillingSubscribePushService subscribePushService) {
         this.subscribePushService = subscribePushService;
+    }
+
+    @Autowired(required = false)
+    public void setTransactions(org.springframework.transaction.support.TransactionTemplate transactions) {
+        this.transactions = transactions;
     }
 
     @Value("${app.billing-remind-days:7}")
@@ -80,7 +86,9 @@ public class ContractBillingReminderSchedule {
     /** 每日 09:05；zone 必须显式指定（同派单/签字提醒的容器 UTC 教训）。 */
     @Scheduled(cron = "0 5 9 * * ?", zone = "Asia/Shanghai")
     public void sweep() {
-        List<PendingPush> pushes = sweepOnceCollect();
+        List<PendingPush> pushes = transactions == null
+                ? sweepOnceCollect()
+                : transactions.execute(status -> sweepOnceCollect());
         int sent = 0;
         for (PendingPush p : pushes) {
             if (subscribePushService == null) {
@@ -99,9 +107,10 @@ public class ContractBillingReminderSchedule {
         }
     }
 
-    @Transactional(rollbackFor = Exception.class)
     public int sweepOnce() {
-        return sweepOnceCollect().size();
+        return transactions == null
+                ? sweepOnceCollect().size()
+                : transactions.execute(status -> sweepOnceCollect().size());
     }
 
     /** 落提醒与站内消息，返回待推送任务；微信调用由 sweep() 在事务外执行。 */

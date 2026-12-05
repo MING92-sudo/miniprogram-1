@@ -90,7 +90,7 @@ public class HandoverController {
     public ApiResponse<HandoverOrder> submitDocs(@PathVariable String id,
                                                  @RequestBody(required = false) Map<String, Object> body,
                                                  HttpServletRequest req) {
-        return ApiResponse.ok(handoverService.submitDocs(id, body));
+        return ApiResponse.ok(idem(req, body, () -> handoverService.submitDocs(id, body)));
     }
 
     /** 维保部经理分配接收工程师 */
@@ -99,7 +99,7 @@ public class HandoverController {
     public ApiResponse<HandoverOrder> assignReceiver(@PathVariable String id,
                                                      @RequestBody(required = false) Map<String, Object> body,
                                                      HttpServletRequest req) {
-        return ApiResponse.ok(handoverService.assignReceiver(id, body));
+        return ApiResponse.ok(idem(req, body, () -> handoverService.assignReceiver(id, body)));
     }
 
     /** 兼容入口：与 checklist/submit 共用 74 项查验校验。 */
@@ -108,7 +108,7 @@ public class HandoverController {
     public ApiResponse<HandoverOrder> submitInspect(@PathVariable String id,
                                                     @RequestBody(required = false) Map<String, Object> body,
                                                     HttpServletRequest req) {
-        return ApiResponse.ok(handoverService.submitInspect(id, body));
+        return ApiResponse.ok(idem(req, body, () -> handoverService.submitInspect(id, body)));
     }
 
     /** 安装部上传整改前后照片 */
@@ -117,7 +117,7 @@ public class HandoverController {
     public ApiResponse<HandoverOrder> submitRectify(@PathVariable String id,
                                                     @RequestBody(required = false) Map<String, Object> body,
                                                     HttpServletRequest req) {
-        return ApiResponse.ok(handoverService.submitRectify(id, body));
+        return ApiResponse.ok(idem(req, body, () -> handoverService.submitRectify(id, body)));
     }
 
     /** 复验（通过回待确认） */
@@ -126,7 +126,7 @@ public class HandoverController {
     public ApiResponse<HandoverOrder> recheckRectify(@PathVariable String id,
                                                      @RequestBody(required = false) Map<String, Object> body,
                                                      HttpServletRequest req) {
-        return ApiResponse.ok(handoverService.recheckRectify(id, body));
+        return ApiResponse.ok(idem(req, body, () -> handoverService.recheckRectify(id, body)));
     }
 
     /** 确认后归档。 */
@@ -135,7 +135,7 @@ public class HandoverController {
     public ApiResponse<HandoverOrder> confirm(@PathVariable String id,
                                               @RequestBody(required = false) Map<String, Object> body,
                                               HttpServletRequest req) {
-        return ApiResponse.ok(handoverService.confirm(id, body, empId(req)));
+        return ApiResponse.ok(idem(req, body, () -> handoverService.confirm(id, body, empId(req))));
     }
 
     /** 仅节点授权角色可签字。 */
@@ -143,7 +143,7 @@ public class HandoverController {
     public ApiResponse<HandoverSign> sign(@PathVariable String id,
                                           @RequestBody(required = false) Map<String, Object> body,
                                           HttpServletRequest request) {
-        return ApiResponse.ok(handoverService.signNode(id, body, empId(request)));
+        return ApiResponse.ok(idem(request, body, () -> handoverService.signNode(id, body, empId(request))));
     }
 
     @RequirePerm(value = PermissionMatrix.HANDOVER_REVIEW, access = RequirePerm.Access.WRITE)
@@ -151,7 +151,7 @@ public class HandoverController {
     public ApiResponse<HandoverOrder> review(@PathVariable String id,
                                              @RequestBody(required = false) Map<String, Object> body,
                                              HttpServletRequest request) {
-        return ApiResponse.ok(handoverService.review(id, body, empId(request)));
+        return ApiResponse.ok(idem(request, body, () -> handoverService.review(id, body, empId(request))));
     }
 
     @RequirePerm(value = PermissionMatrix.HANDOVER_VOID, access = RequirePerm.Access.WRITE)
@@ -159,7 +159,13 @@ public class HandoverController {
     public ApiResponse<HandoverOrder> voidHandover(@PathVariable String id,
                                                    @RequestBody(required = false) Map<String, Object> body,
                                                    HttpServletRequest request) {
-        return ApiResponse.ok(handoverService.voidHandover(id, body, empId(request)));
+        return ApiResponse.ok(idem(request, body, () -> handoverService.voidHandover(id, body, empId(request))));
+    }
+
+    /** 写端点统一幂等：同一 X-Idempotency-Key 重放返回首次结果，避免双击/网络重试重复执行。 */
+    private <T> T idem(HttpServletRequest req, Object body, java.util.function.Supplier<T> action) {
+        String key = req.getHeader("X-Idempotency-Key");
+        return idempotencyService == null ? action.get() : idempotencyService.executeDb(key, body, req, action);
     }
 
     private String empId(HttpServletRequest request) {
