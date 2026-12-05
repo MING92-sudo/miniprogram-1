@@ -18,18 +18,30 @@ const BASE = {
   minWorkDurationMinutes: 30
 }
 
+// 运行环境版本：release 必须强制生产地址，避免忘记改 ENV 就上传正式包。
+function envVersion() {
+  try {
+    return wx.getAccountInfoSync().miniProgram.envVersion
+  } catch (e) {
+    return ''
+  }
+}
+
 // 非 release 包可从本地 storage 覆盖环境配置，避免为切 mock/本地后端改源码；生产忽略覆盖。
 function localOverride() {
+  if (envVersion() === 'release') return {}
   try {
-    const version = wx.getAccountInfoSync().miniProgram.envVersion
-    if (version === 'release') return {}
     return wx.getStorageSync('em_config_override') || {}
   } catch (e) {
     return {}
   }
 }
 
-const override = localOverride()
-const config = Object.assign({}, BASE, override)
+const base = Object.assign({}, BASE)
+if (envVersion() === 'release') {
+  base.env = 'prod'
+  base.apiBaseUrl = API_BASE_URL.prod
+}
+const config = Object.assign({}, base, localOverride())
 
 module.exports = config

@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.cqwlw.maintenance.common.ApiResponse;
 import com.cqwlw.maintenance.common.Ids;
 import com.cqwlw.maintenance.common.BizException;
+import com.cqwlw.maintenance.config.AppProperties;
 import com.cqwlw.maintenance.entity.ClientAccount;
 import com.cqwlw.maintenance.entity.Employee;
 import com.cqwlw.maintenance.mapper.EmployeeMapper;
@@ -45,8 +46,21 @@ public class AuthController {
     private com.cqwlw.maintenance.service.ClientAccountService clientAccountService;
     /** 权限判定源（setter 注入：保持既有构造器签名，不波及已有测试） */
     private PermissionService permissionService;
+    /** 权限目录（管理端登录白名单读 sys_role.admin_console）；测试未注入时回退静态目录。 */
+    private PermissionCatalogService permissionCatalog;
     /** 登录/重置密码限流（setter 注入，保持既有构造器签名；默认实例与 yml 默认值一致） */
     private LoginRateLimiter loginRateLimiter = new LoginRateLimiter(60, 5, 600, System::currentTimeMillis);
+    /** 仅用于决定是否信任 X-Forwarded-For；缺省 false（直连公网时防止伪造绕过限流）。 */
+    private AppProperties appProperties;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAppProperties(AppProperties appProperties) {
+        this.appProperties = appProperties;
+    }
+
+    private String clientIp(HttpServletRequest request) {
+        return ClientIp.of(request, appProperties != null && appProperties.isTrustForwardedHeaders());
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setLoginRateLimiter(LoginRateLimiter loginRateLimiter) {
@@ -66,6 +80,11 @@ public class AuthController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setPermissionService(PermissionService permissionService) {
         this.permissionService = permissionService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPermissionCatalog(PermissionCatalogService permissionCatalog) {
+        this.permissionCatalog = permissionCatalog;
     }
 
     /** 客户令牌的 subject 是 client_account.id，不在员工目录里——这条路径不得回落到 employeeMapper，否则会返回 401 让前端清登录态（BUG-1 的成因）。 */
@@ -99,7 +118,7 @@ public class AuthController {
         }
         boolean adminConsole = "admin".equals(String.valueOf(body.get("client")));
 
-        String ip = ClientIp.of(request);
+        String ip = clientIp(request);
         loginRateLimiter.checkOrThrow("login", ip, account);
         try {
             Map<String, Object> result = doLogin(account, password, adminConsole);
@@ -124,8 +143,8 @@ public class AuthController {
             if (Boolean.FALSE.equals(user.enabled)) {
                 throw new BizException(403, "账号已停用，请联系系统管理员");
             }
-            // 管理端会话白名单：client=admin 仅 ADMIN/SYS_ADMIN/PLATFORM_ADMIN；
-            if (adminConsole && !AdminRoles.canUseAdminConsole(user.role)) {
+            // 管理端会话白名单：以 sys_role.admin_console 为准（多角色任一允许即可）
+            if (adminConsole && !adminConsoleAllowed(user)) {
                 throw new BizException(403, "该账号无管理端权限，请使用小程序登录");
             }
             return loginResult(user, null, adminConsole ? "admin" : "mp");
@@ -178,7 +197,27 @@ public class AuthController {
 
     /** 微信一键登录（唯一入口）：员工 openid 命中即员工；否则按客户账号 openid 校验。 */
     @PostMapping("/auth/wx-login")
-    public ApiResponse<Map<String, Object>> wxLogin(@RequestBody Map<String, Object> body) {
+    public ApiResponse<Map<String, Object>> wxLogin(@RequestBody Map<String, Object> body,
+                                                    HttpServletRequest request) {
+        // 公开端点：先限流再消耗 WX_APPSECRET 的 jscode2session 配额
+        String ip = clientIp(request);
+        loginRateLimiter.checkOrThrow("wx-login", ip, "");
+        try {
+            Map<String, Object> result = doWxLogin(body);
+            loginRateLimiter.onSuccess("wx-login", ip, "");
+            return ApiResponse.ok(result);
+        } catch (BizException e) {
+            loginRateLimiter.onFailure("wx-login", ip, "");
+            throw e;
+        }
+    }
+
+    /** 兼容既有单测/内部调用的无请求重载（限流仅在有真实请求时启用）。 */
+    public ApiResponse<Map<String, Object>> wxLogin(Map<String, Object> body) {
+        return ApiResponse.ok(doWxLogin(body));
+    }
+
+    private Map<String, Object> doWxLogin(Map<String, Object> body) {
         String openid = wxAuthService.openidFromCode(text(body.get("code")));
         Employee user = employeeMapper.selectOne(new LambdaQueryWrapper<Employee>()
                 .eq(Employee::getOpenid, openid).last("LIMIT 1"));
@@ -186,13 +225,30 @@ public class AuthController {
             if (Boolean.FALSE.equals(user.enabled)) {
                 throw new BizException(403, "账号已停用，请联系系统管理员");
             }
-            return ApiResponse.ok(loginResult(user, null, "mp"));
+            return loginResult(user, null, "mp");
         }
         if (clientLoginService.hasAnyAccountByOpenid(openid)) {
-            return ApiResponse.ok(clientLoginService.loginByOpenid(openid));
+            return clientLoginService.loginByOpenid(openid);
         }
         // 422 而非 401：前端 request.js 对 401 会清登录态，一键登录入口若在已登录页面调用会误登出
         throw new BizException(422, "该微信尚未绑定账号，请先用账号密码登录并绑定微信");
+    }
+
+    /** 管理端白名单：读 sys_role.admin_console；目录未加载时回退静态目录。 */
+    private boolean adminConsoleAllowed(Employee user) {
+        java.util.Set<String> roles = userRoleService.canonicalRolesOf(user.id, user.role);
+        if (roles.isEmpty()) {
+            roles = java.util.Set.of(user.role == null ? "" : user.role);
+        }
+        for (String role : roles) {
+            boolean allowed = permissionCatalog == null
+                    ? AdminRoles.canUseAdminConsole(role)
+                    : permissionCatalog.canUseAdminConsole(role);
+            if (allowed) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 生效角色集全为客户角色 → 客户主体（RoleCatalog 口径，与登录响应 principalType 同源） */
@@ -243,7 +299,7 @@ public class AuthController {
     @Transactional
     public ApiResponse<Map<String, Object>> resetPasswordByWechat(@RequestBody Map<String, Object> body,
                                                                   HttpServletRequest request) {
-        String ip = ClientIp.of(request);
+        String ip = clientIp(request);
         String openid = wxAuthService.openidFromCode(text(body.get("code")));
         loginRateLimiter.checkOrThrow("reset-password", ip, openid == null ? "" : openid);
         try {

@@ -96,12 +96,21 @@ public class FileStorageService {
         }
     }
 
+    /** 普通附件（照片/合同/凭证）业务上限；Spring multipart 20MB 仅作框架兜底。 */
+    public static final long MAX_UPLOAD_BYTES = 10L * 1024 * 1024;
+
     /** 上传并落库，返回 { fileId, url }（前端 uploadImage 契约） */
     public AppFile store(MultipartFile file, String schemeHost) throws IOException {
+        if (file.getSize() > MAX_UPLOAD_BYTES) {
+            throw new BizException(422, "文件不得超过 10MB");
+        }
         return storeBytes(file.getBytes(), file.getOriginalFilename(), file.getContentType(), schemeHost);
     }
 
     public AppFile storeBytes(byte[] bytes, String originalFilename, String contentType, String schemeHost) {
+        if (bytes != null && bytes.length > MAX_UPLOAD_BYTES) {
+            throw new BizException(422, "文件不得超过 10MB");
+        }
         String declaredExt = ALLOWED_CONTENT_TYPES.get(contentType);
         String ext = extOf(originalFilename).toLowerCase();
         if (declaredExt == null || !ALLOWED_EXTS.contains(ext)) {
@@ -140,6 +149,7 @@ public class FileStorageService {
         f.contentType = contentType;
         f.sizeBytes = (long) bytes.length;
         f.createdAt = TimeUtil.now();
+        f.retentionUntil = f.createdAt.plusYears(Math.max(1, props.getFileRetentionYears()));
         fileMapper.insert(f);
         // 数据库只存不带签名的稳定地址；返回给客户端的是带时效签名的可读 URL
         f.url = signedUrl(f.url, id);

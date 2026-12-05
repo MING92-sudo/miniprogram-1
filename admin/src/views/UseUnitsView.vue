@@ -122,7 +122,7 @@
               <option value="CLIENT_SIGNER">使用单位签字人</option>
             </select>
           </FormField>
-          <FormField v-if="!accountFormId" label="初始口令（留空取手机号后 6 位）">
+          <FormField v-if="!accountFormId" label="初始口令（留空随机生成 12 位）">
             <input v-model="accountModel.password" class="ctl mono" placeholder="至少 6 位" />
           </FormField>
         </div>

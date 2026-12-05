@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.security.SecureRandom;
 import java.util.List;
 import java.util.Map;
 
@@ -44,9 +45,17 @@ public class ClientAccountService {
         this.auditLogService = auditLogService;
     }
 
-    private static String initialPassword(String phone) {
-        String digits = phone == null ? "" : phone.replaceAll("\\D", "");
-        return digits.length() >= 6 ? digits.substring(digits.length() - 6) : "123456";
+    private static final SecureRandom PASSWORD_RANDOM = new SecureRandom();
+    private static final String PASSWORD_ALPHABET =
+            "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+
+    /** 初始口令必须不可由手机号推导（登录名即手机号），随机生成 12 位供管理员一次性转交。 */
+    private static String initialPassword() {
+        StringBuilder sb = new StringBuilder(12);
+        for (int i = 0; i < 12; i++) {
+            sb.append(PASSWORD_ALPHABET.charAt(PASSWORD_RANDOM.nextInt(PASSWORD_ALPHABET.length())));
+        }
+        return sb.toString();
     }
 
     // ── 内部管理端点 ───────────────────────────────────────────────
@@ -90,7 +99,7 @@ public class ClientAccountService {
         requirePhoneAvailable(useUnitId, phone, null);
         String rawPwd = str(body.get("password"));
         if (rawPwd.isEmpty()) {
-            rawPwd = initialPassword(phone);
+            rawPwd = initialPassword();
         }
         if (rawPwd.length() < 6) {
             throw new BizException(422, "初始口令至少 6 位");
@@ -194,7 +203,7 @@ public class ClientAccountService {
         ClientAccount c = findOr404(id);
         String raw = str(body.get("password"));
         if (raw.isEmpty()) {
-            raw = initialPassword(c.phone);
+            raw = initialPassword();
         }
         if (raw.length() < 6) {
             throw new BizException(422, "新口令至少 6 位");

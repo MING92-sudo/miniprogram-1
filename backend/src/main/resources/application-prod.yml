@@ -1,5 +1,11 @@
 # 生产 profile（SPRING_PROFILES_ACTIVE=prod）：
 # C4：JWT 密钥不带默认值——JWT_SECRET 未注入时占位符解析失败，容器启动即失败（fail-closed）
+# 生产必须显式注入数据库口令与对外基地址：漏配直接启动失败，避免回落 root / Host 头拼 URL。
 app:
   jwt-secret: ${JWT_SECRET}
   jwt-expire-hours: ${JWT_EXPIRE_HOURS:24}
+  public-base-url: ${APP_PUBLIC_BASE_URL}
+
+spring:
+  datasource:
+    password: ${DB_PASSWORD}

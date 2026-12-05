@@ -30,4 +30,12 @@ class ClientIpTest {
         req.addHeader("X-Forwarded-For", "   ");
         assertEquals("10.0.0.1", ClientIp.of(req));
     }
+
+    @Test
+    void untrustedModeIgnoresForwardedHeader() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setRemoteAddr("10.0.0.1");
+        req.addHeader("X-Forwarded-For", "203.0.113.9");
+        assertEquals("10.0.0.1", ClientIp.of(req, false));
+    }
 }

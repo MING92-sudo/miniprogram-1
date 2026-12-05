@@ -68,6 +68,17 @@ app:
   seed-demo-data: ${SEED_DEMO_DATA:${DB_SEED_DEMO:false}}
   # 作业时长下限（分钟，签到→签退；业主补充规则，上线前待业务/合规确认）。测试跑通签退流程可临时置 0/1。
   work-duration-minutes: ${APP_WORK_DURATION_MINUTES:30}
+  # 急修 SLA（分钟）：普通故障 / 困人；创建急修单时写入 deadline，超时扫描升级
+  fault-sla-minutes: ${APP_FAULT_SLA_MINUTES:240}
+  trapped-sla-minutes: ${APP_TRAPPED_SLA_MINUTES:30}
+  # 移交单阶段停留超过 N 天提醒当前处理角色；24 小时防重
+  handover-remind-days: ${APP_HANDOVER_REMIND_DAYS:7}
+  # 区域强校验：数据补齐后再开启；开启后无区域电梯不派单、无区域工单不进池
+  region-required: ${APP_REGION_REQUIRED:false}
+  # 操作日志保留天数；到期按批清理，避免 op_log 无限增长
+  op-log-retention-days: ${APP_OP_LOG_RETENTION_DAYS:180}
+  # 文件保留年限（默认 4 年）；到期只进留存报告，不自动删除
+  file-retention-years: ${APP_FILE_RETENTION_YEARS:4}
   # 合同收费临期提醒：到期前 N 天进入「该收」提醒，逾期每日推送「欠费」提醒
   billing-remind-days: ${APP_BILLING_REMIND_DAYS:7}
   # 合同收费微信订阅消息：模板编号在微信公众平台申请；未配置模板时只发站内消息
@@ -93,6 +104,8 @@ app:
   file-storage-dir: ${FILE_STORAGE_DIR:${APP_FILE_ROOT:./data/files}}
   # M8：配置后文件 URL 用该地址拼装（未配置沿用请求 Host，反向代理子路径部署建议配置）
   public-base-url: ${APP_PUBLIC_BASE_URL:}
+  # 仅在服务只经可信反代/网关访问时置 true；直连公网置 true 会让客户端伪造 X-Forwarded-For 绕过登录限流
+  trust-forwarded-headers: ${APP_TRUST_FORWARDED_HEADERS:false}
   # LBS 逆地址解析 key（前端不接触 key，docs/08 审查 #5）
   lbs-amap-key: ${LBS_AMAP_KEY:}
   lbs-tencent-key: ${LBS_TENCENT_KEY:}

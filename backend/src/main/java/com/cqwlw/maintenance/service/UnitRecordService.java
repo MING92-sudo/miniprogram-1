@@ -404,6 +404,12 @@ public class UnitRecordService {
         if (file == null || file.isEmpty()) {
             throw new BizException(422, "缺少上传文件");
         }
+        if (file.getSize() > 5L * 1024 * 1024) {
+            throw new BizException(422, "签名图片不得超过 5MB");
+        }
+        if (file.getContentType() == null || !file.getContentType().startsWith("image/")) {
+            throw new BizException(422, "签名仅支持图片");
+        }
         com.cqwlw.maintenance.entity.AppFile f = fileStorageService.store(file, schemeHost);
         return JsonUtil.map("fileId", f.id, "url", f.url == null ? "" : f.url);
     }

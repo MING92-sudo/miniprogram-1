@@ -19,6 +19,17 @@ public class AppProperties {
     /** 作业时长下限（分钟，签到→签退）；默认 30，测试可临时调小（APP_WORK_DURATION_MINUTES） */
     private int workDurationMinutes = 30;
     private int checkinThresholdMeters = 200;
+    /** 急修 SLA：普通故障默认 240 分钟，困人默认 30 分钟（可用环境变量覆盖）。 */
+    private int faultSlaMinutes = 240;
+    private int trappedSlaMinutes = 30;
+    /** 移交单阶段停留超过 N 天触发提醒；默认 7，按 24 小时防重。 */
+    private int handoverRemindDays = 7;
+    /** 区域强校验：开启后无区域电梯不自动派单、无区域工单不进池、不可人工指派。 */
+    private boolean regionRequired = false;
+    /** 操作日志保留天数；到期按批清理，避免 op_log 无限增长。 */
+    private int opLogRetentionDays = 180;
+    /** 文件保留年限（默认 4 年）；到期只报告，不自动删除。 */
+    private int fileRetentionYears = 4;
     private String cosSecretId;
     private String cosSecretKey;
     private String cosRegion;
@@ -26,6 +37,8 @@ public class AppProperties {
     private String cosAuthUrl; // Minor3：默认值只保留 yml 一处
     private String fileStorageDir = "./data/files";
     private String publicBaseUrl;
+    /** 仅在可信反代/网关闭塞直连时信任 X-Forwarded-For（默认 false，见 ClientIp）。 */
+    private boolean trustForwardedHeaders = false;
     private String lbsAmapKey;
     private String lbsTencentKey;
     private boolean legacyModulesEnabled = false;
@@ -56,6 +69,14 @@ public class AppProperties {
 
     public void setPublicBaseUrl(String publicBaseUrl) {
         this.publicBaseUrl = publicBaseUrl;
+    }
+
+    public boolean isTrustForwardedHeaders() {
+        return trustForwardedHeaders;
+    }
+
+    public void setTrustForwardedHeaders(boolean trustForwardedHeaders) {
+        this.trustForwardedHeaders = trustForwardedHeaders;
     }
 
     public void setJwtSecret(String jwtSecret) {
@@ -114,6 +135,54 @@ public class AppProperties {
 
     public void setSeedDemoData(boolean seedDemoData) {
         this.seedDemoData = seedDemoData;
+    }
+
+    public int getFaultSlaMinutes() {
+        return faultSlaMinutes;
+    }
+
+    public void setFaultSlaMinutes(int faultSlaMinutes) {
+        this.faultSlaMinutes = faultSlaMinutes;
+    }
+
+    public int getTrappedSlaMinutes() {
+        return trappedSlaMinutes;
+    }
+
+    public boolean isRegionRequired() {
+        return regionRequired;
+    }
+
+    public void setRegionRequired(boolean regionRequired) {
+        this.regionRequired = regionRequired;
+    }
+
+    public int getFileRetentionYears() {
+        return fileRetentionYears;
+    }
+
+    public void setFileRetentionYears(int fileRetentionYears) {
+        this.fileRetentionYears = fileRetentionYears;
+    }
+
+    public int getOpLogRetentionDays() {
+        return opLogRetentionDays;
+    }
+
+    public void setOpLogRetentionDays(int opLogRetentionDays) {
+        this.opLogRetentionDays = opLogRetentionDays;
+    }
+
+    public int getHandoverRemindDays() {
+        return handoverRemindDays;
+    }
+
+    public void setHandoverRemindDays(int handoverRemindDays) {
+        this.handoverRemindDays = handoverRemindDays;
+    }
+
+    public void setTrappedSlaMinutes(int trappedSlaMinutes) {
+        this.trappedSlaMinutes = trappedSlaMinutes;
     }
 
     public int getWorkDurationMinutes() {

@@ -330,6 +330,8 @@ class UnitRecordServiceTest {
         org.springframework.web.multipart.MultipartFile f =
                 mock(org.springframework.web.multipart.MultipartFile.class);
         when(f.isEmpty()).thenReturn(false);
+        when(f.getSize()).thenReturn(1024L);
+        when(f.getContentType()).thenReturn("image/png");
         return f;
     }
 

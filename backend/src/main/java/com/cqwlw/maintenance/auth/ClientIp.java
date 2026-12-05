@@ -13,12 +13,20 @@ public final class ClientIp {
     private ClientIp() {
     }
 
+    /** 兼容旧调用：调用方已确认处于可信反代边界时使用。 */
     public static String of(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            String first = forwarded.split(",", 2)[0].trim();
-            if (!first.isEmpty()) {
-                return first;
+        return of(request, true);
+    }
+
+    /** trustForwarded=false 时忽略客户端可伪造的 X-Forwarded-For，回退 TCP 源地址。 */
+    public static String of(HttpServletRequest request, boolean trustForwarded) {
+        if (trustForwarded) {
+            String forwarded = request.getHeader("X-Forwarded-For");
+            if (forwarded != null && !forwarded.isBlank()) {
+                String first = forwarded.split(",", 2)[0].trim();
+                if (!first.isEmpty()) {
+                    return first;
+                }
             }
         }
         return request.getRemoteAddr();
