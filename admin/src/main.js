@@ -8,7 +8,6 @@ import { useAuthStore } from './stores/auth'
 const app = createApp(App)
 const pinia = createPinia()
 app.use(pinia)
-app.use(router)
 
 async function boot() {
   const auth = useAuthStore(pinia)
@@ -19,6 +18,9 @@ async function boot() {
       auth.clearSession()
     }
   }
+  // 先回源权限再启动路由：初始导航的守卫必须看到最新角色/权限
+  app.use(router)
+  await router.isReady()
   app.mount('#app')
 }
 
