@@ -146,7 +146,7 @@ const db = {
 
   // platformId 取自平台同步，派工只接受 workStat=normal。
   employees: {
-    WORKER: { id: 'emp_1', name: '张伟', phone: '13800000001', account: '13800000001', password: '123456', role: 'WORKER', roleText: '维保人员', groupName: '维保一班', platformId: '6901282369105174537', regionId: 'rg_yubei',
+    WORKER: { id: 'emp_1', name: '张伟', phone: '13800000001', account: '13800000001', password: '123456', role: 'WORKER', roleText: '维保人员', groupName: '维保一班', platformId: '6901282369105174537', regionId: 'rg_yubei', regionIds: ['rg_yubei', 'rg_jiangbei'],
       certificate: 'CQ3601030001', workStartDate: '2024-03-01', workEndDate: addDays(400), workStat: 'normal', syncStatus: 'ACTIVE', signatureFileId: 'mock_sig_emp1' },
     LEADER: { id: 'emp_2', name: '陈刚', phone: '13800000002', account: '13800000002', password: '123456', role: 'LEADER', roles: ['LEADER'], roleText: '班组长', groupName: '维保一班', platformId: '990002', regionId: 'rg_yubei',
       certificate: 'CQ3601030002', workStartDate: '2023-06-01', workEndDate: addDays(250), workStat: 'normal', syncStatus: 'ACTIVE', signatureFileId: 'mock_sig_emp2' },

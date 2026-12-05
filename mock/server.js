@@ -212,22 +212,29 @@ function requireRecordScope(r) {
 function currentEmployee() {
   return d.db.employees[currentRole] || {}
 }
+function employeeRegionIds(e) {
+  if (!e) return []
+  if (Array.isArray(e.regionIds)) return e.regionIds
+  return e.regionId ? [e.regionId] : []
+}
 function orderVisible(o) {
   const ids = visibleReadPlatformIds()
   if (ids === null) return true
   if (o.workerPlatformId && ids.has(o.workerPlatformId)) return true
   if (o.assistantPlatformId && ids.has(o.assistantPlatformId)) return true
   const me = currentEmployee()
+  const mine = employeeRegionIds(me)
   if (o.status === 'PENDING' && !o.workerPlatformId && !o.workerName && me.platformId &&
-      (o.regionId == null || o.regionId === '' || me.regionId == null || me.regionId === '' ||
-        o.regionId === me.regionId)) return true
+      (o.regionId == null || o.regionId === '' || mine.length === 0 ||
+        mine.includes(o.regionId))) return true
   return false
 }
 function partnerEligible(o, e) {
   if (!e || !e.platformId) return false
   if (e.enabled === false) return false
   if (e.platformId === o.workerPlatformId) return false
-  return o.regionId == null || o.regionId === '' || !e.regionId || o.regionId === e.regionId
+  const mine = employeeRegionIds(e)
+  return o.regionId == null || o.regionId === '' || mine.length === 0 || mine.includes(o.regionId)
 }
 // 移交 mock 状态（模块级，进程重启即清空）
 const mockHandovers = []
