@@ -53,20 +53,21 @@ public class ElevatorService {
         // 电梯绑定字段（worker/assistant platformId）池化后不再写入，不作归属键。
         Employee e = scopeService.require(empId);
         Set<String> ids = scopeService.visibleReadPlatformIds(e);
+        List<String> mine = EmployeeRegions.of(e);
         String maintUnitName = maintUnitName();
         return elevatorMapper.selectList(new LambdaQueryWrapper<Elevator>().orderByAsc(Elevator::getId))
                 .stream()
                 .filter(el -> !"INACTIVE".equals(el.status))
-                .filter(el -> ids == null || regionVisible(el, e))
+                .filter(el -> ids == null || regionVisible(el, mine))
                 .map(el -> mapRow(el, maintUnitName)).toList();
     }
 
-    /** 区域匹配键（读谓词）：电梯不限区域（regionId 空）放行，或与登录人同区域 */
-    private static boolean regionVisible(Elevator el, Employee e) {
+    /** 读谓词：电梯不限区域放行；员工不限区域（空集合）也放行 */
+    private static boolean regionVisible(Elevator el, List<String> regions) {
         if (el.regionId == null || el.regionId.isBlank()) {
             return true;
         }
-        return el.regionId.equals(e.regionId);
+        return regions.isEmpty() || regions.contains(el.regionId);
     }
 
     /** 档案「所在区域」展示：setter 注入保持既有构造器签名（单测不传时返回空串） */
@@ -194,7 +195,7 @@ public class ElevatorService {
         // 越权防护：非管理角色按区域匹配键（同区域或不限区域可读），防跨区域读取管理员/应急电话等敏感字段；
         Employee e = scopeService.require(empId);
         Set<String> ids = scopeService.visibleWorkerPlatformIds(e);
-        if (ids != null && !regionVisible(el, e)) {
+        if (ids != null && !regionVisible(el, EmployeeRegions.of(e))) {
             throw new BizException(1403, "仅可查看本区域的电梯");
         }
         return profileView(el);

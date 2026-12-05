@@ -109,6 +109,36 @@ class ElevatorRegionScopeTest {
         assertEquals(1, service.listView("emp_1").size(), "不限区域（regionId 空）电梯对任意区域可见");
     }
 
+    @Test
+    void multiRegionWorkerSeesElevatorsInAllAssignedRegions() {
+        Employee w = worker(null, "pid_zhang");
+        w.regionIds = List.of("rg_1", "rg_2");
+        setUp(w);
+        stubNonManagementRead();
+        when(elevatorMapper.selectList(any())).thenReturn(List.of(
+                pooledElevator("el_r1", "rg_1"),
+                pooledElevator("el_r2", "rg_2"),
+                pooledElevator("el_r3", "rg_3")));
+
+        List<Map<String, Object>> list = service.listView("emp_1");
+        assertEquals(Set.of("el_r1", "el_r2"),
+                list.stream().map(m -> String.valueOf(m.get("id"))).collect(java.util.stream.Collectors.toSet()));
+    }
+
+    @Test
+    void unlimitedRegionWorkerSeesAllElevators() {
+        Employee w = worker(null, "pid_zhang");
+        w.regionIds = List.of();
+        setUp(w);
+        stubNonManagementRead();
+        when(elevatorMapper.selectList(any())).thenReturn(List.of(
+                pooledElevator("el_r1", "rg_1"),
+                pooledElevator("el_r2", "rg_2"),
+                pooledElevator("el_open", null)));
+
+        assertEquals(3, service.listView("emp_1").size());
+    }
+
     /** 档案投影：local.regionName 经 RegionMapper 解析；梯级电话为空时回退使用单位档案，梯级有值优先 */
     @Test
     @SuppressWarnings("unchecked")

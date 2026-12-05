@@ -208,6 +208,69 @@ class MaintenanceCalendarServiceTest {
     }
 
     @Test
+    void calendarShowsElevatorsInEveryAssignedRegion() {
+        EmployeeMapper employeeMapper = mock(EmployeeMapper.class);
+        ElevatorMapper elevatorMapper = mock(ElevatorMapper.class);
+        WorkOrderMapper workOrderMapper = mock(WorkOrderMapper.class);
+        Employee emp = new Employee();
+        emp.id = "emp_1";
+        emp.platformId = "wp_1";
+        emp.regionIds = List.of("r1", "r2");
+        when(employeeMapper.selectById("emp_1")).thenReturn(emp);
+        EmployeeScopeService scope = mock(EmployeeScopeService.class);
+        when(scope.visibleReadPlatformIds(any())).thenReturn(java.util.Set.of("wp_1"));
+        when(elevatorMapper.selectList(any())).thenReturn(List.of(
+                calendarElevator("el_r1", "EM-R1", "r1"),
+                calendarElevator("el_r2", "EM-R2", "r2"),
+                calendarElevator("el_r3", "EM-R3", "r3")));
+        when(workOrderMapper.selectList(any())).thenReturn(List.of());
+        MaintenanceCalendarService svc = new MaintenanceCalendarService(
+                elevatorMapper, employeeMapper, workOrderMapper, scope);
+
+        java.util.Set<String> codes = new java.util.HashSet<>();
+        entries(svc, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 2, 1))
+                .forEach(r -> codes.add(String.valueOf(r.get("elevatorCode"))));
+
+        assertEquals(java.util.Set.of("EM-R1", "EM-R2"), codes);
+    }
+
+    @Test
+    void calendarShowsAllElevatorsForUnlimitedRegionWorker() {
+        EmployeeMapper employeeMapper = mock(EmployeeMapper.class);
+        ElevatorMapper elevatorMapper = mock(ElevatorMapper.class);
+        WorkOrderMapper workOrderMapper = mock(WorkOrderMapper.class);
+        Employee emp = new Employee();
+        emp.id = "emp_1";
+        emp.platformId = "wp_1";
+        emp.regionIds = List.of();
+        when(employeeMapper.selectById("emp_1")).thenReturn(emp);
+        EmployeeScopeService scope = mock(EmployeeScopeService.class);
+        when(scope.visibleReadPlatformIds(any())).thenReturn(java.util.Set.of("wp_1"));
+        when(elevatorMapper.selectList(any())).thenReturn(List.of(
+                calendarElevator("el_r1", "EM-R1", "r1"),
+                calendarElevator("el_r2", "EM-R2", "r2"),
+                calendarElevator("el_r3", "EM-R3", null)));
+        when(workOrderMapper.selectList(any())).thenReturn(List.of());
+        MaintenanceCalendarService svc = new MaintenanceCalendarService(
+                elevatorMapper, employeeMapper, workOrderMapper, scope);
+
+        java.util.Set<String> codes = new java.util.HashSet<>();
+        entries(svc, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 2, 1))
+                .forEach(r -> codes.add(String.valueOf(r.get("elevatorCode"))));
+
+        assertEquals(java.util.Set.of("EM-R1", "EM-R2", "EM-R3"), codes);
+    }
+
+    private static Elevator calendarElevator(String id, String code, String regionId) {
+        Elevator el = new Elevator();
+        el.id = id;
+        el.elevatorCode = code;
+        el.regionId = regionId;
+        el.lastMaintenanceAt = LocalDateTime.of(2026, 1, 1, 0, 0);
+        return el;
+    }
+
+    @Test
     void anchorRollsWithEarlyCheckout() {
         EmployeeMapper employeeMapper = mock(EmployeeMapper.class);
         ElevatorMapper elevatorMapper = mock(ElevatorMapper.class);

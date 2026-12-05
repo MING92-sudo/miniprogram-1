@@ -47,10 +47,20 @@ public class MaintenanceCalendarService {
         this.scopeService = scopeService;
     }
 
+    private EmployeeRegionService employeeRegionService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEmployeeRegionService(EmployeeRegionService employeeRegionService) {
+        this.employeeRegionService = employeeRegionService;
+    }
+
     public Map<String, Object> calendar(String empId, LocalDate from, LocalDate to) {
         Employee emp = employeeMapper.selectById(empId);
         if (emp == null) {
             throw new BizException(401, "登录已过期，请重新登录");
+        }
+        if (employeeRegionService != null) {
+            employeeRegionService.hydrate(emp);
         }
         LocalDate start = from == null ? LocalDate.now(TimeUtil.ZONE) : from;
         LocalDate end = to == null ? start.plusMonths(DEFAULT_MONTHS) : to;
@@ -223,11 +233,12 @@ public class MaintenanceCalendarService {
         if (list == null) {
             return List.of();
         }
+        List<String> mine = EmployeeRegions.of(emp);
         return list.stream()
                 // 停用电梯不可见；status 多为 NULL，SQL .ne 会误杀 NULL 行，故内存过滤（同 listView 口径）
                 .filter(el -> !"INACTIVE".equals(el.status))
-                .filter(el -> ids == null || el.regionId == null || el.regionId.isBlank()
-                        || el.regionId.equals(emp.regionId))
+                .filter(el -> ids == null || mine.isEmpty() || el.regionId == null || el.regionId.isBlank()
+                        || mine.contains(el.regionId))
                 .toList();
     }
 }
