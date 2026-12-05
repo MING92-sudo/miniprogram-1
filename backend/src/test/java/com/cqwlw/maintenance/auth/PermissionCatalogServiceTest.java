@@ -11,16 +11,20 @@ import com.cqwlw.maintenance.mapper.SysRoleCapabilityMapper;
 import com.cqwlw.maintenance.mapper.SysRoleDefMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class PermissionCatalogServiceTest {
@@ -30,6 +34,9 @@ class PermissionCatalogServiceTest {
     private List<SysRoleDef> roleRows;
     private List<SysCapability> capRows;
     private List<SysRoleCapability> grantRows;
+    private SysRoleDefMapper roleMapper;
+    private SysCapabilityMapper capabilityMapper;
+    private SysRoleCapabilityMapper grantMapper;
     private SysConfigMapper configMapper;
     private PermissionCatalogService service;
 
@@ -38,9 +45,9 @@ class PermissionCatalogServiceTest {
         roleRows = roleRows();
         capRows = capRows();
         grantRows = grantRows();
-        SysRoleDefMapper roleMapper = mock(SysRoleDefMapper.class);
-        SysCapabilityMapper capabilityMapper = mock(SysCapabilityMapper.class);
-        SysRoleCapabilityMapper grantMapper = mock(SysRoleCapabilityMapper.class);
+        roleMapper = mock(SysRoleDefMapper.class);
+        capabilityMapper = mock(SysCapabilityMapper.class);
+        grantMapper = mock(SysRoleCapabilityMapper.class);
         configMapper = mock(SysConfigMapper.class);
         when(roleMapper.selectList(isNull())).thenReturn(roleRows);
         when(capabilityMapper.selectList(isNull())).thenReturn(capRows);
@@ -146,6 +153,38 @@ class PermissionCatalogServiceTest {
         when(capabilityMapper.selectList(isNull())).thenReturn(capRows);
         when(grantMapper.selectList(isNull())).thenReturn(grantRows);
         return new PermissionCatalogService(roleMapper, capabilityMapper, grantMapper, configMapper, "db", true);
+    }
+
+    @Test
+    void updateRejectsBuiltinRole() {
+        service.load();
+        BizException ex = assertThrows(BizException.class,
+                () -> service.updateRoleCapabilities("PLATFORM_ADMIN", Map.of(), "emp_admin"));
+        assertEquals(403, ex.getCode());
+    }
+
+    @Test
+    void updateRejectsUnknownCapability() {
+        service.load();
+        BizException ex = assertThrows(BizException.class,
+                () -> service.updateRoleCapabilities("MAINT_TECH", Map.of("no:such", "Y"), "emp_admin"));
+        assertEquals(422, ex.getCode());
+    }
+
+    @Test
+    void updatePersistsAndBumpsVersion() {
+        service.load();
+        when(grantMapper.deleteByRole("MAINT_TECH")).thenReturn(1);
+        when(grantMapper.insertGrant(eq("MAINT_TECH"), eq("handover:view"), eq("Y"))).thenReturn(1);
+        when(configMapper.updateById(any(SysConfig.class))).thenReturn(1);
+
+        service.updateRoleCapabilities("MAINT_TECH", Map.of("handover:view", "Y"), "emp_admin");
+
+        verify(grantMapper).deleteByRole("MAINT_TECH");
+        verify(grantMapper).insertGrant("MAINT_TECH", "handover:view", "Y");
+        ArgumentCaptor<SysConfig> captor = ArgumentCaptor.forClass(SysConfig.class);
+        verify(configMapper).updateById(captor.capture());
+        assertEquals("2", captor.getValue().cfgValue);
     }
 
     private static SysConfig config(String value) {

@@ -10,9 +10,11 @@ import com.cqwlw.maintenance.mapper.SysCapabilityMapper;
 import com.cqwlw.maintenance.mapper.SysConfigMapper;
 import com.cqwlw.maintenance.mapper.SysRoleCapabilityMapper;
 import com.cqwlw.maintenance.mapper.SysRoleDefMapper;
+import com.cqwlw.maintenance.util.TimeUtil;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -39,7 +41,7 @@ public class PermissionCatalogService implements PermissionService {
     public PermissionCatalogService(SysRoleDefMapper roleMapper, SysCapabilityMapper capabilityMapper,
                                     SysRoleCapabilityMapper grantMapper, SysConfigMapper configMapper,
                                     @Value("${app.rbac.source:db}") String source,
-                                    @Value("${app.rbac.assert-static:true}") boolean assertStatic) {
+                                    @Value("${app.rbac.assert-static:false}") boolean assertStatic) {
         this.roleMapper = roleMapper;
         this.capabilityMapper = capabilityMapper;
         this.grantMapper = grantMapper;
@@ -172,6 +174,61 @@ public class PermissionCatalogService implements PermissionService {
             throw new IllegalStateException("权限目录未加载");
         }
         return current;
+    }
+
+    public boolean isLoaded() {
+        return snapshot != null;
+    }
+
+    /** 保存某角色的全量三态（未提供的码视为 DENY）；事务内重载，校验失败回滚。 */
+    @Transactional
+    public Snapshot updateRoleCapabilities(String roleCode, Map<String, String> states, String actor) {
+        Snapshot current = snapshot();
+        RoleDef role = current.roles().stream().filter(r -> r.code().equals(roleCode)).findFirst()
+                .orElseThrow(() -> new BizException(422, "角色不存在: " + roleCode));
+        if (role.builtin() || RoleCatalog.PLATFORM_ADMIN.equals(roleCode)) {
+            throw new BizException(403, "内置角色不可编辑: " + roleCode);
+        }
+        Map<String, String> normalized = new LinkedHashMap<>();
+        if (states != null) {
+            for (Map.Entry<String, String> entry : states.entrySet()) {
+                String code = entry.getKey();
+                if (!current.states().containsKey(code)) {
+                    throw new BizException(422, "未知权限码: " + code);
+                }
+                String state = entry.getValue() == null ? "DENY" : entry.getValue().trim().toUpperCase();
+                if (!"Y".equals(state) && !"C".equals(state) && !"DENY".equals(state)) {
+                    throw new BizException(422, "非法三态: " + code + "=" + entry.getValue());
+                }
+                if (!"DENY".equals(state)) {
+                    normalized.put(code, state);
+                }
+            }
+        }
+        grantMapper.deleteByRole(roleCode);
+        for (Map.Entry<String, String> entry : normalized.entrySet()) {
+            grantMapper.insertGrant(roleCode, entry.getKey(), entry.getValue());
+        }
+        bumpVersion(actor);
+        return load();
+    }
+
+    private void bumpVersion(String actor) {
+        SysConfig config = configMapper.selectOne(new LambdaQueryWrapper<SysConfig>()
+                .eq(SysConfig::getCfgKey, "permission.version").last("LIMIT 1"));
+        if (config == null) {
+            throw new IllegalStateException("缺少 permission.version");
+        }
+        int currentVersion;
+        try {
+            currentVersion = Integer.parseInt(config.cfgValue);
+        } catch (RuntimeException e) {
+            currentVersion = 0;
+        }
+        config.cfgValue = String.valueOf(currentVersion + 1);
+        config.updatedBy = actor == null || actor.isBlank() ? "system" : actor;
+        config.updatedAt = TimeUtil.now();
+        configMapper.updateById(config);
     }
 
     public List<RoleDef> roles() {
