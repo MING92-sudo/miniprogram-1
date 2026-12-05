@@ -1,7 +1,9 @@
 package com.cqwlw.maintenance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.cqwlw.maintenance.auth.AdminRoles;
 import com.cqwlw.maintenance.auth.RoleCatalog;
@@ -146,6 +148,7 @@ public class AdminArchiveService {
         boolean organizationCodeChanged = !create
                 && !java.util.Objects.equals(previousOrganizationCode, c.organizationCode);
         String platformSync = syncCompanyAfterWrite(c, organizationCodeChanged);
+        ensureCompanyOrgHierarchy(c, false);
         if (create) {
             companyMapper.insert(c);
         } else {
@@ -154,6 +157,62 @@ public class AdminArchiveService {
         Map<String, Object> row = companyRow(c);
         row.put("platformSync", platformSync);
         return row;
+    }
+
+    /** 公司档案存在但组织节点缺失/部门未挂公司时补齐；干净库首次保存公司即生效。 */
+    public SysOrg ensureCompanyOrgHierarchy() {
+        Company c = companyMapper.selectList(null).stream().findFirst().orElse(null);
+        return c == null ? null : ensureCompanyOrgHierarchy(c, true);
+    }
+
+    private SysOrg ensureCompanyOrgHierarchy(Company c, boolean persistCompanyOrgId) {
+        if (c == null || c.name == null || c.name.isBlank()) {
+            return null;
+        }
+        SysOrg company = sysOrgMapper.selectOne(new QueryWrapper<SysOrg>()
+                .eq("type", "COMPANY")
+                .orderByAsc("sort_order")
+                .orderByAsc("created_at")
+                .last("LIMIT 1"));
+        if (company == null) {
+            company = new SysOrg();
+            company.id = "org_company";
+            company.type = "COMPANY";
+            company.name = c.name;
+            company.code = "COMPANY_BW";
+            company.status = "ACTIVE";
+            company.sortOrder = 0;
+            company.createdAt = TimeUtil.now();
+            sysOrgMapper.insert(company);
+        } else {
+            boolean changed = false;
+            if (!c.name.equals(company.name)) {
+                company.name = c.name;
+                changed = true;
+            }
+            if (company.code == null || company.code.isBlank()) {
+                company.code = "COMPANY_BW";
+                changed = true;
+            }
+            if (company.parentId != null && !company.parentId.isBlank()) {
+                company.parentId = null;
+                changed = true;
+            }
+            if (changed) {
+                sysOrgMapper.updateById(company);
+            }
+        }
+        sysOrgMapper.update(null, new UpdateWrapper<SysOrg>()
+                .eq("type", "DEPT")
+                .and(w -> w.isNull("parent_id").or().eq("parent_id", ""))
+                .set("parent_id", company.id));
+        if (c.orgId == null || !c.orgId.equals(company.id)) {
+            c.orgId = company.id;
+            if (persistCompanyOrgId) {
+                companyMapper.updateById(c);
+            }
+        }
+        return company;
     }
 
     /** 维保单位保存后回填平台主体ID（2.2 查询接口）；失败不阻断保存 */
