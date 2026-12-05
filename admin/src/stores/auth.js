@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import * as authApi from '../api/auth'
 import { onUnauthorized } from '../api/client'
+import { setRuntimePermissions } from '../ui/permission-runtime'
 import { stateForRoles } from '../ui/permission-v2'
 import router from '../router'
 
@@ -23,17 +24,13 @@ function persist(token, user, role, roles, permissions) {
   }
 }
 
-/** permissions 为 null 表示尚未从 /auth/me 加载；此时回退静态矩阵，避免启动窗口误判。 */
+/** permissions 为 null 表示尚未从 /auth/me 加载；生产 fail-closed，测试回退 V87 夹具。 */
 function stateFor(s, capability) {
   if (s.permissions && typeof s.permissions === 'object') {
     return s.permissions[capability] || 'DENY'
   }
-  try {
-    const roles = Array.isArray(s.roles) && s.roles.length ? s.roles : [s.role]
-    return stateForRoles(roles, capability)
-  } catch {
-    return 'DENY'
-  }
+  const roles = Array.isArray(s.roles) && s.roles.length ? s.roles : (s.role ? [s.role] : [])
+  return stateForRoles(roles, capability)
 }
 
 export const useAuthStore = defineStore('auth', {
@@ -65,6 +62,7 @@ export const useAuthStore = defineStore('auth', {
       this.role = data.role
       this.roles = Array.isArray(data.roles) ? data.roles : []
       this.permissions = data.permissions && typeof data.permissions === 'object' ? data.permissions : null
+      setRuntimePermissions(this.permissions)
       persist(data.token, data.userInfo, data.role, this.roles, this.permissions)
       return data
     },
@@ -73,6 +71,7 @@ export const useAuthStore = defineStore('auth', {
       this.role = data.role || this.role
       if (Array.isArray(data.roles) && data.roles.length) this.roles = data.roles
       this.permissions = data.permissions && typeof data.permissions === 'object' ? data.permissions : {}
+      setRuntimePermissions(this.permissions)
       if (data.userInfo) this.user = data.userInfo
       persist(this.token, this.user, this.role, this.roles, this.permissions)
       return data
@@ -85,6 +84,7 @@ export const useAuthStore = defineStore('auth', {
       this.role = ''
       this.roles = []
       this.permissions = null
+      setRuntimePermissions(null)
       persist('', null, '', [], null)
       router.push('/login')
     },
@@ -94,6 +94,7 @@ export const useAuthStore = defineStore('auth', {
       this.role = ''
       this.roles = []
       this.permissions = null
+      setRuntimePermissions(null)
       persist('', null, '', [], null)
     }
   }

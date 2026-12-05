@@ -112,7 +112,7 @@ import LoadingSkeleton from '../ui/states/LoadingSkeleton.vue'
 import { useToast } from '../ui/stores/ui'
 import { exportCsv } from '../ui/export-csv'
 import { roleLabel, permLabel, roleDept, deptLabel } from '../ui/labels'
-import { canonicalRoles, canonicalCodes, state, stateForRoles, defaultScope } from '../ui/permission-v2'
+import { stateForRoles, defaultScope } from '../ui/permission-v2'
 import { usePerspectiveStore } from '../ui/stores/perspective'
 import { MENU_GROUPS } from '../ui/menu-config'
 import { permissionMatrix, updateRoleCapabilities } from '../api/ledger'
@@ -236,18 +236,6 @@ function exportMatrix() {
   const n = exportCsv('角色权限矩阵', cols, rows.value)
   toast.success('已导出 ' + n + ' 个权限码', 'CSV · 按导出人权限脱敏')
 }
-function buildFromMirror() {
-  roles.value = [...canonicalRoles()]
-  roleMeta.value = Object.fromEntries(roles.value.map(r => [r, { code: r, name: roleLabel(r), builtin: r === 'PLATFORM_ADMIN' }]))
-  capabilities.value = [...canonicalCodes()].map(code => ({ code, module: code.split(':')[0], name: permLabel(code), access: 'ACTION' }))
-  const states = {}
-  for (const code of canonicalCodes()) {
-    states[code] = {}
-    for (const role of roles.value) { const s = state(role, code); if (s !== 'DENY') states[code][role] = s }
-  }
-  matrixStates.value = states
-  resetDraft()
-}
 async function loadMatrix() {
   loading.value = true
   try {
@@ -258,7 +246,11 @@ async function loadMatrix() {
     matrixStates.value = data.states || {}
     resetDraft()
   } catch {
-    buildFromMirror()
+    roles.value = []
+    capabilities.value = []
+    matrixStates.value = {}
+    resetDraft()
+    toast.error('权限矩阵加载失败')
   } finally {
     loading.value = false
   }

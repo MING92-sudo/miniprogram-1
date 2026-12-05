@@ -1,26 +1,58 @@
-// 本文件仅作 admin 的 ESM 桥（Vite 构建经 commonjsOptions 转换 CJS 源）。
-import { allowsNew, state } from '../../../constants/permission-matrix.js'
-export {
-  ROLE, ALIAS, SCOPE, canonical, state, allowsNew, canonicalCodes, canonicalRoles, defaultScope
-} from '../../../constants/permission-matrix.js'
+// 角色词汇 + 数据范围展示；授权状态由 permission-runtime 提供（/auth/me）。
+import { stateForRoles as runtimeStateForRoles, canonicalCodes } from './permission-runtime'
 
-// 多角色权限并集：任一 Y→Y，否则任一 C→C，否则 DENY；空角色集拒绝，未知码经 state 抛出（fail-closed）。
+export { canonicalCodes }
+
+/** 角色先归一为规范码，再查运行时权限（/auth/me）。 */
 export function stateForRoles(roles, code) {
-  const list = Array.isArray(roles) ? roles : []
-  if (!list.length) {
-    state(null, code)
-    return 'DENY'
-  }
-  let out = 'DENY'
-  for (const role of list) {
-    const s = state(role, code)
-    if (s === 'Y') return 'Y'
-    if (s === 'C') out = 'C'
-  }
-  return out
+  const list = Array.isArray(roles) ? roles.map(canonical).filter(Boolean) : []
+  return runtimeStateForRoles(list, code)
 }
 
-// 管理端旧 LEADER 只读；规范 MAINT_SUP 仍按矩阵拥有编辑权。
+export const ROLE = {
+  PLATFORM_ADMIN: 'PLATFORM_ADMIN', INST_MGR: 'INST_MGR',
+  INST_PM: 'INST_PM', INST_CLERK: 'INST_CLERK', INSTALLER: 'INSTALLER',
+  MAINT_MGR: 'MAINT_MGR', MAINT_SUP: 'MAINT_SUP', LEADER: 'LEADER', MAINT_TECH: 'MAINT_TECH',
+  MAINT_BIZ: 'MAINT_BIZ', MAINT_QUALITY: 'MAINT_QUALITY',
+  CLIENT_ADMIN: 'CLIENT_ADMIN', CLIENT_SIGNER: 'CLIENT_SIGNER'
+}
+export const ALIAS = {
+  ADMIN: 'PLATFORM_ADMIN', SYS_ADMIN: 'PLATFORM_ADMIN', INSTALL_MANAGER: 'INST_PM',
+  INSTALL_CLERK: 'INST_CLERK', INSTALL_WORKER: 'INSTALLER', MAINT_MANAGER: 'MAINT_MGR',
+  WORKER: 'MAINT_TECH', ASSISTANT: 'MAINT_TECH',
+  MAINT_BIZ: 'MAINT_BIZ', MAINT_QUALITY: 'MAINT_QUALITY', UNIT_ADMIN: 'CLIENT_ADMIN'
+}
+export const SCOPE = {
+  PLATFORM_ADMIN: 'ALL', INST_MGR: 'ORG', INST_PM: 'PROJECT',
+  INST_CLERK: 'PROJECT', INSTALLER: 'SELF', MAINT_MGR: 'ALL', MAINT_QUALITY: 'ORG',
+  MAINT_BIZ: 'ORG', MAINT_SUP: 'TEAM', LEADER: 'TEAM', MAINT_TECH: 'SELF', CLIENT_ADMIN: 'ORG_FLAT',
+  CLIENT_SIGNER: 'ORG_FLAT'
+}
+
+export function canonical(anyCode) {
+  if (anyCode == null) return null
+  if (ROLE[anyCode]) return anyCode
+  return ALIAS[anyCode] || null
+}
+
+export function state(role, code) {
+  return stateForRoles([role], code)
+}
+
+
+export function allowsNew(role, code) {
+  return state(role, code) === 'Y'
+}
+
+export function canonicalRoles() {
+  return new Set(Object.keys(ROLE))
+}
+
+export function defaultScope(role) {
+  const r = canonical(role)
+  return r == null ? null : (SCOPE[r] || null)
+}
+
 export function canEditElevator(role) {
-  return role !== 'LEADER' && allowsNew(role, 'elevator:edit')
+  return role !== 'LEADER' && stateForRoles([role], 'elevator:edit') === 'Y'
 }
