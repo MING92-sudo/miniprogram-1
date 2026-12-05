@@ -42,7 +42,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** 演示数据补全（仅 SEED_DEMO_DATA=true）：在基础种子之外，按域幂等补全管理端各页演示数据（区域/项目/合同/移交含 74 项清单+整改+归档/邀请码/限时授权/敏感导出审批）。 */
+/** 演示数据补全（仅 SEED_DEMO_DATA=true）：在基础种子之外，按域幂等补全管理端各页演示数据（区域/项目/合同/移交含 74 项清单+整改+归档/邀请码/敏感导出审批）。 */
 @Component
 @Order(1)
 public class DemoDataAugmentSeeder implements ApplicationRunner {
