@@ -181,6 +181,44 @@ class WorkOrderAssignTest {
     }
 
     @Test
+    void assignLeaderRejected() {
+        worker("LEADER", "pid_lead", true);
+
+        BizException e = assertThrows(BizException.class,
+                () -> service.assignPrincipal(ORDER, "emp_zhang", "派单", "emp_sup"));
+
+        assertEquals(422, e.getCode());
+        verify(orderMapper, never()).assignUnclaimedOrder(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void assignExpiredCertificationRejected() {
+        Employee w = worker("MAINT_TECH", "pid_zhang", true);
+        w.workEndDate = "2026-12-01";
+        order.planTime = java.time.LocalDateTime.of(2026, 12, 6, 9, 0);
+
+        BizException e = assertThrows(BizException.class,
+                () -> service.assignPrincipal(ORDER, "emp_zhang", "派单", "emp_sup"));
+
+        assertEquals(1007, e.getCode());
+        assertTrue(e.getMessage().contains("证件有效期"), e.getMessage());
+        verify(orderMapper, never()).assignUnclaimedOrder(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void assignOverlongReasonRejected() {
+        worker("MAINT_TECH", "pid_zhang", true);
+        String reason = "a".repeat(256);
+
+        BizException e = assertThrows(BizException.class,
+                () -> service.assignPrincipal(ORDER, "emp_zhang", reason, "emp_sup"));
+
+        assertEquals(422, e.getCode());
+        assertTrue(e.getMessage().contains("255"), e.getMessage());
+        verify(orderMapper, never()).assignUnclaimedOrder(anyString(), anyString(), anyString());
+    }
+
+    @Test
     void assignRegionRequiredWithoutRegionRejected() {
         props.setRegionRequired(true);
         order.regionId = null;

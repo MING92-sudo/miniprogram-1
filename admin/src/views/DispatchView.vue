@@ -161,7 +161,7 @@
           </select>
         </FormField>
         <FormField label="派单原因" required :error="assignErr.reason">
-          <textarea v-model="assignForm.reason" class="ctl" placeholder="必填" />
+          <textarea v-model="assignForm.reason" class="ctl" placeholder="必填" maxlength="255" />
         </FormField>
       </div>
       <RuleNote v-if="assignRegionMismatch" icon="alert">
@@ -390,7 +390,7 @@ async function loadPool() {
 }
 
 // ── 派单：仅未认领 PENDING 工单，指定主维保后离开区域池 ──
-const MAINT_ROLES = new Set(['MAINT_TECH', 'LEADER', 'MAINT_SUP', 'MAINT_MGR'])
+const MAINT_ROLES = new Set(['MAINT_TECH', 'MAINT_SUP', 'MAINT_MGR'])
 const maintWorkers = computed(() => (workers.value || []).filter(
   w => w && w.enabled !== false && w.platformId && MAINT_ROLES.has(String(w.role || '').toUpperCase())))
 const assignOpen = ref(false)

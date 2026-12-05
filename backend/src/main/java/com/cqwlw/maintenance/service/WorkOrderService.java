@@ -725,6 +725,9 @@ public class WorkOrderService {
         if (isBlank(reason)) {
             throw new BizException(422, "派单原因必填");
         }
+        if (reason.length() > 255) {
+            throw new BizException(422, "派单原因不得超过 255 字");
+        }
         Employee worker = isBlank(workerId) ? null : employeeMapper.selectById(workerId);
         if (worker == null) {
             throw new BizException(1404, "维保人员不存在");
@@ -737,6 +740,12 @@ public class WorkOrderService {
         }
         if (isBlank(worker.platformId)) {
             throw new BizException(422, "该员工未完成平台人员登记，无法派单");
+        }
+        LocalDate planDate = o.planTime == null ? null : o.planTime.toLocalDate();
+        LocalDate certEnd = isBlank(worker.workEndDate) ? null : TimeUtil.parseDate(worker.workEndDate);
+        if (planDate != null && certEnd != null && certEnd.isBefore(planDate)) {
+            throw new BizException(1007, "配置冲突：" + worker.name + " 证件有效期至 " + worker.workEndDate
+                    + "，早于计划日期 " + TimeUtil.formatDate(planDate));
         }
         if (auditLogService == null) {
             throw new BizException(500, "审计服务不可用，禁止派单操作");
@@ -770,10 +779,10 @@ public class WorkOrderService {
                 "workerName", worker.name, "workerPlatformId", worker.platformId);
     }
 
+    /** 可被派单的角色必须有工单写范围；LEADER 只读，不能作为主维保。 */
     private static boolean isMaintRole(String role) {
         String c = com.cqwlw.maintenance.auth.RoleCatalog.canonical(role);
         return com.cqwlw.maintenance.auth.RoleCatalog.MAINT_TECH.equals(c)
-                || com.cqwlw.maintenance.auth.RoleCatalog.LEADER.equals(c)
                 || com.cqwlw.maintenance.auth.RoleCatalog.MAINT_SUP.equals(c)
                 || com.cqwlw.maintenance.auth.RoleCatalog.MAINT_MGR.equals(c);
     }
