@@ -400,7 +400,7 @@ function seedDemoHandovers() {
     else { it.result = 'PASS' }
   })
   const base = {
-    elevatorId: 'el_2', elevatorCode: 'EM-2024-002', insideNumber: 'KT-02', projectName: '世纪大厦',
+    elevatorId: 'el_2', elevatorCode: 'EM-2024-002', insideNumber: 'KT-02', elevatorName: 'KT-02', projectName: '世纪大厦',
     location: '渝北区龙山一路 88 号', category: '曳引与强制驱动电梯', deviceCode: 'DT-CB-0231', useUnitName: '启元物业',
     installUnitName: '中建安装', maintUnitName: '博威电梯', initiatorName: '王强 · 中建安装', uploaderName: '刘倩 · 安装部资料员',
     ratedLoad: 1050, ratedLoadUnit: 'kg', ratedSpeed: 1.75, ratedSpeedUnit: 'm/s', stationsDoors: '18 / 18',
@@ -2083,13 +2083,64 @@ const routes = [
   ['POST', '/handovers/:id/recheck-rectify', ({ params, body }) => {
     requireWrite('handover:inspect')
     const o = findOr404(mockHandovers, params.id, '移交单')
-    o.rectifications = (o.rectifications || []).map((r) => Object.assign({}, r, { recheckResult: body.result }))
-    o.status = body.result === 'PASS' ? 'PENDING_CONFIRM' : 'RECTIFYING'
+    const result = String(body.result || '').toUpperCase()
+    if (result !== 'PASS' && result !== 'FAIL') throw { code: 422, message: '复验结果应为 PASS 或 FAIL' }
+    const all = (o.rectifications || []).filter((r) => !r.voided)
+    const targets = body.rectId ? all.filter((r) => r.id === body.rectId) : all.filter((r) => !r.recheckResult)
+    if (!targets.length) throw { code: 422, message: '无待复验整改项' }
+    if (result === 'PASS' && targets.some((r) => !r.afterPhotoFileId)) {
+      throw { code: 422, message: '整改项须上传整改后照片方可复验通过' }
+    }
+    targets.forEach((r) => Object.assign(r, {
+      recheckResult: result, recheckerId: currentEmployee().id || body.recheckerId || '',
+      recheckerName: currentEmployee().name || body.recheckerName || '', recheckedAt: formatTime(new Date())
+    }))
+    const allPass = all.length > 0 && all.every((r) => r.recheckResult === 'PASS')
+    o.status = allPass ? 'PENDING_CONFIRM' : 'RECTIFYING'
     return o
   }],
-  ['POST', '/handovers/:id/confirm', ({ params, body }) => {
+  ['POST', '/handovers/:id/sign', ({ params, body }) => {
     const o = findOr404(mockHandovers, params.id, '移交单')
-    Object.assign(o, body, { status: 'ARCHIVED', confirmedAt: formatTime(new Date()) })
+    if (o.status !== 'PENDING_CONFIRM') throw { code: 422, message: '仅待确认归档可签字' }
+    const node = String(body.nodeType || '')
+    const caps = {
+      INSTALLER_HANDOVER: 'handover:sign_install',
+      MAINTENANCE_ASSIGN: 'handover:sign_maint',
+      SITE_INSPECT: 'handover:inspect',
+      MAINTENANCE_CONFIRM: 'handover:sign_maint'
+    }
+    const cap = caps[node]
+    if (!cap) throw { code: 422, message: '未知签字节点：' + node }
+    requireWrite(cap)
+    const action = String(body.action || '').toUpperCase()
+    if (action !== 'APPROVE' && action !== 'REJECT') throw { code: 422, message: '签字动作非法（APPROVE/REJECT）：' + action }
+    const me = currentEmployee()
+    const s = { id: 'hs_' + Date.now(), handoverId: o.id, nodeType: node, actorId: me.id || '',
+      actorName: me.name || '', action: action, at: formatTime(new Date()) }
+    o.signs = (o.signs || []).concat(s)
+    return s
+  }],
+  ['POST', '/handovers/:id/confirm', ({ params }) => {
+    const o = findOr404(mockHandovers, params.id, '移交单')
+    if (o.status !== 'PENDING_CONFIRM') throw { code: 422, message: '当前状态不允许确认归档' }
+    if (o.checkConclusion === 'RECTIFY' || o.checkConclusion === 'DISQUALIFIED') {
+      throw { code: 422, message: '查验结论不合格，禁止归档' }
+    }
+    const latest = {}
+    ;(o.signs || []).slice().sort((a, b) => String(a.at).localeCompare(String(b.at)))
+      .forEach((s) => { latest[s.nodeType] = s.action })
+    const required = ['INSTALLER_HANDOVER', 'MAINTENANCE_ASSIGN', 'SITE_INSPECT', 'MAINTENANCE_CONFIRM']
+    required.forEach((n) => {
+      if (latest[n] === 'REJECT') throw { code: 422, message: '存在拒签记录，禁止归档' }
+      if (latest[n] !== 'APPROVE') throw { code: 422, message: '归档前须完成各节点签字' }
+    })
+    const rects = (o.rectifications || []).filter((r) => !r.voided)
+    if (rects.some((r) => !r.afterPhotoFileId || r.recheckResult !== 'PASS')) {
+      throw { code: 422, message: '整改项须上传整改后照片并复验通过，禁止归档' }
+    }
+    const me = currentEmployee()
+    Object.assign(o, { status: 'ARCHIVED', confirmedById: me.id || '', confirmedByName: me.name || '',
+      confirmedAt: formatTime(new Date()) })
     return o
   }],
   ['GET', '/handovers/:id/checklist', ({ params }) => {
@@ -2150,8 +2201,10 @@ const routes = [
     const o = findOr404(mockHandovers, params.id, '移交单')
     const r = (o.rectifications || []).find((x) => x.id === params.rectId)
     if (!r) throw { code: 1404, message: '整改记录不存在' }
+    if (!body.rectMeasure) throw { code: 422, message: '整改须填写整改措施' }
+    if (!body.afterPhotoFileId) throw { code: 422, message: '整改须上传整改后照片' }
     Object.assign(r, { rectMeasure: body.rectMeasure, afterPhotoFileId: body.afterPhotoFileId,
-      rectifierName: body.rectifierName, rectifiedAt: formatTime(new Date()) })
+      rectifierName: currentEmployee().name || body.rectifierName || '', rectifiedAt: formatTime(new Date()) })
     return r
   }],
   ['POST', '/handovers/:id/rectifications/:rectId/recheck', ({ params, body }) => {
@@ -2159,17 +2212,30 @@ const routes = [
     const o = findOr404(mockHandovers, params.id, '移交单')
     const r = (o.rectifications || []).find((x) => x.id === params.rectId)
     if (!r) throw { code: 1404, message: '整改记录不存在' }
-    Object.assign(r, { recheckResult: body.result, recheckerId: body.recheckerId,
-      recheckerName: body.recheckerName, recheckedAt: formatTime(new Date()) })
+    const result = String(body.result || '').toUpperCase()
+    if (result !== 'PASS' && result !== 'FAIL') throw { code: 422, message: '复验结果须 PASS/FAIL' }
+    if (result === 'PASS' && !r.afterPhotoFileId) throw { code: 422, message: '整改项须上传整改后照片方可复验通过' }
+    Object.assign(r, { recheckResult: result, recheckerId: currentEmployee().id || body.recheckerId || '',
+      recheckerName: currentEmployee().name || body.recheckerName || '', recheckedAt: formatTime(new Date()) })
     const all = (o.rectifications || []).filter((x) => !x.voided)
     const allPass = all.length > 0 && all.every((x) => x.recheckResult === 'PASS')
     o.status = allPass ? 'PENDING_CONFIRM' : 'RECTIFYING'
     return o
   }],
   ['POST', '/handovers/:id/na-approve', ({ params, body }) => {
+    requireWrite('handover:sign_maint')
     const o = findOr404(mockHandovers, params.id, '移交单')
+    if (['INSPECTING', 'RECTIFYING', 'PENDING_CONFIRM'].indexOf(o.status) < 0) {
+      throw { code: 422, message: '当前状态不可审批 ☆项不适用' }
+    }
+    const items = o.checklist74 || []
+    if (!items.some((it) => it.important && it.result === 'NA')) {
+      throw { code: 422, message: '当前无重要项置不适用，无需审批' }
+    }
+    const me = currentEmployee()
     const s = { id: 'hs_' + Date.now(), handoverId: o.id, nodeType: 'NA_APPROVE',
-      actorId: body.approverId, actorName: body.approverName, action: 'APPROVE', at: formatTime(new Date()) }
+      actorId: me.id || body.approverId || '', actorName: me.name || body.approverName || '',
+      action: 'APPROVE', at: formatTime(new Date()) }
     o.signs = (o.signs || []).concat(s)
     return s
   }],
@@ -2179,8 +2245,8 @@ const routes = [
   }],
   ['GET', '/elevators/:id/archive', ({ params }) => handoverArchiveEntries(params.id)],
   ['GET', '/handovers/:id/archive', ({ params }) => {
-    findOr404(mockHandovers, params.id, '移交单')
-    return handoverArchiveEntries(params.id)
+    const o = findOr404(mockHandovers, params.id, '移交单')
+    return o.status === 'ARCHIVED' ? handoverArchiveEntries(params.id) : []
   }],
   ['GET', '/unit/elevators', () => {
     const unitId = requirePortalUnit()

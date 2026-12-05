@@ -50,8 +50,8 @@ public class HandoverController {
         // executeDb 重放时把缓存 JSON 反序列化为 Map，action 必须返回 Map 才能同构重放；
         // 首次执行也统一走 Map，再转回实体，保证首次/重放响应结构一致。
         Map<String, Object> result = idempotencyService == null
-                ? toMap(handoverService.init(body))
-                : idempotencyService.executeDb(idemKey, body, req, () -> toMap(handoverService.init(body)));
+                ? toMap(handoverService.init(body, empId(req)))
+                : idempotencyService.executeDb(idemKey, body, req, () -> toMap(handoverService.init(body, empId(req))));
         return ApiResponse.ok(JsonUtil.MAPPER.convertValue(result, HandoverOrder.class));
     }
 
@@ -117,7 +117,7 @@ public class HandoverController {
     public ApiResponse<HandoverOrder> submitRectify(@PathVariable String id,
                                                     @RequestBody(required = false) Map<String, Object> body,
                                                     HttpServletRequest req) {
-        return ApiResponse.ok(idem(req, body, () -> handoverService.submitRectify(id, body)));
+        return ApiResponse.ok(idem(req, body, () -> handoverService.submitRectify(id, body, empId(req))));
     }
 
     /** 复验（通过回待确认） */
@@ -126,7 +126,7 @@ public class HandoverController {
     public ApiResponse<HandoverOrder> recheckRectify(@PathVariable String id,
                                                      @RequestBody(required = false) Map<String, Object> body,
                                                      HttpServletRequest req) {
-        return ApiResponse.ok(idem(req, body, () -> handoverService.recheckRectify(id, body)));
+        return ApiResponse.ok(idem(req, body, () -> handoverService.recheckRectify(id, body, empId(req))));
     }
 
     /** 确认后归档。 */
@@ -143,7 +143,7 @@ public class HandoverController {
     public ApiResponse<HandoverSign> sign(@PathVariable String id,
                                           @RequestBody(required = false) Map<String, Object> body,
                                           HttpServletRequest request) {
-        return ApiResponse.ok(idem(request, body, () -> handoverService.signNode(id, body, empId(request))));
+        return ApiResponse.ok(idem(request, body, () -> handoverService.signNode(id, body, empId(request), roles(request))));
     }
 
     @RequirePerm(value = PermissionMatrix.HANDOVER_REVIEW, access = RequirePerm.Access.WRITE)
@@ -170,5 +170,11 @@ public class HandoverController {
 
     private String empId(HttpServletRequest request) {
         return String.valueOf(request.getAttribute(com.cqwlw.maintenance.auth.AuthInterceptor.ATTR_EMP_ID));
+    }
+
+    @SuppressWarnings("unchecked")
+    private java.util.Set<String> roles(HttpServletRequest request) {
+        Object roles = request.getAttribute(com.cqwlw.maintenance.auth.AuthInterceptor.ATTR_ROLES);
+        return roles instanceof java.util.Set<?> ? (java.util.Set<String>) roles : java.util.Set.of();
     }
 }

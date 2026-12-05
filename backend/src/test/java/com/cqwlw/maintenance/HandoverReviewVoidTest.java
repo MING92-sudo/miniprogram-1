@@ -20,6 +20,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -51,6 +52,7 @@ class HandoverReviewVoidTest {
         e.name = "安装主管";
         e.role = "INST_MGR";
         when(employeeMapper.selectById("emp_im")).thenReturn(e);
+        when(orderMapper.update(any(), any())).thenReturn(1);
     }
 
     private HandoverOrder submitted() {

@@ -50,13 +50,13 @@ class HandoverGateTest {
                     Map.class, HttpServletRequest.class, String.class);
             assertEquals(403, ex.getCode(), role);
         }
-        verify(svc, never()).init(any());
-        when(svc.init(any())).thenReturn(new HandoverOrder());
+        verify(svc, never()).init(any(), any());
+        when(svc.init(any(), any())).thenReturn(new HandoverOrder());
         PermissionProbe.allow(c, "init", req("INST_PM"), Map.class, HttpServletRequest.class, String.class);
         assertNotNull(c.init(Map.of("projectName", "演示项目"), req("INST_PM"), null));
         PermissionProbe.allow(c, "init", req("INST_CLERK"), Map.class, HttpServletRequest.class, String.class);
         assertNotNull(c.init(Map.of("projectName", "演示项目"), req("INST_CLERK"), null));
-        verify(svc, times(2)).init(any());
+        verify(svc, times(2)).init(any(), any());
     }
 
     @Test
@@ -76,7 +76,7 @@ class HandoverGateTest {
     void recheckUsesInspectCapabilityForBothEndpoints() {
         HandoverService handover = mock(HandoverService.class);
         HandoverController legacy = new HandoverController(handover);
-        when(handover.recheckRectify(any(), any())).thenReturn(new HandoverOrder());
+        when(handover.recheckRectify(any(), any(), any())).thenReturn(new HandoverOrder());
         PermissionProbe.allow(legacy, "recheckRectify", req("MAINT_TECH"),
                 String.class, Map.class, HttpServletRequest.class);
         assertNotNull(legacy.recheckRectify("h1", Map.of(), req("MAINT_TECH")));
@@ -86,14 +86,14 @@ class HandoverGateTest {
         BizException denied = PermissionProbe.deny(legacy, "recheckRectify", req("INST_MGR"),
                 String.class, Map.class, HttpServletRequest.class);
         assertEquals(403, denied.getCode());
-        verify(handover, times(2)).recheckRectify(any(), any());
+        verify(handover, times(2)).recheckRectify(any(), any(), any());
 
         com.cqwlw.maintenance.service.HandoverChecklistService checklist =
                 mock(com.cqwlw.maintenance.service.HandoverChecklistService.class);
         HandoverChecklistController items = new HandoverChecklistController(checklist,
                 mock(com.cqwlw.maintenance.service.HandoverPdfService.class),
                 mock(com.cqwlw.maintenance.mapper.HandoverRectificationMapper.class));
-        when(checklist.recheckItem(any(), any(), any())).thenReturn(new HandoverOrder());
+        when(checklist.recheckItem(any(), any(), any(), any())).thenReturn(new HandoverOrder());
         PermissionProbe.allow(items, "recheck", req("MAINT_TECH"),
                 String.class, String.class, Map.class, HttpServletRequest.class);
         assertNotNull(items.recheck("h1", "r1", Map.of(), req("MAINT_TECH")));
@@ -103,21 +103,21 @@ class HandoverGateTest {
         BizException itemDenied = PermissionProbe.deny(items, "recheck", req("INST_MGR"),
                 String.class, String.class, Map.class, HttpServletRequest.class);
         assertEquals(403, itemDenied.getCode());
-        verify(checklist, times(2)).recheckItem(any(), any(), any());
+        verify(checklist, times(2)).recheckItem(any(), any(), any(), any());
     }
 
     @Test
-    void naApprovalStillUsesReviewCapability() {
+    void naApprovalUsesMaintenanceSignCapability() {
         com.cqwlw.maintenance.service.HandoverChecklistService checklist =
                 mock(com.cqwlw.maintenance.service.HandoverChecklistService.class);
         HandoverChecklistController items = new HandoverChecklistController(checklist,
                 mock(com.cqwlw.maintenance.service.HandoverPdfService.class),
                 mock(com.cqwlw.maintenance.mapper.HandoverRectificationMapper.class));
-        when(checklist.naApprove(any(), any())).thenReturn(new com.cqwlw.maintenance.entity.HandoverSign());
-        PermissionProbe.allow(items, "naApprove", req("INST_MGR"),
+        when(checklist.naApprove(any(), any(), any())).thenReturn(new com.cqwlw.maintenance.entity.HandoverSign());
+        PermissionProbe.allow(items, "naApprove", req("MAINT_MGR"),
                 String.class, Map.class, HttpServletRequest.class);
-        assertNotNull(items.naApprove("h1", Map.of(), req("INST_MGR")));
-        BizException denied = PermissionProbe.deny(items, "naApprove", req("MAINT_TECH"),
+        assertNotNull(items.naApprove("h1", Map.of(), req("MAINT_MGR")));
+        BizException denied = PermissionProbe.deny(items, "naApprove", req("INST_MGR"),
                 String.class, Map.class, HttpServletRequest.class);
         assertEquals(403, denied.getCode());
     }

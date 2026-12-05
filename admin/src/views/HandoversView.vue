@@ -177,7 +177,7 @@
               </div>
               <div class="row gap8 mt8">
                 <PermButton code="handover:rectify" label="上传整改" variant="ghost" size="xs" icon="upload" @click="openRectify(r)" />
-                <PermButton code="handover:review" label="逐条复验" variant="ghost" size="xs" icon="refresh" @click="openRecheck(r)" />
+                <PermButton code="handover:inspect" label="逐条复验" variant="ghost" size="xs" icon="refresh" @click="openRecheck(r)" />
               </div>
             </div>
           </div>
@@ -231,10 +231,12 @@
         <PermButton v-if="detail.status === 'PENDING_INST_REVIEW'" code="handover:review_return" label="退回整改" variant="ghost" icon="refresh" @click="rejectModal = true" />
         <PermButton v-if="detail.status === 'INSPECTING'" code="handover:receive" label="指派接收工程师" variant="ghost" icon="user-check" @click="openReceiver" />
         <PermButton v-if="detail.status === 'PENDING_CONFIRM'" code="handover:sign_install" label="安装部签字" variant="ghost" icon="signature" @click="signNode('INSTALLER_HANDOVER')" />
+        <PermButton v-if="detail.status === 'PENDING_CONFIRM'" code="handover:sign_maint" label="维保指派签字" variant="ghost" icon="signature" @click="signNode('MAINTENANCE_ASSIGN')" />
+        <PermButton v-if="detail.status === 'PENDING_CONFIRM'" code="handover:inspect" label="现场查验签字" variant="ghost" icon="signature" @click="signNode('SITE_INSPECT')" />
         <PermButton v-if="detail.status === 'PENDING_CONFIRM'" code="handover:sign_maint" label="维保确认签字" variant="ghost" icon="signature" @click="signNode('MAINTENANCE_CONFIRM')" />
         <PermButton v-if="detail.status === 'PENDING_CONFIRM'" code="handover:sign_maint" label="确认归档" variant="primary" icon="archive" @click="confirmArchive" />
         <PermButton v-if="detail.status && detail.status !== 'ARCHIVED' && detail.status !== 'VOIDED'" code="handover:void" label="作废" variant="danger" icon="ban" @click="voidModal = true" />
-        <PermButton code="handover:review" label="☆项 NA 审批" variant="ghost" size="sm" @click="naModal = true" />
+        <PermButton code="handover:sign_maint" label="☆项 NA 审批" variant="ghost" size="sm" @click="naModal = true" />
         <PermButton code="handover:export" label="检查清单" variant="ghost" size="sm" icon="download" @click="doExport('CHECK')" />
         <PermButton code="handover:export" label="整改清单" variant="ghost" size="sm" icon="download" @click="doExport('RECT')" />
         <PermButton code="handover:export" label="归档目录" variant="ghost" size="sm" icon="download" @click="doExport('INDEX')" />
@@ -354,7 +356,7 @@
     </Modal>
 
     <!-- 逐条复验 -->
-    <Modal :open="recheckModal" title="逐条复验（原查验工程师）" icon="refresh" note="handover:review" confirm-label="提交复验"
+    <Modal :open="recheckModal" title="逐条复验（原查验工程师）" icon="refresh" note="handover:inspect" confirm-label="提交复验"
       @close="recheckModal = false" @confirm="confirmRecheck">
       <div class="form-grid one">
         <FormField label="复验结果" required>
@@ -368,7 +370,7 @@
     </Modal>
 
     <!-- NA 审批 -->
-    <Modal :open="naModal" title="☆项不适用审批（维保部经理）" icon="shield" note="handover:review" confirm-label="批准"
+    <Modal :open="naModal" title="☆项不适用审批（维保部经理）" icon="shield" note="handover:sign_maint" confirm-label="批准"
       @close="naModal = false" @confirm="confirmNa">
       <FormField label="审批人"><input v-model="naForm.approverName" class="ctl" /></FormField>
       <RuleNote class="mt12">批准后方可提交含 ☆项不适用的查验清单（记录审批留痕）。</RuleNote>
@@ -522,6 +524,7 @@ function emptyCreateDocs() {
     { field: 'maintenanceManualFileId', label: '维护使用说明书', fileId: '' }
   ]
 }
+const inflight = reactive({})
 const createOpen = ref(false)
 const createModel = ref(emptyCreateModel())
 const createDocs = ref(emptyCreateDocs())
@@ -553,6 +556,8 @@ async function submitCreate() {
   if (!createModel.value.factoryNumber.trim()) { toast.error('请填写厂家出厂编号，供归档时查询注册信息'); return }
   if (!createModel.value.insideNumber.trim()) { toast.error('请填写单位内编号'); return }
   if (createDocs.value.some((d) => !d.fileId)) { toast.error('监督检验报告、维护使用说明书、安装质量证明文件缺一不可'); return }
+  if (inflight.create) return
+  inflight.create = true
   try {
     const body = Object.assign({}, createModel.value, {
       projectName: createModel.value.projectName.trim(),
@@ -568,6 +573,7 @@ async function submitCreate() {
     await loadList()
     if (created && created.id) openDetail(created)
   } catch (e) { toast.error(e.message || '起草失败') }
+  finally { inflight.create = false }
 }
 
 async function openDetail(row) {
@@ -659,6 +665,8 @@ async function submit() {
     itemNo: it.itemNo, result: it.result || null, measuredValue: it.measuredValue || null,
     failDesc: it.failDesc || null, naReason: it.naReason || null, naNote: it.naNote || null, photoFileIds: it.photoFileIds || null
   }))
+  if (inflight.checklist) return
+  inflight.checklist = true
   try {
     const order = await api.submitChecklist(id, { items: payload, conditional: { ...conditional } })
     if (seq !== detailSeq) return
@@ -666,6 +674,7 @@ async function submit() {
     toast.success('查验已提交：' + conclusionLabel(check.value.conclusion))
     await Promise.all([loadChecklist(id, seq), loadRects(id, seq), loadList()])
   } catch (e) { toast.error(e.message || '提交查验失败') }
+  finally { inflight.checklist = false }
 }
 
 async function approveReview() {

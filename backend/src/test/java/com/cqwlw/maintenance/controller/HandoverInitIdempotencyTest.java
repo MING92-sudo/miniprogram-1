@@ -50,7 +50,7 @@ class HandoverInitIdempotencyTest {
     @Test
     void initForwardsIdempotencyKey() {
         HandoverService svc = mock(HandoverService.class);
-        when(svc.init(any())).thenReturn(new HandoverOrder());
+        when(svc.init(any(), any())).thenReturn(new HandoverOrder());
         IdempotencyService idem = mock(IdempotencyService.class);
         when(idem.executeDb(any(), any(), any(), any())).thenAnswer(inv ->
                 ((Supplier<?>) inv.getArgument(3)).get());
@@ -60,13 +60,13 @@ class HandoverInitIdempotencyTest {
 
         assertNotNull(c.init(body, request(), "idem-handover-1").getData());
         verify(idem).executeDb(eq("idem-handover-1"), eq(body), any(), any());
-        verify(svc).init(body);
+        verify(svc).init(eq(body), any());
     }
 
     @Test
     void repeatedKeyReplaysWithoutCreatingSecondHandover() {
         HandoverService svc = mock(HandoverService.class);
-        when(svc.init(any())).thenReturn(new HandoverOrder());
+        when(svc.init(any(), any())).thenReturn(new HandoverOrder());
         Map<String, Object> cache = new HashMap<>();
         HandoverController c = new HandoverController(svc);
         c.setIdempotencyService(replayingIdem(cache));
@@ -75,7 +75,7 @@ class HandoverInitIdempotencyTest {
         c.init(body, request(), "idem-handover-1");
         c.init(body, request(), "idem-handover-1");
 
-        verify(svc, times(1)).init(body);
+        verify(svc, times(1)).init(eq(body), any());
         assertEquals(1, cache.size());
     }
 
@@ -87,7 +87,7 @@ class HandoverInitIdempotencyTest {
         seeded.createdAt = LocalDateTime.of(2026, 11, 29, 10, 30, 0);
         seeded.ratedSpeed = new BigDecimal("1.75");
         HandoverService svc = mock(HandoverService.class);
-        when(svc.init(any())).thenReturn(seeded);
+        when(svc.init(any(), any())).thenReturn(seeded);
         Map<String, Object> cache = new HashMap<>();
         HandoverController c = new HandoverController(svc);
         c.setIdempotencyService(replayingIdem(cache));
@@ -107,10 +107,10 @@ class HandoverInitIdempotencyTest {
     @Test
     void initStillCreatesWhenIdempotencyServiceAbsent() {
         HandoverService svc = mock(HandoverService.class);
-        when(svc.init(any())).thenReturn(new HandoverOrder());
+        when(svc.init(any(), any())).thenReturn(new HandoverOrder());
 
         assertNotNull(new HandoverController(svc)
                 .init(Map.of("projectName", "演示项目"), request(), null).getData());
-        verify(svc).init(any());
+        verify(svc).init(any(), any());
     }
 }

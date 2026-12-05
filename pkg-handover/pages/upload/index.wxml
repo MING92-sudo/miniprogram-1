@@ -10,9 +10,11 @@
           <view class="fs20 dim mt2">{{item.fileId ? '已上传' : '未上传'}}</view>
         </view>
         <view class="col gap6 hu-actions">
-          <button class="btn btn-ghost btn-xs" data-idx="{{item.idx}}" bindtap="onUpload">{{item.fileId ? '替换' : '上传'}}</button>
+          <button class="btn btn-ghost btn-xs" data-idx="{{item.idx}}" bindtap="onUpload">{{item.fileId ? '替换图片' : '上传图片'}}</button>
+          <button class="btn btn-ghost btn-xs" data-idx="{{item.idx}}" bindtap="onUploadPdf">上传 PDF</button>
         </view>
       </view>
+      <view class="fs20 dim">三项强制资料上传齐全后才可提交</view>
       <button class="btn btn-primary" disabled="{{submitting}}" bindtap="onSubmit">{{submitting ? '提交中...' : '提交资料'}}</button>
     </block>
   </view>

@@ -140,8 +140,12 @@ public class HandoverService {
         return Map.of("useUnits", archiveSupport.useUnitOptions());
     }
 
-    /** 安装部发起移交：三份资料与使用单位齐全后创建，直接进入 PENDING_INST_REVIEW。 */
     public HandoverOrder init(Map<String, Object> body) {
+        return init(body, null);
+    }
+
+    /** 安装部发起移交：三份资料与使用单位齐全后创建，直接进入 PENDING_INST_REVIEW。 */
+    public HandoverOrder init(Map<String, Object> body, String actorEmpId) {
         String projectName = str(body, "projectName");
         if (blank(projectName)) {
             throw new BizException(422, "项目名称不能为空");
@@ -176,6 +180,11 @@ public class HandoverService {
         o.supervisionPassDate = dateOrNull(body == null ? null : body.get("supervisionPassDate"));
         o.initiatorId = trimToNull(str(body, "initiatorId"));
         o.initiatorName = trimToNull(str(body, "initiatorName"));
+        Employee initiator = actorEmpId == null || actorEmpId.isBlank() ? null : employeeMapper.selectById(actorEmpId);
+        if (initiator != null) {
+            o.initiatorId = initiator.id;
+            o.initiatorName = initiator.name;
+        }
         o.elevatorCode = trimToNull(str(body, "elevatorCode"));
         o.category = trimToNull(str(body, "category"));
         o.location = trimToNull(str(body, "location"));
@@ -197,7 +206,7 @@ public class HandoverService {
         o.installUnitName = trimToNull(str(body, "installUnitName"));
         o.specialType = trimToNull(str(body, "specialType"));
         for (int attempt = 1; attempt <= 5; attempt++) {
-            o.handoverNo = nextHandoverNo(attempt - 1);
+            o.handoverNo = nextHandoverNo(0);
             try {
                 orderMapper.insert(o);
                 return o;
@@ -270,12 +279,25 @@ public class HandoverService {
             throw new BizException(422, "作废须填写原因");
         }
         Employee actor = requireActor(actorEmpId);
+        LocalDateTime now = TimeUtil.now();
+        // 条件更新抢占：与 confirm 并发时，已归档状态不得被旧实体覆盖回 VOIDED。
+        UpdateWrapper<HandoverOrder> voidUpdate = new UpdateWrapper<>();
+        voidUpdate.eq("id", id)
+                .ne("status", ARCHIVED)
+                .ne("status", VOIDED)
+                .set("status", VOIDED)
+                .set("void_reason", reason)
+                .set("void_by_id", actor.id)
+                .set("void_by_name", actor.name)
+                .set("voided_at", now);
+        if (orderMapper.update(null, voidUpdate) != 1) {
+            throw new BizException(422, "移交单状态已变更，请刷新后重试");
+        }
         o.voidReason = reason;
         o.voidById = actor.id;
         o.voidByName = actor.name;
-        o.voidedAt = TimeUtil.now();
+        o.voidedAt = now;
         o.status = VOIDED;
-        orderMapper.updateById(o);
         return o;
     }
 
@@ -294,8 +316,12 @@ public class HandoverService {
         if (blank(receiverId)) {
             throw new BizException(422, "请指定接收工程师");
         }
-        o.receiverId = receiverId.trim();
-        o.receiverName = trimToNull(str(body, "receiverName"));
+        Employee receiver = employeeMapper.selectById(receiverId.trim());
+        if (receiver == null) {
+            throw new BizException(422, "接收工程师不存在");
+        }
+        o.receiverId = receiver.id;
+        o.receiverName = receiver.name;
         orderMapper.updateById(o);
         return o;
     }
@@ -311,23 +337,35 @@ public class HandoverService {
 
     @Transactional(rollbackFor = Exception.class)
     public HandoverOrder submitRectify(String id, Map<String, Object> body) {
+        return submitRectify(id, body, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public HandoverOrder submitRectify(String id, Map<String, Object> body, String actorEmpId) {
         HandoverOrder o = requireOrder(id);
         requireStatus(o, RECTIFYING, "上传整改");
         List<Map<String, Object>> rects = listOfMaps(body == null ? null : body.get("rectifications"));
         if (rects.isEmpty()) {
             throw new BizException(422, "请上传整改前后照片");
         }
+        Employee actor = actorEmpId == null || actorEmpId.isBlank() ? null : employeeMapper.selectById(actorEmpId);
         for (Map<String, Object> r : rects) {
             String type = trimToNull(str(r, "itemType"));
             if (type == null) {
-                continue;
+                throw new BizException(422, "整改项须指定检查项类型");
+            }
+            String after = trimToNull(str(r, "afterPhotoFileId"));
+            if (after == null) {
+                throw new BizException(422, "整改项须上传整改后照片");
             }
             HandoverRectification rect = new HandoverRectification();
             rect.id = Ids.next("hr");
             rect.handoverId = o.id;
             rect.itemType = type;
             rect.beforePhotoFileId = trimToNull(str(r, "beforePhotoFileId"));
-            rect.afterPhotoFileId = trimToNull(str(r, "afterPhotoFileId"));
+            rect.afterPhotoFileId = after;
+            rect.rectifierName = actor == null ? trimToNull(str(r, "rectifierName")) : actor.name;
+            rect.rectifiedAt = TimeUtil.now();
             rectificationMapper.insert(rect);
         }
         return o;
@@ -335,14 +373,20 @@ public class HandoverService {
 
     @Transactional(rollbackFor = Exception.class)
     public HandoverOrder recheckRectify(String id, Map<String, Object> body) {
+        return recheckRectify(id, body, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public HandoverOrder recheckRectify(String id, Map<String, Object> body, String actorEmpId) {
         HandoverOrder o = requireOrder(id);
         requireStatus(o, RECTIFYING, "复验");
         String result = trimToNull(str(body, "result"));
         if (result == null || (!PASS.equals(result) && !FAIL.equals(result))) {
             throw new BizException(422, "复验结果应为 PASS 或 FAIL");
         }
-        String recheckerId = trimToNull(str(body, "recheckerId"));
-        String recheckerName = trimToNull(str(body, "recheckerName"));
+        Employee actor = actorEmpId == null || actorEmpId.isBlank() ? null : employeeMapper.selectById(actorEmpId);
+        String recheckerId = actor == null ? trimToNull(str(body, "recheckerId")) : actor.id;
+        String recheckerName = actor == null ? trimToNull(str(body, "recheckerName")) : actor.name;
         LocalDateTime now = TimeUtil.now();
         String rectId = trimToNull(str(body, "rectId"));
         if (rectId != null) {
@@ -350,32 +394,41 @@ public class HandoverService {
             if (one == null || !o.id.equals(one.handoverId)) {
                 throw new BizException(404, "整改记录不存在");
             }
+            if (PASS.equals(result) && blank(one.afterPhotoFileId)) {
+                throw new BizException(422, "整改项须上传整改后照片方可复验通过");
+            }
             one.recheckResult = result;
             one.recheckerId = recheckerId;
             one.recheckerName = recheckerName;
             one.recheckedAt = now;
             rectificationMapper.updateById(one);
-            List<HandoverRectification> all = rectificationMapper.selectList(
-                    new LambdaQueryWrapper<HandoverRectification>().eq(HandoverRectification::getHandoverId, o.id));
-            boolean allPass = !all.isEmpty() && all.stream().allMatch(r -> PASS.equals(r.recheckResult));
-            o.status = allPass ? PENDING_CONFIRM : RECTIFYING;
-            orderMapper.updateById(o);
-            return o;
-        }
-        List<HandoverRectification> outstanding = rectificationMapper.selectList(
-                new LambdaQueryWrapper<HandoverRectification>()
-                        .eq(HandoverRectification::getHandoverId, o.id)
-                        .isNull(HandoverRectification::getRecheckResult));
-        if (outstanding != null) {
-            for (HandoverRectification r : outstanding) {
-                r.recheckResult = result;
-                r.recheckerId = recheckerId;
-                r.recheckerName = recheckerName;
-                r.recheckedAt = now;
-                rectificationMapper.updateById(r);
+        } else {
+            List<HandoverRectification> outstanding = rectificationMapper.selectList(
+                    new LambdaQueryWrapper<HandoverRectification>()
+                            .eq(HandoverRectification::getHandoverId, o.id)
+                            .isNull(HandoverRectification::getRecheckResult));
+            if (outstanding != null) {
+                if (PASS.equals(result)) {
+                    for (HandoverRectification r : outstanding) {
+                        if (blank(r.afterPhotoFileId)) {
+                            throw new BizException(422, "整改项须上传整改后照片方可复验通过");
+                        }
+                    }
+                }
+                for (HandoverRectification r : outstanding) {
+                    r.recheckResult = result;
+                    r.recheckerId = recheckerId;
+                    r.recheckerName = recheckerName;
+                    r.recheckedAt = now;
+                    rectificationMapper.updateById(r);
+                }
             }
         }
-        o.status = PASS.equals(result) ? PENDING_CONFIRM : RECTIFYING;
+        // 全量重算：历史 FAIL 不得被后续批量 PASS 覆盖推进（B2）
+        List<HandoverRectification> all = rectificationMapper.selectList(
+                new LambdaQueryWrapper<HandoverRectification>().eq(HandoverRectification::getHandoverId, o.id));
+        boolean allPass = all != null && !all.isEmpty() && all.stream().allMatch(r -> PASS.equals(r.recheckResult));
+        o.status = allPass ? PENDING_CONFIRM : RECTIFYING;
         orderMapper.updateById(o);
         return o;
     }
@@ -452,6 +505,13 @@ public class HandoverService {
         el.inspectionReportUploadedAt = TimeUtil.now();
         el.archiveSource = 1;
         el.handoverAt = TimeUtil.now();
+        // 建档即排期：workTypeCode 是定时派单门禁，归档建梯必须补齐缺省值
+        if (blank(el.workTypeCode)) el.workTypeCode = "HM";
+        if (el.lastMaintenanceAt == null) el.lastMaintenanceAt = TimeUtil.now();
+        if (el.nextMaintenanceDate == null) {
+            el.nextMaintenanceDate = el.lastMaintenanceAt.toLocalDate()
+                    .plusDays(el.intervalDays != null ? el.intervalDays : 15);
+        }
         archiveSupport.enrich(order, el);
         DeviceProfileValidator.requireForCreate(el);
         // 首保工单进入区域池，不绑定维保人员。
@@ -466,10 +526,17 @@ public class HandoverService {
         return order;
     }
 
+    public HandoverSign signNode(String handoverId, Map<String, Object> body, String actorEmpId) {
+        return signNode(handoverId, body, actorEmpId, null);
+    }
+
     /** 仅授权角色可签对应节点；签字只留痕，不驱动状态流转。 */
     @Transactional(rollbackFor = Exception.class)
-    public HandoverSign signNode(String handoverId, Map<String, Object> body, String actorEmpId) {
+    public HandoverSign signNode(String handoverId, Map<String, Object> body, String actorEmpId, java.util.Set<String> roles) {
         HandoverOrder order = requireOrder(handoverId);
+        if (!PENDING_CONFIRM.equals(order.status)) {
+            throw new BizException(422, "仅待确认归档可签字");
+        }
         String nodeType = str(body, "nodeType") == null ? "" : str(body, "nodeType").trim();
         String capability = NODE_CAPABILITIES.get(nodeType);
         if (capability == null) {
@@ -484,9 +551,18 @@ public class HandoverService {
         if (actor == null) {
             throw new BizException(401, "登录已过期，请重新登录");
         }
-        PermissionMatrix.TriState state = permissionService == null
-                ? PermissionMatrix.TriState.DENY
-                : permissionService.state(actor.role, capability);
+        PermissionMatrix.TriState state = PermissionMatrix.TriState.DENY;
+        if (permissionService != null) {
+            java.util.Set<String> checkRoles = roles != null && !roles.isEmpty()
+                    ? roles
+                    : (actor.role == null ? java.util.Set.of() : java.util.Set.of(actor.role));
+            for (String role : checkRoles) {
+                if (permissionService.state(role, capability) == PermissionMatrix.TriState.Y) {
+                    state = PermissionMatrix.TriState.Y;
+                    break;
+                }
+            }
+        }
         if (state != PermissionMatrix.TriState.Y) {
             throw new BizException(1403, "仅授权岗位可签「" + nodeType + "」节点");
         }
@@ -522,6 +598,7 @@ public class HandoverService {
                 .sorted(java.util.Comparator.comparing(
                         (HandoverOrder o) -> o.createdAt == null ? LocalDateTime.MIN : o.createdAt).reversed())
                 .toList();
+        filtered.forEach(o -> o.elevatorName = o.displayName());
         return Paginate.of(filtered, query == null ? Map.of() : query);
     }
 
@@ -533,6 +610,7 @@ public class HandoverService {
     public Map<String, Object> detail(String id) {
         HandoverOrder o = requireOrder(id);
         Map<String, Object> out = com.cqwlw.maintenance.util.JsonUtil.MAPPER.convertValue(o, Map.class);
+        out.put("elevatorName", o.displayName());
         // 实体只有 useUnitId/无维保单位字段：详情页展示用名称在此解析补齐
         if (useUnitMapper != null && o.useUnitId != null && !o.useUnitId.isBlank()) {
             com.cqwlw.maintenance.entity.UseUnit uu = useUnitMapper.selectById(o.useUnitId);

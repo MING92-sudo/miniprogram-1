@@ -69,6 +69,9 @@ public class HandoverOrder {
     public String voidById;
     public String voidByName;
     public LocalDateTime voidedAt;
+    /** 列表/详情展示名，非数据库列。 */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    public String elevatorName;
     /** 展示名：单位内编号，兜底电梯编码 */
     public String displayName() {
         return insideNumber == null || insideNumber.isBlank() ? elevatorCode : insideNumber;

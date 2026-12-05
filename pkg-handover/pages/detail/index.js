@@ -5,6 +5,7 @@ const {
   getHandoverChecklist,
   submitHandoverDocs,
   assignHandoverReceiver,
+  signHandover,
   getReceiverCandidates
 } = require('../../../services/handover')
 const {
@@ -25,11 +26,19 @@ const { hasAnyRole } = require('../../../utils/auth')
 const ACTION_ROLES = {
   docs: [ROLE.INSTALL_MANAGER, ROLE.INSTALL_CLERK, ROLE.ADMIN, 'INST_PM', 'INST_CLERK', 'INST_MGR', 'PLATFORM_ADMIN'],
   assign: [ROLE.MAINT_MANAGER, ROLE.ADMIN, 'MAINT_MGR', 'MAINT_SUP', 'PLATFORM_ADMIN'],
-  inspect: [ROLE.WORKER, ROLE.ADMIN, 'MAINT_TECH', 'MAINT_SUP', 'PLATFORM_ADMIN'],
+  inspect: [ROLE.WORKER, ROLE.INSTALL_WORKER, ROLE.ADMIN, 'MAINT_TECH', 'INSTALLER', 'MAINT_SUP', 'PLATFORM_ADMIN'],
   rectify: [ROLE.INSTALL_WORKER, ROLE.INSTALL_MANAGER, ROLE.INSTALL_CLERK, ROLE.ADMIN, 'INSTALLER', 'INST_PM', 'INST_CLERK', 'PLATFORM_ADMIN'],
   confirm: [ROLE.MAINT_MANAGER, ROLE.ADMIN, 'MAINT_MGR', 'MAINT_SUP', 'PLATFORM_ADMIN'],
   review: [ROLE.INSTALL_MANAGER, ROLE.ADMIN, 'INST_MGR', 'PLATFORM_ADMIN']
 }
+
+// 四节点签字能力与后端 handover:sign_install / sign_maint / inspect 对齐
+const SIGN_NODES = [
+  { type: 'INSTALLER_HANDOVER', label: '安装移交签字', roles: [ROLE.INSTALL_MANAGER, 'INST_MGR', 'INSTALLER', 'PLATFORM_ADMIN'] },
+  { type: 'MAINTENANCE_ASSIGN', label: '维保指派签字', roles: [ROLE.MAINT_MANAGER, 'MAINT_MGR', 'MAINT_SUP', 'PLATFORM_ADMIN'] },
+  { type: 'SITE_INSPECT', label: '现场查验签字', roles: [ROLE.WORKER, 'MAINT_TECH', 'INSTALLER', 'PLATFORM_ADMIN'] },
+  { type: 'MAINTENANCE_CONFIRM', label: '维保确认签字', roles: [ROLE.MAINT_MANAGER, 'MAINT_MGR', 'MAINT_SUP', 'PLATFORM_ADMIN'] }
+]
 
 // 四节点流程与发起页共用 HANDOVER_FLOW；RECTIFYING 落位维保验收
 function buildSteps4(status) {
@@ -78,6 +87,8 @@ definePage(ROUTES['/pkg-handover/pages/detail/index'], {
     canConfirm: false,
     canReview: false,
     hasRectify: false,
+    signActions: [],
+    signing: '',
     receiverNames: [],
     receiverIndex: -1,
     manualReceiver: false,
@@ -158,6 +169,14 @@ definePage(ROUTES['/pkg-handover/pages/detail/index'], {
     const missingCount = docs.filter(function (d) { return !d.uploaded }).length
     const canDocs = status === HANDOVER_STATUS.DOC_SUBMITTING && hasRole(ACTION_ROLES.docs)
     const canAssign = status === HANDOVER_STATUS.INSPECTING && hasRole(ACTION_ROLES.assign)
+    const approvedNodes = {}
+    ;(h.signs || []).forEach(function (s) {
+      if (String(s.action || '').toUpperCase() === 'APPROVE' && s.nodeType) approvedNodes[s.nodeType] = true
+    })
+    const signActions = status === HANDOVER_STATUS.PENDING_CONFIRM
+      ? SIGN_NODES.filter(function (n) { return hasRole(n.roles) && !approvedNodes[n.type] })
+        .map(function (n) { return { type: n.type, label: n.label } })
+      : []
     const capacity = (h.ratedLoad ? h.ratedLoad + (h.ratedLoadUnit || 'kg') : '') + (h.ratedSpeed ? ' / ' + h.ratedSpeed + (h.ratedSpeedUnit || 'm/s') : '')
     this.setData({
       handover: h,
@@ -171,6 +190,7 @@ definePage(ROUTES['/pkg-handover/pages/detail/index'], {
       uploaderText: h.uploaderName || h.initiatorName || '-',
       keys: h.keys || [],
       hasRectify: !!(h.rectifications && h.rectifications.length),
+      signActions: signActions,
       canDocs: canDocs,
       canAssign: canAssign,
       canInspect: status === HANDOVER_STATUS.INSPECTING && hasRole(ACTION_ROLES.inspect),
@@ -253,6 +273,16 @@ definePage(ROUTES['/pkg-handover/pages/detail/index'], {
       wx.showToast({ title: e.message || TOAST_TEXT.SAVE_FAILED, icon: 'none' })
     }
     this.setData({ submitting: false })
+  },
+
+  onSignNode(e) {
+    const nodeType = e.currentTarget.dataset.node
+    if (!nodeType || this.data.signing) return
+    this.setData({ signing: nodeType })
+    signHandover(this.data.id, { nodeType: nodeType, action: 'APPROVE' })
+      .then(() => { wx.showToast({ title: '签字已留痕', icon: 'success' }); this.fetch() })
+      .catch((err) => { wx.showToast({ title: (err && err.message) || TOAST_TEXT.OPERATE_FAILED, icon: 'none' }) })
+      .then(() => { this.setData({ signing: '' }) })
   },
 
   goInspect() { wx.navigateTo({ url: '/pkg-handover/pages/inspect/index?id=' + this.data.id }) },

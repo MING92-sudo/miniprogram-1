@@ -375,7 +375,7 @@ async function check(name, fn) {
   const woSaved = Object.assign({}, wo)
   let newRecordId = ''
   await check('H1 签退生成记录初值 PENDING_CLIENT_SIGN → 客户不可见（422）、不入待签列表', async () => {
-    const rec = d.markCheckout('wo_5', { signatureUrl: 'https://mock/w.png' })
+    const rec = d.markCheckout('wo_5', { signatureUrl: 'https://mock/w.png', assistantSignatureUrl: 'https://mock/a.png' })
     assert(rec, 'markCheckout 未生成记录')
     newRecordId = rec.id
     assert.strictEqual(rec.lifecycleStatus, 'PENDING_CLIENT_SIGN', JSON.stringify(rec.lifecycleStatus))

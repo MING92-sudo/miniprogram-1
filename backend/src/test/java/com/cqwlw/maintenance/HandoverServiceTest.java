@@ -243,8 +243,14 @@ class HandoverServiceTest {
         com.cqwlw.maintenance.entity.Employee reviewer = new com.cqwlw.maintenance.entity.Employee();
         reviewer.id = "im"; reviewer.name = "安装主管"; reviewer.role = "INST_MGR";
         when(employeeMapper.selectById("im")).thenReturn(reviewer);
+        HandoverRectificationMapper rectMapper = mock(HandoverRectificationMapper.class);
+        HandoverRectification rect = new HandoverRectification();
+        rect.id = "hr_1";
+        rect.handoverId = "ho_recheck";
+        rect.afterPhotoFileId = "a1";
+        when(rectMapper.selectList(any())).thenReturn(List.of(rect));
         HandoverService svc = new HandoverService(orderMapper, mock(HandoverCheckMapper.class),
-                mock(HandoverCheckItemMapper.class), mock(HandoverRectificationMapper.class),
+                mock(HandoverCheckItemMapper.class), rectMapper,
                 mock(HandoverSignMapper.class), mock(ElevatorMapper.class), employeeMapper,
                 mock(WorkOrderMapper.class), mock(DispatchService.class), mock(com.cqwlw.maintenance.service.HandoverArchiveSupport.class));
         svc.setPermissionService(com.cqwlw.maintenance.auth.SeedPermissionService.create());
@@ -299,6 +305,7 @@ class HandoverServiceTest {
         HandoverRectification rect = new HandoverRectification();
         rect.id = "hr_1";
         rect.handoverId = o.id;
+        rect.afterPhotoFileId = "a1";
         when(rectMapper.selectList(any())).thenReturn(java.util.List.of(rect));
         when(orderMapper.updateById(any(HandoverOrder.class)))
                 .thenThrow(new IllegalStateException("injected order update failure"));

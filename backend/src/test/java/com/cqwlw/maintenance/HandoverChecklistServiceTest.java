@@ -87,6 +87,7 @@ class HandoverChecklistServiceTest {
         order("INSPECTING");
         when(checkMapper.selectList(any())).thenReturn(new ArrayList<>());
         when(itemMapper.selectList(any())).thenReturn(templateItems());
+        when(orderMapper.update(any(), any())).thenReturn(1);
     }
 
     private static Map<String, Object> cond(boolean site, boolean tri, String measures) {
@@ -287,7 +288,7 @@ class HandoverChecklistServiceTest {
     // ---------- ☆项 NA 经理审批 ----------
 
     @Test
-    void submitImportantNaRequiresApproval() {
+    void submitImportantNaAllowedUntilArchive() {
         stubInspecting();
         when(signMapper.selectCount(any())).thenReturn(0L);
         List<Map<String, Object>> sub = allPass();
@@ -296,7 +297,28 @@ class HandoverChecklistServiceTest {
         m.put("result", "NA");
         m.put("naReason", "NA-01");
         sub.set(1, m);
-        BizException e = assertThrows(BizException.class, () -> svc().submitChecklist("ho_1", sub, null));
+        HandoverOrder o = svc().submitChecklist("ho_1", sub, null);
+        assertEquals("PENDING_CONFIRM", o.status, "NA 非不合格，提交不拦截，归档前由经理审批");
+    }
+
+    @Test
+    void assertArchivableBlocksImportantNaWithoutApproval() {
+        HandoverCheck check = new HandoverCheck();
+        check.id = "hc_1";
+        check.handoverId = "ho_1";
+        check.checkedAt = java.time.LocalDateTime.now().minusMinutes(5);
+        check.snapshotJson = "{\"conclusion\":\"QUALIFIED\"}";
+        when(checkMapper.selectList(any())).thenReturn(List.of(check));
+        List<HandoverCheckItem> items = templateItems();
+        items.get(1).result = "NA";
+        items.get(1).naReason = "NA-01";
+        for (int i = 0; i < items.size(); i++) {
+            if (i != 1) items.get(i).result = "PASS";
+        }
+        when(itemMapper.selectList(any())).thenReturn(items);
+        when(rectMapper.selectList(any())).thenReturn(new ArrayList<>());
+        when(signMapper.selectCount(any())).thenReturn(0L);
+        BizException e = assertThrows(BizException.class, () -> svc().assertArchivable("ho_1"));
         assertEquals(422, e.getCode());
         assertTrue(e.getMessage().contains("审批"));
     }
@@ -317,9 +339,22 @@ class HandoverChecklistServiceTest {
 
     @Test
     void naApproveWritesSignNode() {
+        order("PENDING_CONFIRM");
+        HandoverCheck check = new HandoverCheck();
+        check.id = "hc_1";
+        check.handoverId = "ho_1";
+        check.checkedAt = java.time.LocalDateTime.now().minusMinutes(5);
+        check.snapshotJson = "{}";
+        when(checkMapper.selectList(any())).thenReturn(List.of(check));
+        List<HandoverCheckItem> items = templateItems();
+        items.get(1).result = "NA";
+        items.get(1).naReason = "NA-01";
+        when(itemMapper.selectList(any())).thenReturn(items);
+        when(signMapper.selectCount(any())).thenReturn(0L);
         HandoverSign s = svc().naApprove("ho_1", Map.of("approverId", "m1", "approverName", "经理"));
         assertEquals("NA_APPROVE", s.nodeType);
         assertEquals("APPROVE", s.action);
+        assertEquals("经理", s.actorName);
         verify(signMapper, times(1)).insert(any(HandoverSign.class));
     }
 
@@ -363,6 +398,7 @@ class HandoverChecklistServiceTest {
         r.handoverId = "ho_1";
         r.itemNo = 1;
         r.voided = false;
+        r.afterPhotoFileId = "af";
         r.recheckResult = recheck;
         return r;
     }
@@ -371,8 +407,13 @@ class HandoverChecklistServiceTest {
 
     @Test
     void archiveCreatesSevenEntriesWithSha256() {
+        order("ARCHIVED");
+        HandoverCheck check = new HandoverCheck();
+        check.id = "hc_1";
+        check.handoverId = "ho_1";
+        check.snapshotJson = "{\"conclusion\":\"QUALIFIED\"}";
+        when(checkMapper.selectList(any())).thenReturn(List.of(check));
         when(archiveMapper.selectList(any())).thenReturn(new ArrayList<>());
-        when(checkMapper.selectList(any())).thenReturn(new ArrayList<>());
         List<HandoverArchive> out = svc().archive("ho_1");
         assertEquals(7, out.size());
         verify(archiveMapper, times(7)).insert(any(HandoverArchive.class));
@@ -382,13 +423,32 @@ class HandoverChecklistServiceTest {
     }
 
     @Test
+    void archiveDoesNotFreezeShaBeforeArchived() {
+        order("INSPECTING");
+        when(archiveMapper.selectList(any())).thenReturn(new ArrayList<>());
+        List<HandoverArchive> out = svc().archive("ho_1");
+        assertEquals(0, out.size(), "未归档不得生成归档目录");
+        verify(archiveMapper, never()).insert(any(HandoverArchive.class));
+    }
+
+    @Test
     void archiveIsIdempotent() {
+        order("ARCHIVED");
+        HandoverCheck check = new HandoverCheck();
+        check.id = "hc_1";
+        check.handoverId = "ho_1";
+        check.snapshotJson = "{\"conclusion\":\"QUALIFIED\"}";
+        when(checkMapper.selectList(any())).thenReturn(List.of(check));
         HandoverArchive existing = new HandoverArchive();
         existing.id = "ha_1";
         existing.handoverId = "ho_1";
+        existing.category = "CHECKLIST";
+        existing.seq = 1;
+        existing.sha256 = "old";
         when(archiveMapper.selectList(any())).thenReturn(List.of(existing));
         List<HandoverArchive> out = svc().archive("ho_1");
         assertEquals(1, out.size());
         verify(archiveMapper, never()).insert(any(HandoverArchive.class));
+        verify(archiveMapper).updateById(existing);
     }
 }

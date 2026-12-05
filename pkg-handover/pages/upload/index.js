@@ -50,6 +50,26 @@ definePage(ROUTES['/pkg-handover/pages/upload/index'], {
       }
     })
   },
+  // 监督检验报告等资料多为 PDF，图片选择器无法覆盖
+  onUploadPdf(e) {
+    const idx = Number(e.currentTarget.dataset.idx)
+    wx.chooseMessageFile({
+      count: 1,
+      type: 'file',
+      extension: ['pdf'],
+      success: (res) => {
+        const file = res.tempFiles && res.tempFiles[0]
+        if (!file) return
+        wx.showLoading({ title: '上传中' })
+        uploadImage(file.path).then((up) => {
+          wx.hideLoading()
+          const docs = this.data.docs.slice()
+          docs[idx] = Object.assign({}, docs[idx], { fileId: up.fileId, url: up.url })
+          this.setData({ docs })
+        }).catch((er) => { wx.hideLoading(); wx.showToast({ title: (er && er.message) || '上传失败', icon: 'none' }) })
+      }
+    })
+  },
   onSubmit() {
     if (this.data.submitting) return
     const payload = {}

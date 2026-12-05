@@ -10,6 +10,8 @@ import com.cqwlw.maintenance.entity.HandoverRectification;
 import com.cqwlw.maintenance.entity.HandoverSign;
 import com.cqwlw.maintenance.service.HandoverChecklistService;
 import com.cqwlw.maintenance.service.HandoverPdfService;
+import com.cqwlw.maintenance.service.IdempotencyService;
+import com.cqwlw.maintenance.util.JsonUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 @RestController
 public class HandoverChecklistController {
@@ -30,12 +33,18 @@ public class HandoverChecklistController {
     private final HandoverChecklistService checklist;
     private final HandoverPdfService pdf;
     private final com.cqwlw.maintenance.mapper.HandoverRectificationMapper rectMapper;
+    private IdempotencyService idempotencyService;
 
     public HandoverChecklistController(HandoverChecklistService checklist, HandoverPdfService pdf,
                                        com.cqwlw.maintenance.mapper.HandoverRectificationMapper rectMapper) {
         this.checklist = checklist;
         this.pdf = pdf;
         this.rectMapper = rectMapper;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setIdempotencyService(IdempotencyService idempotencyService) {
+        this.idempotencyService = idempotencyService;
     }
 
     @RequirePerm(value = PermissionMatrix.HANDOVER_VIEW, access = RequirePerm.Access.READ)
@@ -51,7 +60,9 @@ public class HandoverChecklistController {
         List<Map<String, Object>> items = (List<Map<String, Object>>) body.get("items");
         @SuppressWarnings("unchecked")
         Map<String, Object> cond = (Map<String, Object>) body.get("conditional");
-        return ApiResponse.ok(checklist.submitChecklist(id, items == null ? List.of() : items, cond));
+        return ApiResponse.ok(idem(req, body,
+                () -> toMap(checklist.submitChecklist(id, items == null ? List.of() : items, cond)),
+                HandoverOrder.class));
     }
 
     @RequirePerm(value = PermissionMatrix.HANDOVER_VIEW, access = RequirePerm.Access.READ)
@@ -67,20 +78,26 @@ public class HandoverChecklistController {
     @PostMapping("/handovers/{id}/rectifications/{rectId}/rectify")
     public ApiResponse<HandoverRectification> rectify(@PathVariable String id, @PathVariable String rectId,
                                                       @RequestBody Map<String, Object> body, HttpServletRequest req) {
-        return ApiResponse.ok(checklist.rectifyItem(id, rectId, body));
+        return ApiResponse.ok(idem(req, body,
+                () -> toMap(checklist.rectifyItem(id, rectId, body, empId(req))),
+                HandoverRectification.class));
     }
 
     @RequirePerm(value = PermissionMatrix.HANDOVER_INSPECT, access = RequirePerm.Access.WRITE)
     @PostMapping("/handovers/{id}/rectifications/{rectId}/recheck")
     public ApiResponse<HandoverOrder> recheck(@PathVariable String id, @PathVariable String rectId,
                                               @RequestBody Map<String, Object> body, HttpServletRequest req) {
-        return ApiResponse.ok(checklist.recheckItem(id, rectId, body));
+        return ApiResponse.ok(idem(req, body,
+                () -> toMap(checklist.recheckItem(id, rectId, body, empId(req))),
+                HandoverOrder.class));
     }
 
-    @RequirePerm(value = PermissionMatrix.HANDOVER_REVIEW, access = RequirePerm.Access.WRITE)
+    @RequirePerm(value = PermissionMatrix.HANDOVER_SIGN_MAINT, access = RequirePerm.Access.WRITE)
     @PostMapping("/handovers/{id}/na-approve")
     public ApiResponse<HandoverSign> naApprove(@PathVariable String id, @RequestBody Map<String, Object> body, HttpServletRequest req) {
-        return ApiResponse.ok(checklist.naApprove(id, body));
+        return ApiResponse.ok(idem(req, body,
+                () -> toMap(checklist.naApprove(id, body, empId(req))),
+                HandoverSign.class));
     }
 
     @RequirePerm(value = PermissionMatrix.HANDOVER_EXPORT, access = RequirePerm.Access.READ)
@@ -100,10 +117,29 @@ public class HandoverChecklistController {
         return ApiResponse.ok(checklist.archiveByElevator(id));
     }
 
-    /** 按移交单取一梯一档归档目录（管理端移交详情用，幂等生成 7 条 + SHA-256）。 */
+    /** 按移交单取一梯一档归档目录（管理端移交详情用，归档后生成 7 条 + SHA-256）。 */
     @RequirePerm(value = PermissionMatrix.HANDOVER_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/handovers/{id}/archive")
     public ApiResponse<List<HandoverArchive>> handoverArchive(@PathVariable String id, HttpServletRequest req) {
         return ApiResponse.ok(checklist.archive(id));
+    }
+
+    /** 写端点统一幂等；实体结果先转 Map，重放时再转回，避免泛型擦除后的类型转换异常。 */
+    private <T> T idem(HttpServletRequest req, Object body, Supplier<Map<String, Object>> action, Class<T> type) {
+        String key = req.getHeader("X-Idempotency-Key");
+        Map<String, Object> result = idempotencyService == null
+                ? action.get()
+                : idempotencyService.executeDb(key, body, req, action);
+        return JsonUtil.MAPPER.convertValue(result, type);
+    }
+
+    private static Map<String, Object> toMap(Object value) {
+        return JsonUtil.MAPPER.convertValue(value,
+                new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {
+                });
+    }
+
+    private String empId(HttpServletRequest request) {
+        return String.valueOf(request.getAttribute(AuthInterceptor.ATTR_EMP_ID));
     }
 }

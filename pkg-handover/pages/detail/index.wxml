@@ -103,7 +103,8 @@
   </block>
 </view>
 
-<view class="page-footer" wx:if="{{!loading && !error && (canDocs || canReview || canInspect || canRectify || canConfirm)}}">
+<view class="page-footer" wx:if="{{!loading && !error && (canDocs || canReview || canInspect || canRectify || canConfirm || signActions.length)}}">
+  <button wx:for="{{signActions}}" wx:key="type" class="btn btn-ghost hd-foot-ghost" data-node="{{item.type}}" bindtap="onSignNode" disabled="{{signing}}">{{signing === item.type ? '签字中...' : item.label}}</button>
   <button wx:if="{{canReview}}" class="btn btn-primary hd-foot-main" bindtap="goReview"><text class="i i-file-circle-check"></text> 内部审核 · 通过 / 退回</button>
   <button wx:if="{{canInspect && hasRectify}}" class="btn btn-ghost hd-foot-ghost" bindtap="goRectify">整改 · 复验</button>
   <button wx:if="{{canInspect}}" class="btn btn-primary hd-foot-main" bindtap="goInspect"><text class="i i-clipboard-list"></text> 现场查验 · 逐项留证</button>

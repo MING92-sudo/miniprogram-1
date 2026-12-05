@@ -150,7 +150,8 @@ const HANDOVER_STATUS = {
   INSPECTING: 'INSPECTING',
   RECTIFYING: 'RECTIFYING',
   PENDING_CONFIRM: 'PENDING_CONFIRM',
-  ARCHIVED: 'ARCHIVED'
+  ARCHIVED: 'ARCHIVED',
+  VOIDED: 'VOIDED'
 }
 
 const HANDOVER_STATUS_TEXT = {
@@ -160,7 +161,8 @@ const HANDOVER_STATUS_TEXT = {
   INSPECTING: '现场查验',
   RECTIFYING: '整改复验中',
   PENDING_CONFIRM: '待确认归档',
-  ARCHIVED: '已归档'
+  ARCHIVED: '已归档',
+  VOIDED: '已作废'
 }
 
 // 3 必传资料（缺一后端 422，HandoverService.submitDocs）

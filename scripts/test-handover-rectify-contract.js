@@ -194,16 +194,16 @@ function loadUploadPage(detail) {
 
   // ── mock 与真实后端权限同步：整改/复验互斥 ──
   await login('13800000013') // INST_PM
-  assert.ok(await req('POST', '/handovers/ho_demo_2/rectifications/hr_demo_2/rectify', { rectMeasure: '紧固' }), 'INST_PM 可整改')
+  assert.ok(await req('POST', '/handovers/ho_demo_2/rectifications/hr_demo_2/rectify', { rectMeasure: '紧固', afterPhotoFileId: 'af' }), 'INST_PM 可整改')
   await expectCode(req('POST', '/handovers/ho_demo_2/rectifications/hr_demo_2/recheck', { result: 'PASS' }), 1403, 'INST_PM 不得复验')
 
   await login('13800000011') // MAINT_TECH
-  await expectCode(req('POST', '/handovers/ho_demo_2/rectifications/hr_demo_2/rectify', { rectMeasure: '紧固' }), 1403, 'MAINT_TECH 不得整改')
+  await expectCode(req('POST', '/handovers/ho_demo_2/rectifications/hr_demo_2/rectify', { rectMeasure: '紧固', afterPhotoFileId: 'af' }), 1403, 'MAINT_TECH 不得整改')
   assert.ok(await req('POST', '/handovers/ho_demo_2/rectifications/hr_demo_2/recheck', { result: 'PASS' }), 'MAINT_TECH 可复验')
   await expectCode(req('POST', '/handovers/ho_demo_2/submit-docs', allDocs), 1403, 'MAINT_TECH 不得提交资料')
 
   await login('13800000017') // INSTALLER
-  assert.ok(await req('POST', '/handovers/ho_demo_2/rectifications/hr_demo_2/rectify', { rectMeasure: '紧固' }), 'INSTALLER 可整改')
+  assert.ok(await req('POST', '/handovers/ho_demo_2/rectifications/hr_demo_2/rectify', { rectMeasure: '紧固', afterPhotoFileId: 'af' }), 'INSTALLER 可整改')
   assert.ok(await req('POST', '/handovers/ho_demo_2/rectifications/hr_demo_2/recheck', { result: 'PASS' }), 'INSTALLER 可复验')
 
   console.log('PASS 整改/复验权限分离与资料三平铺字段提交契约')

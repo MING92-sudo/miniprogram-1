@@ -31,6 +31,16 @@ function assignHandoverReceiver(id, data) {
   return post('/handovers/' + id + '/assign-receiver', data)
 }
 
+// 节点签字（安装移交/维保指派/现场查验/维保确认四节点，后端按权限矩阵校验）
+function signHandover(id, data) {
+  return post('/handovers/' + id + '/sign', data)
+}
+
+// ☆项不适用审批（维保部经理，须先有重要项置 NA）
+function approveHandoverNa(id, data) {
+  return post('/handovers/' + id + '/na-approve', data)
+}
+
 // 经理确认归档（后端同事务写电梯档案 + 预建首保工单，重复确认幂等）
 function confirmHandover(id, data) {
   return post('/handovers/' + id + '/confirm', data)
@@ -91,6 +101,8 @@ module.exports = {
   getHandoverList,
   submitHandoverDocs,
   assignHandoverReceiver,
+  signHandover,
+  approveHandoverNa,
   confirmHandover,
   reviewHandover,
   voidHandover,
