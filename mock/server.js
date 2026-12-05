@@ -1,3 +1,4 @@
+// 仅覆盖小程序端契约；管理端（admin/）直连后端 8080，不消费本 mock。
 const d = require('./data')
 const { formatTime, parseTime, distanceMeters } = require('../utils/util')
 const config = require('../config/index')

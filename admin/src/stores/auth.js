@@ -62,7 +62,7 @@ export const useAuthStore = defineStore('auth', {
       this.role = data.role
       this.roles = Array.isArray(data.roles) ? data.roles : []
       this.permissions = data.permissions && typeof data.permissions === 'object' ? data.permissions : null
-      setRuntimePermissions(this.permissions)
+      setRuntimePermissions(this.permissions, this.roles)
       persist(data.token, data.userInfo, data.role, this.roles, this.permissions)
       return data
     },
@@ -71,7 +71,7 @@ export const useAuthStore = defineStore('auth', {
       this.role = data.role || this.role
       if (Array.isArray(data.roles) && data.roles.length) this.roles = data.roles
       this.permissions = data.permissions && typeof data.permissions === 'object' ? data.permissions : {}
-      setRuntimePermissions(this.permissions)
+      setRuntimePermissions(this.permissions, this.roles)
       if (data.userInfo) this.user = data.userInfo
       persist(this.token, this.user, this.role, this.roles, this.permissions)
       return data
@@ -84,7 +84,7 @@ export const useAuthStore = defineStore('auth', {
       this.role = ''
       this.roles = []
       this.permissions = null
-      setRuntimePermissions(null)
+      setRuntimePermissions(null, [])
       persist('', null, '', [], null)
       router.push('/login')
     },
@@ -94,7 +94,7 @@ export const useAuthStore = defineStore('auth', {
       this.role = ''
       this.roles = []
       this.permissions = null
-      setRuntimePermissions(null)
+      setRuntimePermissions(null, [])
       persist('', null, '', [], null)
     }
   }

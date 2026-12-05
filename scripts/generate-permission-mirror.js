@@ -10,6 +10,7 @@ const V35 = path.join(ROOT, 'backend/src/main/resources/db/migration/V35__rbac_v
 const V67 = path.join(ROOT, 'backend/src/main/resources/db/migration/V67.1__leader_readonly.sql')
 const OUT = path.join(ROOT, 'constants/permission-matrix.js')
 const OUT_FIXTURE = path.join(ROOT, 'admin/src/ui/__fixtures__/permission-test-states.js')
+const OUT_ROLES = path.join(ROOT, 'admin/src/ui/permission-roles.js')
 
 const ROLES = ['PLATFORM_ADMIN', 'INST_MGR', 'INST_PM', 'INST_CLERK', 'INSTALLER',
   'MAINT_MGR', 'MAINT_SUP', 'LEADER', 'MAINT_TECH', 'MAINT_BIZ', 'MAINT_QUALITY',
@@ -23,7 +24,8 @@ const ALIAS = {
   MAINT_BIZ: 'MAINT_BIZ', MAINT_QUALITY: 'MAINT_QUALITY', UNIT_ADMIN: 'CLIENT_ADMIN'
 }
 
-const GRANT = /\('([A-Z_]+)',\s*'([a-z][a-z_]*:[a-z][a-z_]*)',\s*'([YC])'\)/g
+const GRANT = /\('([A-Z_]+)',\s*'([a-z][a-z_]*:[a-z][a-z_]*)',\s*'(Y|C|DENY)'\)/g
+const CAPABILITY = /\('([a-z][a-z_]*:[a-z][a-z_]*)'/g
 
 function read(file) {
   return fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
@@ -37,10 +39,20 @@ function states() {
   while ((match = GRANT.exec(sql)) !== null) {
     const [, role, code, state] = match
     if (code.startsWith('console:')) continue
+    if (state === 'DENY') continue
     if (!out[code]) out[code] = {}
     out[code][role] = state
   }
   return out
+}
+
+/** V87 声明的能力码全集；校验每个业务码至少有授权行，防止正则/种子漏码静默通过。 */
+function capabilityCodes() {
+  const sql = read(V87)
+  const start = sql.indexOf('INSERT INTO sys_capability')
+  if (start < 0) throw new Error('V87 缺少 sys_capability INSERT')
+  const block = sql.slice(start, sql.indexOf(';', start))
+  return [...block.matchAll(CAPABILITY)].map((m) => m[1])
 }
 
 function scopes() {
@@ -61,6 +73,17 @@ function scopes() {
 
 function build() {
   const stateMap = states()
+  const caps = capabilityCodes()
+  const declared = new Set(caps)
+  if (declared.size !== caps.length) throw new Error('V87 sys_capability 存在重复能力码')
+  for (const code of caps) {
+    if (!code.startsWith('console:') && !stateMap[code]) {
+      throw new Error('V87 能力码缺少授权行: ' + code)
+    }
+  }
+  for (const code of Object.keys(stateMap)) {
+    if (!declared.has(code)) throw new Error('授权行引用未声明能力码: ' + code)
+  }
   const scopeMap = scopes()
   const roleStates = {}
   for (const [code, row] of Object.entries(stateMap)) {
@@ -106,10 +129,21 @@ function defaultScope(role) {
 
 module.exports = { ROLE, ALIAS, SCOPE, canonical, state, allowsNew, canonicalCodes, canonicalRoles, defaultScope }
 `
-  const fixture = `// 由 scripts/generate-permission-mirror.js 从 V87 生成，仅测试用，勿手改。
+  const fixture = `// 由 scripts/generate-permission-mirror.js 从 V87 生成：权限码词汇 + 测试夹具，勿手改。
 export const TEST_STATES = ${JSON.stringify(roleStates, null, 2)}
 `
-  return { mirror, fixture, codeCount: Object.keys(stateMap).length }
+  const rolesFile = `// 由 scripts/generate-permission-mirror.js 从 V87/V35/V67.1 生成，勿手改。
+export const ROLE = {
+${roleLines}
+}
+export const ALIAS = {
+${aliasLines}
+}
+export const SCOPE = {
+${scopeLines}
+}
+`
+  return { mirror, fixture, rolesFile, codeCount: Object.keys(stateMap).length }
 }
 
 const result = build()
@@ -117,13 +151,15 @@ if (process.argv.includes('--write')) {
   fs.mkdirSync(path.dirname(OUT_FIXTURE), { recursive: true })
   fs.writeFileSync(OUT, result.mirror, 'utf8')
   fs.writeFileSync(OUT_FIXTURE, result.fixture, 'utf8')
-  console.log('wrote permission mirror + fixture: ' + result.codeCount + ' codes')
+  fs.writeFileSync(OUT_ROLES, result.rolesFile, 'utf8')
+  console.log('wrote permission mirror + fixture + roles: ' + result.codeCount + ' codes')
 } else {
   const mirrorOk = read(OUT) === result.mirror
   const fixtureOk = read(OUT_FIXTURE) === result.fixture
-  if (!mirrorOk || !fixtureOk) {
-    console.error('权限镜像/测试夹具与 V87 种子不一致；请运行 node scripts/generate-permission-mirror.js --write')
+  const rolesOk = read(OUT_ROLES) === result.rolesFile
+  if (!mirrorOk || !fixtureOk || !rolesOk) {
+    console.error('权限镜像/测试夹具/角色词汇与 V87 种子不一致；请运行 node scripts/generate-permission-mirror.js --write')
     process.exit(1)
   }
-  console.log('verified permission mirror + fixture: ' + result.codeCount + ' codes')
+  console.log('verified permission mirror + fixture + roles: ' + result.codeCount + ' codes')
 }

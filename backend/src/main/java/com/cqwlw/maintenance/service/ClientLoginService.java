@@ -1,6 +1,8 @@
 package com.cqwlw.maintenance.service;
 
 import com.cqwlw.maintenance.auth.JwtService;
+import com.cqwlw.maintenance.auth.PermissionMatrix;
+import com.cqwlw.maintenance.auth.PermissionService;
 import com.cqwlw.maintenance.auth.RoleCatalog;
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.common.Ids;
@@ -29,6 +31,13 @@ public class ClientLoginService {
     private final UseUnitMapper useUnitMapper;
     private final JwtService jwtService;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
+    /** DB 权限快照（setter 注入，保持既有 3 参构造器不波及单测）。 */
+    private PermissionService permissionService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPermissionService(PermissionService permissionService) {
+        this.permissionService = permissionService;
+    }
 
     public ClientLoginService(ClientAccountService clientService, UseUnitMapper useUnitMapper,
                               JwtService jwtService) {
@@ -138,6 +147,26 @@ public class ClientLoginService {
         clientService.revokeSession(accountId);
     }
 
+    /** 客户能力集以 DB 权限矩阵为准（管理端可编辑），未加载时回退历史硬编码。 */
+    private List<String> clientPerms(String roleCode) {
+        PermissionService service = permissionService;
+        if (service == null) {
+            return CLIENT_PERMS;
+        }
+        try {
+            List<String> out = new ArrayList<>();
+            for (String code : service.capabilities()) {
+                PermissionMatrix.TriState state = service.state(roleCode, code);
+                if (state == PermissionMatrix.TriState.Y || state == PermissionMatrix.TriState.C) {
+                    out.add(code);
+                }
+            }
+            return out;
+        } catch (RuntimeException e) {
+            return CLIENT_PERMS;
+        }
+    }
+
     public Map<String, Object> issueToken(ClientAccount c, String openid) {
         String sid = Ids.next("csess");
         clientService.issueSession(c.id, sid);
@@ -152,7 +181,7 @@ public class ClientLoginService {
         out.put("roles", List.of(c.roleCode));
         out.put("useUnitId", c.useUnitId);
         out.put("needSelectUnit", false);
-        out.put("perms", CLIENT_PERMS);
+        out.put("perms", clientPerms(c.roleCode));
         out.put("home", CLIENT_HOME);
         out.put("activeWorkspace", "CLIENT");
         out.put("scope", unitName.isEmpty() ? "本单位" : unitName + "·本单位");

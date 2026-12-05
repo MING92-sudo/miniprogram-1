@@ -53,7 +53,10 @@ public class PermissionMatrixController {
         Map<String, String> states = new LinkedHashMap<>();
         map.forEach((key, value) -> states.put(String.valueOf(key), value == null ? "DENY" : String.valueOf(value)));
         Object actor = request.getAttribute(AuthInterceptor.ATTR_EMP_ID);
-        catalog.updateRoleCapabilities(role, states, actor == null ? "system" : String.valueOf(actor));
+        Object actorRole = request.getAttribute(AuthInterceptor.ATTR_ROLE);
+        catalog.updateRoleCapabilities(role, states,
+                actor == null ? "system" : String.valueOf(actor),
+                actorRole == null ? null : String.valueOf(actorRole));
         return ApiResponse.ok(Map.of("ok", true));
     }
 

@@ -22,10 +22,16 @@ public class UserRoleService {
         for (SysUserRole r : userRoleMapper.selectList(new LambdaQueryWrapper<SysUserRole>()
                 .eq(SysUserRole::getUserId, userId)
                 .eq(SysUserRole::getUserType, "EMPLOYEE"))) {
-            out.add(RoleCatalog.canonical(r.roleCode));
+            String canonical = RoleCatalog.canonical(r.roleCode);
+            if (canonical != null) {
+                out.add(canonical);
+            }
         }
         if (legacyRole != null && !legacyRole.isEmpty()) {
-            out.add(RoleCatalog.canonical(legacyRole));
+            String canonical = RoleCatalog.canonical(legacyRole);
+            if (canonical != null) {
+                out.add(canonical);
+            }
         }
         return out;
     }

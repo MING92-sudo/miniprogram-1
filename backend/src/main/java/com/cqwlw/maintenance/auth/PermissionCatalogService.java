@@ -31,6 +31,13 @@ public class PermissionCatalogService implements PermissionService {
     private final SysCapabilityMapper capabilityMapper;
     private final SysRoleCapabilityMapper grantMapper;
     private final SysConfigMapper configMapper;
+    /** 权限矩阵变更审计（setter 注入，避免既有单测构造器改动）。 */
+    private com.cqwlw.maintenance.service.AuditLogService auditLogService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAuditLogService(com.cqwlw.maintenance.service.AuditLogService auditLogService) {
+        this.auditLogService = auditLogService;
+    }
 
     private volatile Snapshot snapshot;
     private volatile String loadedVersion = "0";
@@ -146,6 +153,12 @@ public class PermissionCatalogService implements PermissionService {
     /** 保存某角色的全量三态（未提供的码视为 DENY）；事务内重载，校验失败回滚。 */
     @Transactional
     public Snapshot updateRoleCapabilities(String roleCode, Map<String, String> states, String actor) {
+        return updateRoleCapabilities(roleCode, states, actor, null);
+    }
+
+    @Transactional
+    public Snapshot updateRoleCapabilities(String roleCode, Map<String, String> states, String actor,
+                                           String actorRole) {
         Snapshot current = snapshot();
         RoleDef role = current.roles().stream().filter(r -> r.code().equals(roleCode)).findFirst()
                 .orElseThrow(() -> new BizException(422, "角色不存在: " + roleCode));
@@ -168,12 +181,56 @@ public class PermissionCatalogService implements PermissionService {
                 }
             }
         }
+        Map<String, String> before = roleStates(current, roleCode);
         grantMapper.deleteByRole(roleCode);
         for (Map.Entry<String, String> entry : normalized.entrySet()) {
             grantMapper.insertGrant(roleCode, entry.getKey(), entry.getValue());
         }
         bumpVersion(actor);
-        return load();
+        Snapshot loaded = load();
+        Map<String, String> after = roleStates(loaded, roleCode);
+        audit(roleCode, actor, actorRole, before, after);
+        return loaded;
+    }
+
+    private static Map<String, String> roleStates(Snapshot snapshot, String roleCode) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (Map.Entry<String, Map<String, PermissionMatrix.TriState>> row : snapshot.states().entrySet()) {
+            PermissionMatrix.TriState state = row.getValue().get(roleCode);
+            if (state != null && state != PermissionMatrix.TriState.DENY) {
+                out.put(row.getKey(), state.name());
+            }
+        }
+        return out;
+    }
+
+    private void audit(String roleCode, String actor, String actorRole,
+                       Map<String, String> before, Map<String, String> after) {
+        if (auditLogService == null) {
+            return;
+        }
+        String beforeJson = com.cqwlw.maintenance.util.JsonUtil.write(before);
+        String afterJson = com.cqwlw.maintenance.util.JsonUtil.write(after);
+        com.cqwlw.maintenance.entity.SysAuditLog entry = new com.cqwlw.maintenance.entity.SysAuditLog();
+        entry.actorId = actor;
+        entry.actorRole = actorRole;
+        entry.action = "PERMISSION_MATRIX_UPDATE";
+        entry.target = roleCode;
+        entry.beforeSnap = beforeJson;
+        entry.afterSnap = afterJson;
+        entry.hashRef = sha256(beforeJson + "|" + afterJson + "|" + actor + "|" + roleCode);
+        entry.result = "SUCCESS";
+        auditLogService.append(entry);
+    }
+
+    private static String sha256(String value) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(digest);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private void bumpVersion(String actor) {
@@ -186,6 +243,21 @@ public class PermissionCatalogService implements PermissionService {
 
     public List<RoleDef> roles() {
         return snapshot().roles();
+    }
+
+    /** 管理端登录白名单唯一来源：sys_role.admin_console；快照未加载时回退静态目录。 */
+    public boolean canUseAdminConsole(String roleCode) {
+        String canonical = RoleCatalog.canonical(roleCode);
+        Snapshot current = snapshot;
+        if (canonical == null || current == null) {
+            return RoleCatalog.canUseAdminConsole(roleCode);
+        }
+        for (RoleDef role : current.roles()) {
+            if (role.code().equals(canonical)) {
+                return role.adminConsole();
+            }
+        }
+        return false;
     }
 
     @Override

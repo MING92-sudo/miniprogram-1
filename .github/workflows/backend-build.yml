@@ -44,7 +44,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Regression scripts (dispatch / templates / handover-template / login-flow / report-recovery / config-examples / location-auth / fault-flow / permission-mirror / service-contract)
+      - name: Regression scripts (dispatch / templates / handover-template / login-flow / report-recovery / config-examples / location-auth / fault-flow / permission-mirror / service-contract / miniapp-routes / package-boundaries / client-routes)
         run: |
           node scripts/verify-dispatch.js
           node scripts/verify-templates.js
@@ -56,6 +56,9 @@ jobs:
           node scripts/verify-fault-flow.js
           node scripts/generate-permission-mirror.js --check
           node scripts/verify-service-contract.js
+          node scripts/verify-miniapp-routes.js
+          node scripts/verify-package-boundaries.js
+          node scripts/verify-client-routes.js
       - name: Root lint (mini-program)
         run: |
           npm ci --no-audit --no-fund

@@ -1,4 +1,4 @@
-// 由 scripts/generate-permission-mirror.js 从 V87 生成，仅测试用，勿手改。
+// 由 scripts/generate-permission-mirror.js 从 V87 生成：权限码词汇 + 测试夹具，勿手改。
 export const TEST_STATES = {
   "PLATFORM_ADMIN": {
     "handover:view": "Y",

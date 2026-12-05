@@ -12,7 +12,7 @@
 <script setup>
 // 权限按钮（原型 actBtn 三态）：Y 可用 / C 置灰+tooltip / DENY 隐藏；后端强校验兜底
 import { computed } from 'vue'
-import { stateForRoles } from './permission-v2'
+import { stateForRole, stateForRoles } from './permission-v2'
 import { icon as svgIcon } from './icons'
 import { useAuthStore } from '../stores/auth'
 const props = defineProps({
@@ -32,7 +32,7 @@ function fallbackState() {
 }
 const gate = computed(() => {
   const s = props.role
-    ? stateForRoles([props.role], props.code)
+    ? stateForRole(props.role, props.code)
     : (typeof auth.stateOf === 'function' ? auth.stateOf(props.code) : fallbackState())
   return s === 'Y' ? 'allow' : s === 'C' ? 'conditional' : 'deny'
 })

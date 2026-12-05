@@ -63,9 +63,11 @@ class PermissionMatrixControllerTest {
         PermissionMatrixController controller = new PermissionMatrixController(catalog);
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setAttribute(AuthInterceptor.ATTR_EMP_ID, "emp_admin");
+        request.setAttribute(AuthInterceptor.ATTR_ROLE, "PLATFORM_ADMIN");
 
         controller.update("MAINT_TECH", Map.<String, Object>of("states", Map.of("handover:view", "Y")), request);
 
-        verify(catalog).updateRoleCapabilities("MAINT_TECH", Map.of("handover:view", "Y"), "emp_admin");
+        verify(catalog).updateRoleCapabilities("MAINT_TECH", Map.of("handover:view", "Y"),
+                "emp_admin", "PLATFORM_ADMIN");
     }
 }

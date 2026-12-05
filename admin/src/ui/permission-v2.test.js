@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, afterEach } from 'vitest'
 import { canonical, state, stateForRoles, allowsNew, canonicalCodes, canonicalRoles, defaultScope, canEditElevator } from './permission-v2'
+import { setRuntimePermissions } from './permission-runtime'
 
 describe('permission-v2 mirror', () => {
   it('has 86 canonical codes', () => {
@@ -109,5 +110,24 @@ describe('permission-v2 mirror', () => {
     expect(canonicalCodes().size).toBe(86)
     expect(canonicalRoles().size).toBe(13)
     expect(state('SYS_ADMIN', 'client:user_manage')).toBe('Y')
+  })
+})
+
+describe('运行时权限快照（/auth/me permissions map）', () => {
+  afterEach(() => setRuntimePermissions(null, []))
+
+  it('按当前账号权限映射判定，角色集外的角色 fail-closed', () => {
+    setRuntimePermissions({ 'handover:view': 'Y', 'record:view': 'C' }, ['MAINT_TECH'])
+    expect(stateForRoles(['MAINT_TECH'], 'handover:view')).toBe('Y')
+    expect(stateForRoles(['MAINT_TECH'], 'record:view')).toBe('C')
+    expect(stateForRoles(['MAINT_TECH'], 'user:create')).toBe('DENY')
+    expect(state('MAINT_TECH', 'handover:view')).toBe('Y')
+    expect(state('INST_CLERK', 'handover:view')).toBe('DENY')
+  })
+
+  it('canonicalCodes 是词汇表，不随账号授权子集缩小', () => {
+    setRuntimePermissions({ 'handover:view': 'Y' }, ['MAINT_TECH'])
+    expect(canonicalCodes().size).toBe(86)
+    expect(canonicalCodes().has('user:create')).toBe(true)
   })
 })

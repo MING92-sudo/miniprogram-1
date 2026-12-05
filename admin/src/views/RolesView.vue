@@ -11,13 +11,7 @@
         <PageMeta perm="role:assign" :extra="[{ k: '权限码', v: rows.length, icon: 'key', cls: 'count' }, { k: '模式', v: editMode ? '编辑中' : '只读', icon: editMode ? 'edit' : 'lock' }]" />
       </template>
     </ViewHead>
-        <div class="tab-bar mt16">
-      <button v-if="canMatrix" type="button" :class="['tab-i', { on: tab === 'matrix' }]" @click="go('matrix')">角色权限矩阵</button>
-      <button v-if="canGrants" type="button" :class="['tab-i', { on: tab === 'grants' }]" @click="go('grants')">邀请码</button>
-    </div>
-    <GrantsView v-if="tab === 'grants'" embedded />
-    <template v-else>
-<div class="mt16">
+    <div class="mt16">
       <div class="chips mb12">
         <span :class="['chip', { on: domain === 'all' }]" @click="domain = 'all'">全部 {{ rows.length }}</span>
         <span v-for="d in domains" :key="d.k" :class="['chip', { on: domain === d.k }]" @click="domain = d.k">{{ d.label }} {{ countOf(d.k) }}</span>
@@ -96,13 +90,10 @@
         <button class="btn btn-ghost" type="button" @click="roleDetail = null">关闭</button>
       </template>
     </Drawer>
-  </template>
 </div>
 </template>
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import GrantsView from './GrantsView.vue'
+import { ref, computed, onMounted } from 'vue'
 import ViewHead from '../ui/ViewHead.vue'
 import PageMeta from '../ui/PageMeta.vue'
 import RuleNote from '../ui/RuleNote.vue'
@@ -117,20 +108,9 @@ import { usePerspectiveStore } from '../ui/stores/perspective'
 import { MENU_GROUPS } from '../ui/menu-config'
 import { permissionMatrix, updateRoleCapabilities } from '../api/ledger'
 const toast = useToast()
-const route = useRoute()
-const router = useRouter()
 const perspective = usePerspectiveStore()
 function allow(code) { try { const s = stateForRoles(perspective.roleSet, code); return s === 'Y' || s === 'C' } catch { return false } }
 const canMatrix = computed(() => allow('role:assign'))
-const canGrants = computed(() => allow('invite:manage'))
-const tab = ref((route.query.tab === 'grants') ? String(route.query.tab) : 'matrix')
-if (tab.value === 'matrix' && !canMatrix.value && canGrants.value) tab.value = 'grants'
-function go(t) { tab.value = t; router.replace({ query: t === 'matrix' ? {} : { tab: t } }) }
-// 同路由分页跳转（矩阵「前往」/grants 重定向回自身、浏览器前进后退）时同步分页
-watch(() => route.query.tab, (t) => {
-  const v = t === 'grants' ? 'grants' : 'matrix'
-  if (v !== tab.value) tab.value = v
-})
 
 const roles = ref([])
 const roleMeta = ref({})
@@ -255,5 +235,5 @@ async function loadMatrix() {
     loading.value = false
   }
 }
-onMounted(loadMatrix)
+onMounted(() => { if (canMatrix.value) loadMatrix() })
 </script>

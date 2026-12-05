@@ -6,10 +6,11 @@ function getUsers(params) { return get('/users', params) }
 function getRolesMatrix() {
   return get('/admin/permissions/matrix').then((data) => {
     const roles = (data.roles || []).map((r) => r.code)
-    return (data.capabilities || []).map((c) => ({
-      code: c.code,
-      states: Object.fromEntries(roles.map((r) => [r, (data.states && data.states[c.code] && data.states[c.code][r]) || '-']))
-    }))
+    return (data.capabilities || []).map((c) => {
+      const states = {}
+      roles.forEach((r) => { states[r] = (data.states && data.states[c.code] && data.states[c.code][r]) || '-' })
+      return { code: c.code, states }
+    })
   })
 }
 function getStats() { return get('/stats') }
