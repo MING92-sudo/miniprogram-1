@@ -399,51 +399,6 @@ class AdminServiceTest {
     }
 
     @Test
-    void statsAggregateHazardDistributionByProblemCodes() {
-        WorkOrder done1 = order("DONE", "-3", "-3");
-        WorkOrder done2 = order("DONE", "-2", "-2");
-        WorkOrder pending = order("PENDING", "0", "null");
-        when(orderMapper.selectList(any())).thenReturn(List.of(done1, done2, pending));
-
-        MaintainRecord r1 = new MaintainRecord();
-        r1.workerName = "张伟";
-        r1.elevatorCode = "EM-1";
-        r1.problemCodesJson = JsonUtil.write(List.of("S0"));
-        r1.createdAt = TimeUtil.now();
-        MaintainRecord r2 = new MaintainRecord();
-        r2.workerName = "张伟";
-        r2.elevatorCode = "EM-1";
-        r2.problemCodesJson = JsonUtil.write(List.of("S5"));
-        r2.createdAt = TimeUtil.now();
-        MaintainRecord r3 = new MaintainRecord();
-        r3.workerName = "李强";
-        r3.elevatorCode = "EM-2";
-        r3.problemCodesJson = JsonUtil.write(List.of("S5", "S2"));
-        r3.createdAt = TimeUtil.now();
-        when(recordMapper.selectList(any())).thenReturn(List.of(r1, r2, r3));
-
-        Map<String, Object> s = service.stats("30");
-
-        @SuppressWarnings("unchecked")
-        Map<String, Object> orders = (Map<String, Object>) s.get("orders");
-        assertEquals(3, orders.get("total"));
-        assertEquals(2, orders.get("done"));
-        assertEquals(66.7, orders.get("completionRate"));
-
-        @SuppressWarnings("unchecked")
-        Map<String, Integer> hazard = (Map<String, Integer>) s.get("hazardDist");
-        assertEquals(8, hazard.size());
-        assertEquals(1, hazard.get("S0"));
-        assertEquals(2, hazard.get("S5"));
-        assertEquals(1, hazard.get("S2"));
-
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> byWorker = (List<Map<String, Object>>) s.get("byWorker");
-        assertEquals("张伟", byWorker.get(0).get("name"));
-        assertEquals(2, byWorker.get(0).get("count"));
-    }
-
-    @Test
     void recordsStatusFilterUsesInForCombinedValues() {
         stubEmptyRecordPage();
 

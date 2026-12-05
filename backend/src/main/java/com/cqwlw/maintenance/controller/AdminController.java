@@ -84,11 +84,6 @@ public class AdminController {
                 "size", nz(size)), scopeService.visibleReadPlatformIds(employee)));
     }
 
-    @GetMapping("/admin/stats")
-    public ApiResponse<Map<String, Object>> stats(@RequestParam(required = false) String days) {
-        return ApiResponse.ok(adminService.stats(days));
-    }
-
     private static String nz(String s) {
         return s == null ? "" : s;
     }

@@ -19,7 +19,6 @@ import com.cqwlw.maintenance.util.JsonUtil;
 import com.cqwlw.maintenance.util.TimeUtil;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,9 +28,6 @@ import java.util.Objects;
 /** 上报日志仅返回脱敏摘要（request_digest 落库时已脱敏，AGENTS §2.4），本服务不做明文还原。 */
 @Service
 public class AdminService {
-
-    private static final List<String> HAZARD_CODES =
-            List.of("S0", "S1", "S2", "S3", "S4", "S5", "S6", "S7");
 
     private final WorkOrderMapper orderMapper;
     private final MaintainRecordMapper recordMapper;
@@ -393,69 +389,12 @@ public class AdminService {
     }
 
 
-    public Map<String, Object> stats(String rangeDays) {
-        int days = Math.max(1, Math.min(365, intOf(rangeDays, 30)));
-        LocalDate startDate = TimeUtil.now().minusDays(days - 1L).toLocalDate();
-
-        List<WorkOrder> orders = orderMapper.selectList(null);
-        long doneCount = orders.stream().filter(o -> "DONE".equals(o.status)).count();
-        double completionRate = orders.isEmpty()
-                ? 0 : Math.round(doneCount * 1000.0 / orders.size()) / 10.0;
-
-        List<MaintainRecord> records = recordMapper.selectList(new LambdaQueryWrapper<MaintainRecord>()
-                .ge(MaintainRecord::getCreatedAt, startDate.atStartOfDay()));
-
-        Map<String, Integer> hazard = new LinkedHashMap<>();
-        HAZARD_CODES.forEach(c -> hazard.put(c, 0));
-        Map<String, Integer> byWorker = new LinkedHashMap<>();
-        Map<String, Integer> byElevator = new LinkedHashMap<>();
-        for (MaintainRecord r : records) {
-            for (String code : JsonUtil.readStringList(r.problemCodesJson)) {
-                if (hazard.containsKey(code)) {
-                    hazard.merge(code, 1, Integer::sum);
-                }
-            }
-            if (notBlank(r.workerName)) {
-                byWorker.merge(r.workerName, 1, Integer::sum);
-            }
-            if (notBlank(r.elevatorCode)) {
-                byElevator.merge(r.elevatorCode, 1, Integer::sum);
-            }
-        }
-
-        Map<String, Object> ordersOut = new LinkedHashMap<>();
-        ordersOut.put("total", orders.size());
-        ordersOut.put("done", (int) doneCount);
-        ordersOut.put("completionRate", completionRate);
-        ordersOut.put("rangeDays", days);
-
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("orders", ordersOut);
-        out.put("recordCount", records.size());
-        out.put("hazardDist", hazard);
-        out.put("byWorker", topN(byWorker, 10));
-        out.put("byElevator", topN(byElevator, 10));
-        return out;
-    }
-
     /** 待同步人员仅限维保人员/班组长（与派工候选同口径）；管理账号永不同步，不计入 */
     private static List<Employee> pendingSyncEmployees(List<Employee> employees) {
         return employees.stream()
                 .filter(e -> RoleCatalog.MAINT_TECH.equals(e.role) || RoleCatalog.LEADER.equals(e.role))
                 .filter(e -> !PlatformWorkerIdService.SYNCED.equals(e.syncStatus))
                 .toList();
-    }
-
-    private static List<Map<String, Object>> topN(Map<String, Integer> src, int n) {
-        return src.entrySet().stream()
-                .sorted((a, b) -> b.getValue() - a.getValue())
-                .limit(n)
-                .map(e -> {
-                    Map<String, Object> m = new LinkedHashMap<>();
-                    m.put("name", e.getKey());
-                    m.put("count", e.getValue());
-                    return m;
-                }).toList();
     }
 
     private static boolean notBlank(String s) {

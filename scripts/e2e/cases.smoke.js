@@ -90,7 +90,6 @@ async function runSmokeCases(ctx) {
   record('GET /admin/dashboard', await get('/admin/dashboard', admin), 'ok')
   record('GET /admin/elevators', await get('/admin/elevators', admin), 'ok')
   record('GET /admin/records', await get('/admin/records', admin), 'ok')
-  record('GET /admin/stats', await get('/admin/stats', admin), 'ok')
   record('GET /admin/migration-issues', await get('/admin/migration-issues', admin), 'ok')
   record('POST /admin/migration-issues/{id}/resolve', await post('/admin/migration-issues/mi_none/resolve', { resolution: 'SKIPPED', note: 'e2e' }, admin), 'any')
   record('GET /admin/notify-records', await get('/admin/notify-records', admin), 'ok')
