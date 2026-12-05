@@ -58,7 +58,7 @@
 ├─ utils/request.js               统一请求封装（Bearer、幂等键、401、wx.request 看门狗）
 ├─ utils/offline.js               离线快照与补传队列
 ├─ config/index.js                小程序环境配置（ENV、useMock、apiBaseUrl、超时、时长下限）
-├─ constants/                     枚举、错误码、权限矩阵镜像
+├─ constants/                     枚举、错误码、权限矩阵生成镜像（源 V87 种子）
 ├─ mock/                          mock 契约层（server.js 141 条路由）
 ├─ backend/                       Spring Boot 后端（Flyway V1—V84、平台转发、文件、PDF、定时派单）
 ├─ admin/                         Vue3 管理端（自建组件库，33 个视图）
@@ -148,16 +148,16 @@ npm run build:backend   # vite build + 清空并用 dist 覆盖后端 static（�
 
 | 账号 | 角色 | 用途 |
 |---|---|---|
-| `13800000009` | ADMIN（= PLATFORM_ADMIN，唯一全权管理员；SYS_ADMIN 已并入） | 管理端全功能 |
+| `13800000009` | PLATFORM_ADMIN（唯一全权管理员；SYS_ADMIN/ADMIN 已并入） | 管理端全功能 |
 | `13800000002` | LEADER 班组长 | 管理端只读 |
-| `13800000001` / `13800000004` | WORKER 维保人员 | 小程序作业（主维保/配合候选，同班组"维保一班"） |
+| `13800000001` / `13800000004` | MAINT_TECH 维保人员 | 小程序作业（主维保/配合候选，同班组"维保一班"） |
 | `13800000011` | MAINT_TECH | 维保人员（维保一组） |
 | `13800000013` / `13800000014` / `13800000017` | INST_PM / INST_CLERK / INSTALLER | 安装部项目负责人 / 资料员 / 安装员 |
 | `13800000015` | MAINT_MGR | 维保部经理 |
 | `13800000003` / `13800003005` | CLIENT_ADMIN | 世纪物业 / 蓝湾物业管理员 |
 | `13800000012` / `13800000018` | CLIENT_SIGNER | 世纪物业签字人 |
 
-> 管理端登录带 `client=admin` 做角色白名单校验，`WORKER` / 客户账号返回 403。客户账号在管理端「使用单位档案 → 客户账号」开通/停用/重置口令，不在「账号管理」中开通。班组数据权限：种子仅在 `sys_employee` 为空时写入；已建库若缺班组，班组长工单列表会为空，需在管理端补齐。
+> 管理端登录带 `client=admin` 做角色白名单校验，`MAINT_TECH` / 客户账号返回 403。客户账号在管理端「使用单位档案 → 客户账号」开通/停用/重置口令，不在「账号管理」中开通。班组数据权限：种子仅在 `sys_employee` 为空时写入；已建库若缺班组，班组长工单列表会为空，需在管理端补齐。
 
 ## 6. 配置与环境变量
 
@@ -219,8 +219,8 @@ mvn -f backend/pom.xml clean test    # 1252 个 @Test（surefire 配 -Djdk.attac
 
 角色与权限（后端强校验，前端隐藏只是体验优化）：
 
-- `LEADER`：只读；`ADMIN` / `PLATFORM_ADMIN`（同一角色，SYS_ADMIN 已并入）：读写全功能；
-- `WORKER` / 使用单位客户账号（`CLIENT_ADMIN` / `CLIENT_SIGNER`）：管理端登录 403。
+- 授权事实源：`sys_role` / `sys_capability` / `sys_role_capability`（13 规范角色 × 86 能力码三态 Y/C/DENY）；管理端「角色权限矩阵」可编辑，`PLATFORM_ADMIN` 冻结。
+- 管理端登录白名单由 `sys_role.admin_console` 决定；维保人员/客户账号登录 403。
 
 ```bash
 cd admin
@@ -279,7 +279,7 @@ Windows 下 esbuild 报 `Access is denied` 时，把 `TMP`/`TEMP` 指向 `admin/
 | 小程序（根目录） | `npm run lint` |
 | 管理端 | `cd admin && npm run lint && npm test && npm run build` |
 | 后端 | `mvn -f backend/pom.xml clean test`（先 clean 避免 `target/classes` 旧迁移副本触发 `MigrationIntegrityTest`） |
-| 回归脚本 | `node scripts/verify-*.js`（CI 跑 10 个：dispatch / templates / handover-template / login-flow / report-recovery / config-examples / location-auth / fault-flow / permission-matrix / service-contract） |
+| 回归脚本 | `node scripts/verify-*.js`（CI 跑 10 个：dispatch / templates / handover-template / login-flow / report-recovery / config-examples / location-auth / fault-flow / permission-mirror / service-contract） |
 | 平台联调 | `scripts/*.ps1`（写操作会产生平台真实数据，执行前确认） |
 
 CI（`.github/workflows/backend-build.yml`）三个 job：
