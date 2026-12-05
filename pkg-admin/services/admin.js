@@ -3,7 +3,15 @@ const { get, put, post } = require('../../utils/request')
 function getProjects(params) { return get('/projects', params) }
 function getContracts(params) { return get('/contracts', params) }
 function getUsers(params) { return get('/users', params) }
-function getRolesMatrix() { return get('/roles-matrix') }
+function getRolesMatrix() {
+  return get('/admin/permissions/matrix').then((data) => {
+    const roles = (data.roles || []).map((r) => r.code)
+    return (data.capabilities || []).map((c) => ({
+      code: c.code,
+      states: Object.fromEntries(roles.map((r) => [r, (data.states && data.states[c.code] && data.states[c.code][r]) || '-']))
+    }))
+  })
+}
 function getStats() { return get('/stats') }
 function getAudit(params) { return get('/audit', params) }
 function getSettings() { return get('/settings') }

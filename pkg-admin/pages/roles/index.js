@@ -3,7 +3,7 @@ const { definePage } = require('../../../utils/guard')
 const { ROUTES } = require('../../../config/routes')
 const nav = require('../../../utils/nav')
 
-// /roles-matrix 返回权限码 × 角色矩阵：[{ code, states: { ROLE: 'Y'|'C'|'-' } }]
+// 服务层把 /admin/permissions/matrix 转成权限码 × 角色矩阵：[{ code, states: { ROLE: 'Y'|'C'|'-' } }]
 definePage(ROUTES['/pkg-admin/pages/roles/index'], {
   data: { list: [], loading: true, error: '' },
   onShow() { this.load() },

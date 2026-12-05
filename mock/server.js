@@ -1058,15 +1058,23 @@ const routes = [
       .forEach((k) => { if (body[k] != null) f[k] = body[k] })
     return f
   }],
-  ['GET', '/roles-matrix', () => [...permMirror.canonicalCodes()].map((code) => {
-    // 与后端 LedgerController.rolesMatrix 同构：[{code, states:{ROLE:'Y'|'C'|'-'}}]
+  ['GET', '/admin/permissions/matrix', () => {
+    const roles = [...permMirror.canonicalRoles()].map((code) => ({
+      code, name: code, department: null, adminConsole: false, builtin: code === 'PLATFORM_ADMIN'
+    }))
+    const codes = [...permMirror.canonicalCodes()]
+    const capabilities = codes.map((code) => ({ code, module: code.split(':')[0], name: code, access: 'ACTION' }))
     const states = {}
-    ;[...permMirror.canonicalRoles()].forEach((r) => {
-      const s = permMirror.state(r, code)
-      states[r] = s === 'Y' ? 'Y' : (s === 'C' ? 'C' : '-')
+    codes.forEach((code) => {
+      const row = {}
+      roles.forEach((r) => {
+        const s = permMirror.state(r.code, code)
+        if (s === 'Y' || s === 'C') row[r.code] = s
+      })
+      if (Object.keys(row).length) states[code] = row
     })
-    return { code, states }
-  })],
+    return { roles, capabilities, states }
+  }],
   ['GET', '/stats', () => ({ managed: d.db.elevators.length, done: d.db.orders.filter((o) => o.status === 'DONE').length, openFaults: d.db.faults.filter((f) => f.status === 'OPEN').length, pendingSigns: d.db.unitRecords.filter((r) => r.confirmStatus === 'PENDING').length })],
   ['GET', '/audit', () => ({ list: [], total: 0 })],
   ['GET', '/settings', () => ([{ key: 'record_review_enabled', value: '0', remark: '维保记录复核开关' }, { key: 'sla_minutes', value: '30', remark: '急修 SLA 分钟' }])],

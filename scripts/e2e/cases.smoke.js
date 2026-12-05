@@ -276,7 +276,7 @@ async function runSmokeCases(ctx) {
   record('GET /elevator-changes', await get('/elevator-changes', admin), 'ok')
   record('POST /elevator-changes', await post('/elevator-changes', { elevatorId: seed.elevators.el1, field: 'projectName', newValue: 'E2E' }, admin), 'any')
   record('POST /elevator-changes/{id}/confirm', await post('/elevator-changes/ec_none/confirm', {}, admin), 'any')
-  record('GET /roles-matrix', await get('/roles-matrix', admin), 'any')
+  record('GET /admin/permissions/matrix', await get('/admin/permissions/matrix', admin), 'any')
 
   // ══════════ 15. Location / Calendar ══════════
   suite('C15. 地理与日历 /location /maintenance-calendar')

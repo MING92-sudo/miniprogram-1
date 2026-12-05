@@ -2,6 +2,7 @@ package com.cqwlw.maintenance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
+import com.cqwlw.maintenance.auth.PermissionService;
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.common.Ids;
 import com.cqwlw.maintenance.common.Paginate;
@@ -39,10 +40,10 @@ import java.util.Objects;
 @Service
 public class HandoverService {
 
-    private com.cqwlw.maintenance.auth.PermissionService permissionService;
+    private PermissionService permissionService;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setPermissionService(com.cqwlw.maintenance.auth.PermissionService permissionService) {
+    public void setPermissionService(PermissionService permissionService) {
         this.permissionService = permissionService;
     }
 

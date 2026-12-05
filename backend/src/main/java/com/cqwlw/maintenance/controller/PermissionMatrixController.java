@@ -19,7 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 管理端权限矩阵：db 模式读快照并可编辑；static 回退模式只读。 */
+/** 管理端权限矩阵：读数据库快照并可编辑。 */
 @RestController
 public class PermissionMatrixController {
 
@@ -44,7 +44,7 @@ public class PermissionMatrixController {
                                                    @RequestBody(required = false) Map<String, Object> body,
                                                    HttpServletRequest request) {
         if (!catalog.isLoaded()) {
-            throw new BizException(409, "静态回退模式只读");
+            throw new BizException(409, "权限目录未加载");
         }
         Object raw = body == null ? null : body.get("states");
         if (!(raw instanceof Map<?, ?> map)) {

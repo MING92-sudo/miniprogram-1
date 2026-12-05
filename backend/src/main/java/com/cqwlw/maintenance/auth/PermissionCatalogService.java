@@ -23,7 +23,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/** 从 sys_role / sys_capability / sys_role_capability 加载三态快照；本阶段不替换运行时判定。 */
+/** 从 sys_role / sys_capability / sys_role_capability 加载三态快照；运行时唯一判定源。 */
 @Service
 public class PermissionCatalogService implements PermissionService {
 
