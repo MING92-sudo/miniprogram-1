@@ -13,6 +13,21 @@ vi.mock('../api/client', () => ({
 }))
 vi.mock('../api/ledger', () => ({
   rolesMatrix: vi.fn(() => Promise.resolve([])),
+  permissionMatrix: vi.fn(() => Promise.resolve({
+    roles: [
+      { code: 'PLATFORM_ADMIN', name: '平台管理员', builtin: true },
+      { code: 'MAINT_TECH', name: '维保人员', builtin: false }
+    ],
+    capabilities: [
+      { code: 'role:assign', module: 'role', name: '分配角色', access: 'ACTION' },
+      { code: 'invite:manage', module: 'invite', name: '邀请管理', access: 'ACTION' }
+    ],
+    states: {
+      'role:assign': { PLATFORM_ADMIN: 'Y' },
+      'invite:manage': { PLATFORM_ADMIN: 'Y' }
+    }
+  })),
+  updateRoleCapabilities: vi.fn(),
   listProjects: vi.fn(() => Promise.resolve([])),
   listUseUnits: vi.fn(() => Promise.resolve([])),
   listOrg: vi.fn(() => Promise.resolve([])),
