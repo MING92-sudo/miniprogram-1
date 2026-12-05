@@ -261,7 +261,15 @@ public class WorkDomainService {
         Fault f = faultMapper.selectById(faultId);
         f.proxySource = source;
         f.proxyBy = actor;
+        String recordingNo = str(body, "recordingNo");
+        if (recordingNo != null) {
+            f.recordingNo = recordingNo;
+        }
         faultMapper.updateById(f);
+        view.put("proxySource", source);
+        if (recordingNo != null) {
+            view.put("recordingNo", recordingNo);
+        }
         audit(actor, "order:create_proxy", faultId, "SUCCESS", source);
         return view;
     }
@@ -274,6 +282,10 @@ public class WorkDomainService {
         String source = proxySource(body);
         f.proxySource = source;
         f.proxyBy = actor;
+        String recordingNo = str(body, "recordingNo");
+        if (recordingNo != null) {
+            f.recordingNo = recordingNo;
+        }
         faultMapper.updateById(f);
         audit(actor, "order:create_proxy", faultId, "SUCCESS", source);
         return f;

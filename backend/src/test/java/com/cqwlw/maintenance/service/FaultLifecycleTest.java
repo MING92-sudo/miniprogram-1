@@ -36,22 +36,33 @@ class FaultLifecycleTest {
     private FaultMapper faults;
     private ElevatorMapper elevators;
     private EmployeeMapper employees;
+    private FileStorageService fileStorage;
     private DirectoryService svc;
+
+    @org.junit.jupiter.api.BeforeAll
+    static void initTableInfo() {
+        com.baomidou.mybatisplus.core.metadata.TableInfoHelper.initTableInfo(
+                new org.apache.ibatis.builder.MapperBuilderAssistant(
+                        new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""), Fault.class);
+    }
 
     @BeforeEach
     void setUp() {
         faults = mock(FaultMapper.class);
         elevators = mock(ElevatorMapper.class);
         employees = mock(EmployeeMapper.class);
+        fileStorage = mock(FileStorageService.class);
+        when(fileStorage.urlOf(any())).thenReturn("/files/signed?s=x");
         svc = new DirectoryService(mock(RescueMapper.class), faults, mock(DrillMapper.class),
                 mock(InspectRecordMapper.class), mock(MessageMapper.class), mock(KnowledgeMapper.class),
                 elevators, mock(ChecklistService.class), mock(WorkOrderService.class),
                 mock(EmployeeScopeService.class), employees, mock(UseUnitMapper.class),
-                mock(WorkOrderMapper.class), mock(CompanyMapper.class), mock(FileStorageService.class),
+                mock(WorkOrderMapper.class), mock(CompanyMapper.class), fileStorage,
                 mock(TenantSnapshotService.class));
         when(faults.closePending(any())).thenReturn(1);
         when(faults.closePendingWithSignature(any(), any())).thenReturn(1);
         when(faults.refusePending(any(), any())).thenReturn(1);
+        when(faults.update(org.mockito.ArgumentMatchers.isNull(), any())).thenReturn(1);
     }
 
     private Fault fault(String status) {
@@ -224,7 +235,7 @@ class FaultLifecycleTest {
         svc.confirmFault("f1", Set.of("CLIENT_SIGNER"), "u1", true, "", "/files/file_client_sig?s=abc");
 
         assertEquals("CLOSED", f.status);
-        assertEquals("/files/file_client_sig?s=abc", f.signature);
+        assertEquals("/files/file_client_sig", f.signature);
     }
 
     @Test

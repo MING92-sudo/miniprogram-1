@@ -238,20 +238,31 @@ public class DirectoryService {
                 : (props == null ? 240 : props.getFaultSlaMinutes());
         f.slaMinutes = slaMinutes;
         f.deadline = f.createdAt.plusMinutes(slaMinutes);
-        f.faultNo = nextFaultNo();
-        // 到场时间以维保人员当日该梯首次签到为准；无签到记录时以报修时间兜底
-        f.arrivedAt = firstCheckinToday(f.elevatorCode);
-        if (f.arrivedAt == null) {
-            f.arrivedAt = f.createdAt;
-        }
-        // 查不到时两列留 NULL（Runner 兜底）
+        // 到场时间只由 arriveFault 写入；建单时不得预填（否则响应时长恒 0 或负数）
+        f.arrivedAt = null;
         Elevator el = elevatorMapper.selectOne(new LambdaQueryWrapper<Elevator>()
                 .eq(Elevator::getElevatorCode, f.elevatorCode).last("LIMIT 1"));
-        if (el != null) {
-            tenantSnapshotService.applyFault(f, el);
+        if (el == null) {
+            throw new BizException(422, "电梯档案不存在，无法报修");
         }
-        faultMapper.insert(f);
+        tenantSnapshotService.applyFault(f, el);
+        insertFaultWithUniqueNo(f);
         return faultView(f);
+    }
+
+    /** 单号唯一索引兜底：同分钟并发冲突时重算当日计数再试，不得用重试次数当偏移。 */
+    private void insertFaultWithUniqueNo(Fault f) {
+        for (int attempt = 1; attempt <= 5; attempt++) {
+            f.faultNo = nextFaultNo();
+            try {
+                faultMapper.insert(f);
+                return;
+            } catch (org.springframework.dao.DuplicateKeyException e) {
+                if (attempt == 5) {
+                    throw e;
+                }
+            }
+        }
     }
 
     private int parseTrappedCount(Object raw, boolean trappedFault) {
@@ -287,10 +298,13 @@ public class DirectoryService {
         if (worker == null) {
             throw new BizException(1404, "维保人员不存在");
         }
+        // 条件认领：与抢单同一原子谓词，避免派单把并发抢单/到场的状态覆盖回 ASSIGNED
+        if (faultMapper.claimOpen(id, workerId, TimeUtil.now()) != 1) {
+            throw new BizException(422, "仅待接单的急修单可派单");
+        }
         f.dispatchWorkerId = workerId;
         f.dispatchedAt = TimeUtil.now();
         f.status = "ASSIGNED";
-        faultMapper.updateById(f);
         Map<String, Object> view = faultView(f);
         enrichFaultViews(List.of(view));
         return view;
@@ -334,9 +348,18 @@ public class DirectoryService {
         if (lat == null || lng == null) {
             throw new BizException(422, "定位坐标必填");
         }
-        f.arrivedAt = TimeUtil.now();
+        LocalDateTime arrivedAt = TimeUtil.now();
+        int updated = faultMapper.update(null, new LambdaUpdateWrapper<Fault>()
+                .eq(Fault::getId, id)
+                .eq(Fault::getStatus, "ASSIGNED")
+                .eq(Fault::getDispatchWorkerId, empId)
+                .set(Fault::getArrivedAt, arrivedAt)
+                .set(Fault::getStatus, "PROCESSING"));
+        if (updated != 1) {
+            throw new BizException(422, "急修单已被其他请求处理，请刷新后查看");
+        }
+        f.arrivedAt = arrivedAt;
         f.status = "PROCESSING";
-        faultMapper.updateById(f);
         return faultView(f);
     }
 
@@ -345,6 +368,7 @@ public class DirectoryService {
         if (!List.of("PROCESSING", "REFUSED").contains(f.status)) {
             throw new BizException(422, "仅处置中或已退回的急修单可提交");
         }
+        String beforeStatus = f.status;
         if (!empId.equals(f.dispatchWorkerId)) {
             throw new BizException(1403, "仅被指派维保人员可提交");
         }
@@ -375,7 +399,21 @@ public class DirectoryService {
         f.handleDesc = handle;
         f.finishedAt = TimeUtil.now();
         f.status = "PENDING_CONFIRM";
-        faultMapper.updateById(f);
+        int updated = faultMapper.update(null, new LambdaUpdateWrapper<Fault>()
+                .eq(Fault::getId, f.id)
+                .eq(Fault::getStatus, beforeStatus)
+                .eq(Fault::getDispatchWorkerId, empId)
+                .set(Fault::getSiteDesc, f.siteDesc)
+                .set(Fault::getTodoDesc, f.todoDesc)
+                .set(Fault::getRepairPhotos, f.repairPhotos)
+                .set(Fault::getWorkerSignature, f.workerSignature)
+                .set(Fault::getFaultReason, f.faultReason)
+                .set(Fault::getHandleDesc, f.handleDesc)
+                .set(Fault::getFinishedAt, f.finishedAt)
+                .set(Fault::getStatus, "PENDING_CONFIRM"));
+        if (updated != 1) {
+            throw new BizException(422, "急修单已被其他请求提交，请刷新后查看");
+        }
         return faultView(f);
     }
 
@@ -395,20 +433,17 @@ public class DirectoryService {
         }
         checkUnit(f, unitId);
         if (pass) {
-            boolean hasSignature = signature != null && !signature.isBlank();
-            if (hasSignature && FileStorageService.fileIdFromUrl(signature.trim()) == null) {
-                throw new BizException(422, "签名图片必须来自本系统文件");
-            }
-            int updated = hasSignature
-                    ? faultMapper.closePendingWithSignature(id, signature.trim())
-                    : faultMapper.closePending(id);
+            String sig = systemFileUrl(signature, "签名");
+            int updated = sig.isEmpty()
+                    ? faultMapper.closePending(id)
+                    : faultMapper.closePendingWithSignature(id, sig);
             if (updated != 1) {
                 throw new BizException(422, "急修单已被其他请求确认，请刷新后查看");
             }
             f.status = "CLOSED";
             f.confirmedAt = TimeUtil.now();
-            if (hasSignature) {
-                f.signature = signature.trim();
+            if (!sig.isEmpty()) {
+                f.signature = sig;
             }
         } else {
             if (reason.trim().isEmpty()) {
@@ -444,9 +479,17 @@ public class DirectoryService {
             }
             requireFaultReadAccess(f, empId);
         }
+        String beforeStatus = f.status;
         f.status = "CANCELLED";
         f.cancelReason = reason;
-        faultMapper.updateById(f);
+        int updated = faultMapper.update(null, new LambdaUpdateWrapper<Fault>()
+                .eq(Fault::getId, f.id)
+                .eq(Fault::getStatus, beforeStatus)
+                .set(Fault::getStatus, "CANCELLED")
+                .set(Fault::getCancelReason, reason));
+        if (updated != 1) {
+            throw new BizException(422, "急修单状态已变更，请刷新后重试");
+        }
         return faultView(f);
     }
 
@@ -468,10 +511,21 @@ public class DirectoryService {
         if (score < 1 || score > 5) {
             throw new BizException(422, "评分须为 1-5 星");
         }
+        String text = trimmed(body.get("text"));
+        LocalDateTime evaluatedAt = TimeUtil.now();
+        int updated = faultMapper.update(null, new LambdaUpdateWrapper<Fault>()
+                .eq(Fault::getId, f.id)
+                .eq(Fault::getStatus, "CLOSED")
+                .isNull(Fault::getEvaluatedAt)
+                .set(Fault::getEvaluateScore, score)
+                .set(Fault::getEvaluateText, text)
+                .set(Fault::getEvaluatedAt, evaluatedAt));
+        if (updated != 1) {
+            throw new BizException(422, "该急修单已评价或状态已变更");
+        }
         f.evaluateScore = score;
-        f.evaluateText = trimmed(body.get("text"));
-        f.evaluatedAt = TimeUtil.now();
-        faultMapper.updateById(f);
+        f.evaluateText = text;
+        f.evaluatedAt = evaluatedAt;
         return faultView(f);
     }
 
@@ -522,7 +576,7 @@ public class DirectoryService {
                 .map(e -> e.id).toList();
     }
 
-    /** 迁移前创建的历史单只回填期限、不触发升级；迁移配置缺失时按 null 处理（仅升级新单）。 */
+    /** 迁移前创建的历史单只回填期限、不触发升级；配置缺失/格式非法时不得触发历史单告警洪峰。 */
     private LocalDateTime faultSlaEnforceFrom() {
         if (configMapper == null) {
             return null;
@@ -530,7 +584,17 @@ public class DirectoryService {
         var config = configMapper.selectOne(new LambdaQueryWrapper<com.cqwlw.maintenance.entity.SysConfig>()
                 .eq(com.cqwlw.maintenance.entity.SysConfig::getCfgKey, "fault_sla_enforce_from")
                 .last("LIMIT 1"));
-        return config == null ? null : TimeUtil.parse(config.cfgValue);
+        if (config == null) {
+            return null;
+        }
+        LocalDateTime parsed = TimeUtil.parse(config.cfgValue);
+        if (parsed == null && config.cfgValue != null && !config.cfgValue.isBlank()) {
+            // 格式非法时按“仅升级新单”处理，避免历史过期单一次性升级/告警
+            org.slf4j.LoggerFactory.getLogger(DirectoryService.class)
+                    .warn("fault_sla_enforce_from 配置格式非法，仅升级新单: {}", config.cfgValue);
+            return TimeUtil.now();
+        }
+        return parsed;
     }
 
     private void checkUnit(Fault f, String unitId) {
@@ -559,19 +623,20 @@ public class DirectoryService {
         return o == null ? "" : String.valueOf(o).trim();
     }
 
-    /** 签字/照片只允许落本系统 /files/ 文件，防止外部 URL 进入监管/PDF 链路。 */
-    private static String systemFileUrl(Object raw, String label) {
+    /** 签字/照片只允许落本系统已存在 /files/ 文件；归一化为本地路径，外部域名不得进入监管/PDF 链路。 */
+    private String systemFileUrl(Object raw, String label) {
         String url = trimmed(raw);
         if (url.isEmpty()) {
             return "";
         }
-        if (FileStorageService.fileIdFromUrl(url) == null) {
+        String fileId = FileStorageService.fileIdFromUrl(url);
+        if (fileId == null || fileStorageService.urlOf(fileId).isEmpty()) {
             throw new BizException(422, label + "必须来自本系统文件");
         }
-        return url;
+        return "/files/" + fileId;
     }
 
-    private static List<String> systemFileUrls(Object raw, String label) {
+    private List<String> systemFileUrls(Object raw, String label) {
         if (!(raw instanceof List<?> list)) {
             throw new BizException(422, label + "格式不正确");
         }
@@ -581,10 +646,11 @@ public class DirectoryService {
             if (url.isEmpty()) {
                 continue;
             }
-            if (FileStorageService.fileIdFromUrl(url) == null) {
+            String fileId = FileStorageService.fileIdFromUrl(url);
+            if (fileId == null || fileStorageService.urlOf(fileId).isEmpty()) {
                 throw new BizException(422, label + "必须来自本系统文件");
             }
-            out.add(url);
+            out.add("/files/" + fileId);
         }
         return out;
     }
@@ -595,21 +661,6 @@ public class DirectoryService {
         long count = faultMapper.selectCount(new LambdaQueryWrapper<Fault>()
                 .likeRight(Fault::getFaultNo, prefix));
         return prefix + String.format("%03d", count + 1);
-    }
-
-    private LocalDateTime firstCheckinToday(String elevatorCode) {
-        Elevator el = elevatorMapper.selectList(new LambdaQueryWrapper<Elevator>()
-                .eq(Elevator::getElevatorCode, elevatorCode)).stream().findFirst().orElse(null);
-        if (el == null) {
-            return null;
-        }
-        String today = TimeUtil.date(TimeUtil.now());
-        return workOrderMapper.selectList(new LambdaQueryWrapper<WorkOrder>()
-                        .eq(WorkOrder::getElevatorId, el.id)
-                        .isNotNull(WorkOrder::getCheckinTime)
-                        .orderByAsc(WorkOrder::getCheckinTime)).stream()
-                .filter(o -> o.checkinTime != null && TimeUtil.date(o.checkinTime).equals(today))
-                .map(o -> o.checkinTime).findFirst().orElse(null);
     }
 
     public Map<String, Object> faultView(Fault f) {
@@ -640,6 +691,9 @@ public class DirectoryService {
         m.put("workerSignature", fileStorageService.resolveStoredUrl(f.workerSignature));
         m.put("signature", fileStorageService.resolveStoredUrl(f.signature));
         m.put("confirmedAt", f.confirmedAt == null ? "" : TimeUtil.format(f.confirmedAt));
+        m.put("evaluateScore", f.evaluateScore == null ? 0 : f.evaluateScore);
+        m.put("evaluateText", f.evaluateText == null ? "" : f.evaluateText);
+        m.put("evaluatedAt", f.evaluatedAt == null ? "" : TimeUtil.format(f.evaluatedAt));
         m.put("createdAt", TimeUtil.format(f.createdAt));
         // 管理端派单/详情展示：SLA、代报修来源、取消/拒签原因、升级标记
         m.put("dispatchWorkerId", f.dispatchWorkerId == null ? "" : f.dispatchWorkerId);
@@ -705,11 +759,13 @@ public class DirectoryService {
             w.eq(Fault::getStatus, status);
         }
         if ("1".equals(query.get("trapped"))) {
-            w.gt(Fault::getTrappedCount, 0);
+            w.and(x -> x.gt(Fault::getTrappedCount, 0).or().like(Fault::getFaultType, "困人"));
         } else if ("0".equals(query.get("trapped"))) {
-            w.and(x -> x.isNull(Fault::getTrappedCount).or().le(Fault::getTrappedCount, 0));
+            w.and(x -> x.and(y -> y.isNull(Fault::getTrappedCount).or().le(Fault::getTrappedCount, 0))
+                    .and(y -> y.isNull(Fault::getFaultType).or().notLike(Fault::getFaultType, "困人")));
         }
-        w.orderByDesc(Fault::getCreatedAt);
+        // 急修优先：困人单跨页排前，再按报修时间倒序（与 C-21/详情 rescue 口径一致）
+        w.orderByDesc(Fault::getTrappedCount).orderByDesc(Fault::getCreatedAt);
         Page<Fault> result = faultMapper.selectPage(new Page<>(positiveInt(query.get("page"), 1),
                 positiveInt(query.get("size"), 20)), w);
         List<Fault> current = result.getRecords() == null ? List.of() : result.getRecords();
@@ -874,6 +930,7 @@ public class DirectoryService {
         if (!List.of("OPEN", "ASSIGNED", "PROCESSING", "REFUSED").contains(f.status)) {
             throw new BizException(1003, "当前状态不允许修改维修过程或处理结果");
         }
+        String beforeStatus = f.status;
         if (body.get("siteDesc") != null) {
             f.siteDesc = strOrEmpty(body.get("siteDesc"));
         }
@@ -895,7 +952,19 @@ public class DirectoryService {
         if (body.get("rescuedAt") != null) {
             f.rescuedAt = TimeUtil.parse(strOrEmpty(body.get("rescuedAt")));
         }
-        faultMapper.updateById(f);
+        int updated = faultMapper.update(null, new LambdaUpdateWrapper<Fault>()
+                .eq(Fault::getId, f.id)
+                .eq(Fault::getStatus, beforeStatus)
+                .set(Fault::getSiteDesc, f.siteDesc)
+                .set(Fault::getTodoDesc, f.todoDesc)
+                .set(Fault::getHandleDesc, f.handleDesc)
+                .set(Fault::getRepairPhotos, f.repairPhotos)
+                .set(Fault::getWorkerSignature, f.workerSignature)
+                .set(Fault::getFinishedAt, f.finishedAt)
+                .set(Fault::getRescuedAt, f.rescuedAt));
+        if (updated != 1) {
+            throw new BizException(422, "急修单状态已变更，请刷新后重试");
+        }
         Map<String, Object> view = faultView(f);
         enrichFaultViews(List.of(view));
         return view;

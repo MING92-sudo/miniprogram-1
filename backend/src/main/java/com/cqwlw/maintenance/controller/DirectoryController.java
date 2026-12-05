@@ -1,6 +1,7 @@
 package com.cqwlw.maintenance.controller;
 
 import com.cqwlw.maintenance.common.ApiResponse;
+import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.auth.AuthInterceptor;
 import com.cqwlw.maintenance.auth.MultiRoleGate;
 import com.cqwlw.maintenance.auth.PermissionMatrix;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -91,7 +93,11 @@ public class DirectoryController {
                                             @org.springframework.web.bind.annotation.RequestHeader(
                                                     value = "X-Idempotency-Key", required = false) String idemKey,
                                             HttpServletRequest request) {
-        boolean pass = !Boolean.FALSE.equals(body.get("pass"));
+        Object passRaw = body == null ? null : body.get("pass");
+        if (!(passRaw instanceof Boolean)) {
+            throw new BizException(422, "pass 必须为 true/false");
+        }
+        boolean pass = (Boolean) passRaw;
         String reason = body.get("reason") == null ? "" : String.valueOf(body.get("reason"));
         String signature = body.get("signature") == null ? "" : String.valueOf(body.get("signature"));
         return ApiResponse.ok(idempotencyService.executeDb(idemKey, body, request,
@@ -205,8 +211,11 @@ public class DirectoryController {
     @PostMapping("/faults/{id}/close")
     public ApiResponse<Map<String, Object>> closeFault(@PathVariable String id,
                                                        @RequestBody(required = false) Map<String, Object> body,
+                                                       @RequestHeader(value = "X-Idempotency-Key", required = false) String idemKey,
                                                        HttpServletRequest request) {
-        return ApiResponse.ok(directoryService.closeFault(id, body, empId(request)));
+        Map<String, Object> safeBody = body == null ? Map.of() : body;
+        return ApiResponse.ok(idempotencyService.executeDb(idemKey, safeBody, request,
+                () -> directoryService.closeFault(id, safeBody, empId(request))));
     }
 
     @RequirePerm(value = PermissionMatrix.ORDER_VIEW_POOL, access = RequirePerm.Access.READ)
@@ -225,8 +234,11 @@ public class DirectoryController {
     @RequirePerm(value = PermissionMatrix.ORDER_DISPATCH, access = RequirePerm.Access.WRITE)
     @PostMapping("/admin/faults/{id}/dispatch")
     public ApiResponse<Map<String, Object>> dispatchFault(@PathVariable String id,
-                                                          @RequestBody Map<String, Object> body) {
-        return ApiResponse.ok(directoryService.dispatchFault(id, String.valueOf(body.get("workerId"))));
+                                                          @RequestBody Map<String, Object> body,
+                                                          @RequestHeader(value = "X-Idempotency-Key", required = false) String idemKey,
+                                                          HttpServletRequest request) {
+        return ApiResponse.ok(idempotencyService.executeDb(idemKey, body, request,
+                () -> directoryService.dispatchFault(id, String.valueOf(body.get("workerId")))));
     }
 
     private String empId(HttpServletRequest request) {

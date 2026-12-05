@@ -224,37 +224,12 @@ describe('OrderDetailView 路由复用', () => {
     expect(http.post).not.toHaveBeenCalled()
   })
 
-  it('切换到 B 后展示的仍是 A 时，关闭工单提交被拒绝且不调用接口', async () => {
-    const w = await mountAtA({ status: 'PENDING_CONFIRM' })
-    await w.findAll('button').find((b) => b.text().trim() === '关闭工单').trigger('click')
-    await flushPromises()
-    const modal = findModal(w, '关闭工单')
-    await modal.find('textarea').setValue('已修复')
-    await modal.find('input').setValue('sig-1')
-    switchTo('B')
-    modal.vm.$emit('confirm')
-    await flushPromises()
-    expect(http.post).not.toHaveBeenCalled()
-  })
-
   it('展示工单与路由一致时按当前 id 提交派单', async () => {
     const w = await mountAtA()
     const confirm = await openDispatch(w)
     await confirm.trigger('click')
     await flushPromises()
     expect(http.post).toHaveBeenCalledWith('/admin/faults/A/dispatch', { workerId: 'w1', reason: '就近派单' })
-  })
-
-  it('展示工单与路由一致时按当前 id 提交关闭', async () => {
-    const w = await mountAtA({ status: 'PENDING_CONFIRM' })
-    await w.findAll('button').find((b) => b.text().trim() === '关闭工单').trigger('click')
-    await flushPromises()
-    const modal = findModal(w, '关闭工单')
-    await modal.find('textarea').setValue('已修复')
-    await modal.find('input').setValue('sig-1')
-    modal.vm.$emit('confirm')
-    await flushPromises()
-    expect(http.post).toHaveBeenCalledWith('/faults/A/close', { result: '已修复', signature: 'sig-1' })
   })
 
   it('展示工单与路由一致时按当前 id 提交取消与代报修', async () => {
@@ -276,10 +251,9 @@ describe('OrderDetailView 路由复用', () => {
     expect(http.post).toHaveBeenCalledWith('/faults/A/proxy', { proxySource: 'PHONE' })
   })
 
-  it('切换工单后四类弹窗表单均恢复默认值', async () => {
+  it('切换工单后三类弹窗表单均恢复默认值', async () => {
     const w = await mountWithAB()
     w.vm.dispatchForm = { workerId: 'w1', reason: 'A 的派单原因' }
-    w.vm.closeForm = { result: 'A 的处理结果', signature: 'A 的签字' }
     w.vm.cancelReason = 'A 的取消原因'
     w.vm.proxyForm = { proxySource: 'ONSITE' }
 
@@ -287,7 +261,6 @@ describe('OrderDetailView 路由复用', () => {
     await flushPromises()
 
     expect(w.vm.dispatchForm).toEqual({ workerId: '', reason: '' })
-    expect(w.vm.closeForm).toEqual({ result: '', signature: '' })
     expect(w.vm.cancelReason).toBe('')
     expect(w.vm.proxyForm).toEqual({ proxySource: 'PHONE' })
   })

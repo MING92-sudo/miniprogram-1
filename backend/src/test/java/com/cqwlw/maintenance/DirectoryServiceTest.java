@@ -66,6 +66,9 @@ class DirectoryServiceTest {
                 mock(ChecklistService.class), mock(WorkOrderService.class), mock(EmployeeScopeService.class),
                 mock(EmployeeMapper.class), useUnits, mock(WorkOrderMapper.class), mock(CompanyMapper.class),
                 mock(FileStorageService.class), tenantSnapshot);
+        Elevator defaultEl = new Elevator();
+        defaultEl.elevatorCode = "EM-2024-002";
+        when(elevators.selectOne(any())).thenReturn(defaultEl);
     }
 
     @Test
@@ -136,15 +139,13 @@ class DirectoryServiceTest {
     }
 
     @Test
-    void createFaultWithoutElevatorLeavesTenantSnapshotNull() {
+    void createFaultRejectsMissingElevator() {
         when(elevators.selectOne(any())).thenReturn(null);
 
-        service.createFault(Map.of("elevatorCode", "EM-9999", "desc", "厅门异响"), "emp_1");
-
-        ArgumentCaptor<Fault> c = ArgumentCaptor.forClass(Fault.class);
-        verify(faultMapper).insert(c.capture());
-        assertNull(c.getValue().useUnitId);
-        assertNull(c.getValue().useUnitName);
+        BizException ex = assertThrows(BizException.class,
+                () -> service.createFault(Map.of("elevatorCode", "EM-9999", "desc", "厅门异响"), "emp_1"));
+        assertEquals(422, ex.getCode());
+        verify(faultMapper, org.mockito.Mockito.never()).insert(any(Fault.class));
     }
 
     @Test

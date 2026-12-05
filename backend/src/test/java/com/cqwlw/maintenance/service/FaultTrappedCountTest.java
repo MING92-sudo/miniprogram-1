@@ -45,8 +45,11 @@ class FaultTrappedCountTest {
                 mock(WorkOrderMapper.class), mock(CompanyMapper.class), mock(FileStorageService.class),
                 mock(TenantSnapshotService.class));
         when(faults.selectCount(any())).thenReturn(0L);
-        // mock 默认返回 null：firstCheckinToday / enrichFaultViews 的 selectList 需要空集兜底
+        // mock 默认返回 null：enrichFaultViews 的 selectList 需要空集兜底
         when(elevators.selectList(any())).thenReturn(List.of());
+        com.cqwlw.maintenance.entity.Elevator el = new com.cqwlw.maintenance.entity.Elevator();
+        el.elevatorCode = "EM-1";
+        when(elevators.selectOne(any())).thenReturn(el);
         when(employees.selectList(any())).thenReturn(List.of());
     }
 

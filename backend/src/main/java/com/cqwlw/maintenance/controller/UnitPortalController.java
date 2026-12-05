@@ -96,7 +96,11 @@ public class UnitPortalController {
                                                          @RequestBody(required = false) Map<String, Object> body,
                                                          HttpServletRequest request,
                                                          @org.springframework.web.bind.annotation.RequestHeader(value = "X-Idempotency-Key", required = false) String idemKey) {
-        boolean pass = body == null || !Boolean.FALSE.equals(body.get("pass"));
+        Object passRaw = body == null ? null : body.get("pass");
+        if (!(passRaw instanceof Boolean)) {
+            throw new com.cqwlw.maintenance.common.BizException(422, "pass 必须为 true/false");
+        }
+        boolean pass = (Boolean) passRaw;
         String reason = body == null || body.get("reason") == null ? "" : String.valueOf(body.get("reason"));
         String signature = body == null || body.get("signature") == null ? "" : String.valueOf(body.get("signature"));
         return withIdempotency(idemKey, body, request, () ->
@@ -115,6 +119,17 @@ public class UnitPortalController {
         String reason = body == null || body.get("reason") == null ? "" : String.valueOf(body.get("reason"));
         return withIdempotency(idemKey, body, request, () ->
                 portalService.cancelFault(id, com.cqwlw.maintenance.auth.MultiRoleGate.roles(request), unitId(request), reason));
+    }
+
+    @PostMapping("/unit/faults/{id}/evaluate")
+    public ApiResponse<Map<String, Object>> evaluateFault(@org.springframework.web.bind.annotation.PathVariable String id,
+                                                          @RequestBody(required = false) Map<String, Object> body,
+                                                          HttpServletRequest request,
+                                                          @org.springframework.web.bind.annotation.RequestHeader(value = "X-Idempotency-Key", required = false) String idemKey) {
+        Map<String, Object> safeBody = body == null ? Map.of() : body;
+        return withIdempotency(idemKey, safeBody, request, () ->
+                portalService.evaluateFault(id, com.cqwlw.maintenance.auth.MultiRoleGate.roles(request),
+                        unitId(request), safeBody));
     }
 
 

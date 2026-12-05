@@ -13,6 +13,7 @@ import com.cqwlw.maintenance.mapper.MaintainRecordMapper;
 import com.cqwlw.maintenance.util.RecordVersionUtil;
 import com.cqwlw.maintenance.util.TimeUtil;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -195,7 +196,13 @@ public class UnitPortalService {
         return directoryService.cancelFault(faultId, roles, reason, null, useUnitId);
     }
 
+    public Map<String, Object> evaluateFault(String faultId, Set<String> roles, String useUnitId,
+                                             Map<String, Object> body) {
+        return directoryService.evaluate(faultId, roles, useUnitId, body);
+    }
+
     /** 使用单位报修：电梯必须属本单位（越权 1403 且不落单），复用急修链路建单后派给该梯责任人。 */
+    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> reportFault(String useUnitId, Map<String, Object> body) {
         String code = body == null ? null : str(body, "elevatorCode");
         if (code == null || code.isBlank()) {

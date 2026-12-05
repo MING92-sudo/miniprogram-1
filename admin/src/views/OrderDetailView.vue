@@ -76,7 +76,6 @@
           <PermButton v-if="order.status === 'OPEN' || order.status === 'ASSIGNED'" code="order:dispatch"
             :label="order.status === 'OPEN' ? '派单' : '改派'" variant="primary" icon="user-check" @click="dispatchOpen = true" />
           <PermButton code="order:escalate" label="升级" variant="ghost" icon="alert" @click="escalate" />
-          <PermButton v-if="order.status === 'PENDING_CONFIRM'" code="order:close" label="关闭工单" variant="ok" icon="check" @click="closeOpen = true" />
           <PermButton v-if="order.status !== 'CLOSED' && order.status !== 'CANCELLED'" code="order:cancel" label="取消" variant="danger" icon="ban" @click="cancelOpen = true" />
           <PermButton code="order:create_proxy" label="代报修" variant="ghost" icon="plus" @click="proxyOpen = true" />
           <span class="grow" />
@@ -107,19 +106,6 @@
         </button>
       </template>
     </Drawer>
-
-    <!-- 关闭工单（真实契约：处理结果 + 使用单位签字凭证必填） -->
-    <Modal :open="closeOpen" title="关闭工单" :sub="order ? (order.faultNo || id) : ''" icon="check" note="order:close"
-      confirm-label="确认关闭" @close="closeOpen = false" @confirm="submitClose">
-      <div class="form-grid one">
-        <FormField label="处理结果" required :error="closeErr.result">
-          <textarea v-model="closeForm.result" class="ctl" placeholder="必填，说明处置结果" />
-        </FormField>
-        <FormField label="使用单位签字凭证" required hint="签名文件 ID" :error="closeErr.signature">
-          <input v-model="closeForm.signature" class="ctl mono" placeholder="小程序侧签署生成的凭证 ID" />
-        </FormField>
-      </div>
-    </Modal>
 
     <!-- 取消工单 -->
     <Modal :open="cancelOpen" title="取消工单" :sub="order ? (order.faultNo || id) : ''" icon="ban" danger note="order:cancel"
@@ -293,25 +279,6 @@ async function submitDispatch() {
 }
 // ── 升级：后端无升级端点，明确拒绝，不伪造状态 ──
 function escalate() { toast.error('超时升级接口尚未接入', '后端暂无 /work-orders/{id}/escalate，请联系平台侧处理') }
-// ── 关闭 ──
-const closeOpen = ref(false)
-const closeForm = ref({ result: '', signature: '' })
-const closeErr = ref({ result: '', signature: '' })
-async function submitClose() {
-  const targetId = id.value
-  const err = { result: '', signature: '' }
-  if (!closeForm.value.result.trim()) err.result = '处理结果必填'
-  if (!closeForm.value.signature.trim()) err.signature = '请先由使用单位安全管理员签字确认'
-  closeErr.value = err
-  if (err.result || err.signature) return
-  if (!ensureCurrentOrder(targetId)) return
-  try {
-    await http.post(`/faults/${targetId}/close`, { result: closeForm.value.result, signature: closeForm.value.signature })
-    toast.success('工单已闭环')
-    closeOpen.value = false
-    load()
-  } catch (e) { toast.error(e.message || '关闭失败') }
-}
 // ── 取消 ──
 const cancelOpen = ref(false)
 const cancelReason = ref('')
@@ -344,14 +311,11 @@ async function submitProxy() {
 
 function resetActions() {
   dispatchOpen.value = false
-  closeOpen.value = false
   cancelOpen.value = false
   proxyOpen.value = false
   dispatchErr.value = { worker: '', reason: '' }
-  closeErr.value = { result: '', signature: '' }
   cancelErr.value = ''
   dispatchForm.value = { workerId: '', reason: '' }
-  closeForm.value = { result: '', signature: '' }
   cancelReason.value = ''
   proxyForm.value = { proxySource: 'PHONE' }
 }

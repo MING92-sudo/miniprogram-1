@@ -63,10 +63,14 @@ class ProxyFaultTransactionTest {
         UseUnitMapper useUnits = mock(UseUnitMapper.class);
         TenantSnapshotService tenantSnapshot = new TenantSnapshotService(
                 useUnits, mock(BizElevatorChangeMapper.class), mock(MigrationIssueService.class));
+        ElevatorMapper elevators = mock(ElevatorMapper.class);
+        com.cqwlw.maintenance.entity.Elevator el = new com.cqwlw.maintenance.entity.Elevator();
+        el.elevatorCode = "EM-1";
+        when(elevators.selectOne(any())).thenReturn(el);
         DirectoryService directoryService = new DirectoryService(
                 mock(RescueMapper.class), faultMapper, mock(DrillMapper.class),
                 mock(InspectRecordMapper.class), mock(MessageMapper.class), mock(KnowledgeMapper.class),
-                mock(ElevatorMapper.class), mock(ChecklistService.class), mock(WorkOrderService.class),
+                elevators, mock(ChecklistService.class), mock(WorkOrderService.class),
                 mock(EmployeeScopeService.class), mock(EmployeeMapper.class), useUnits,
                 mock(WorkOrderMapper.class), mock(CompanyMapper.class), mock(FileStorageService.class),
                 tenantSnapshot);
