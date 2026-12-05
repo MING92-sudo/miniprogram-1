@@ -72,17 +72,25 @@ function parseMatrix() {
 
 function parseRoles() {
   const src = read(ROLES)
-  const re = /CANONICAL\.put\("([A-Z_]+)",\s*new Role\("([A-Z_]+)",\s*(null|"([A-Z]+)"),\s*"([^"]+)",\s*(true|false),\s*(null|"([A-Z_]+)")\)\);/g
+  const constants = {}
+  for (const m of src.matchAll(/public static final String\s+(\w+)\s*=\s*"([^"]+)";/g)) {
+    constants[m[1]] = m[2]
+  }
+  const resolve = (token) => {
+    if (token === 'null') return null
+    return constants[token] || token.replace(/^"|"$/g, '')
+  }
+  const re = /CANONICAL\.put\((\w+),\s*new Role\((\w+),\s*(\w+|null),\s*"([^"]+)",\s*(true|false),\s*(\w+|null)\)\);/g
   const roles = []
   for (const m of src.matchAll(re)) {
-    const code = m[1]
+    const code = resolve(m[1])
     roles.push({
       code,
-      name: m[5],
-      department: m[3] === 'null' ? null : m[4],
+      name: m[4],
+      department: resolve(m[3]),
       principalType: code.startsWith('CLIENT') ? 'CUSTOMER' : 'EMPLOYEE',
-      adminConsole: m[6] === 'true',
-      parent: m[7] === 'null' ? null : m[8],
+      adminConsole: m[5] === 'true',
+      parent: resolve(m[6]),
       builtin: code === 'PLATFORM_ADMIN',
       sort: roles.length,
     })
