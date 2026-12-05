@@ -25,15 +25,24 @@ public class EmployeeScopeService {
     private static final Set<String> TEAM_READERS = Set.of("MAINT_SUP", "LEADER");
 
     private final EmployeeMapper employeeMapper;
+    private EmployeeRegionService employeeRegionService;
 
     public EmployeeScopeService(EmployeeMapper employeeMapper) {
         this.employeeMapper = employeeMapper;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEmployeeRegionService(EmployeeRegionService employeeRegionService) {
+        this.employeeRegionService = employeeRegionService;
     }
 
     public Employee require(String empId) {
         Employee e = empId == null || empId.isEmpty() ? null : employeeMapper.selectById(empId);
         if (e == null) {
             throw new BizException(401, "登录已过期，请重新登录");
+        }
+        if (employeeRegionService != null) {
+            employeeRegionService.hydrate(e);
         }
         return e;
     }
@@ -48,8 +57,12 @@ public class EmployeeScopeService {
             return Set.of();
         }
         Set<String> ids = new HashSet<>();
-        if (e.regionId != null && !e.regionId.isBlank()) {
-            for (Employee m : employeesInRegion(e.regionId)) {
+        List<String> regions = EmployeeRegions.of(e);
+        if (!regions.isEmpty()) {
+            List<Employee> peers = employeeRegionService != null
+                    ? employeesInRegions(regions)
+                    : employeesInRegion(e.regionId);
+            for (Employee m : peers == null ? List.<Employee>of() : peers) {
                 if (m.platformId != null && !m.platformId.isBlank()) {
                     ids.add(m.platformId);
                 }
@@ -62,7 +75,7 @@ public class EmployeeScopeService {
                 }
             }
         }
-        if (ids.isEmpty() && e.platformId != null && !e.platformId.isBlank()) {
+        if (e.platformId != null && !e.platformId.isBlank()) {
             ids.add(e.platformId);
         }
         return ids;
@@ -80,8 +93,20 @@ public class EmployeeScopeService {
     }
 
     private List<Employee> employeesInRegion(String regionId) {
+        if (regionId == null || regionId.isBlank()) {
+            return List.of();
+        }
         return employeeMapper.selectList(new LambdaQueryWrapper<Employee>()
                 .eq(Employee::getRegionId, regionId));
+    }
+
+    private List<Employee> employeesInRegions(List<String> regions) {
+        List<String> employeeIds = employeeRegionService.employeeIdsInRegions(regions);
+        if (employeeIds == null || employeeIds.isEmpty()) {
+            return List.of();
+        }
+        return employeeMapper.selectList(new LambdaQueryWrapper<Employee>()
+                .in(Employee::getId, employeeIds));
     }
 
     /** **写权限专用**：签到/清单/签退/签字共用此谓词，不得扩到区域——否则等于代签到（AGENTS §3.1 Blocker）。 */

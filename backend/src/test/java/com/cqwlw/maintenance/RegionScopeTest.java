@@ -3,6 +3,7 @@ package com.cqwlw.maintenance;
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.entity.Employee;
 import com.cqwlw.maintenance.mapper.EmployeeMapper;
+import com.cqwlw.maintenance.service.EmployeeRegionService;
 import com.cqwlw.maintenance.service.EmployeeScopeService;
 import org.junit.jupiter.api.Test;
 
@@ -12,10 +13,13 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class RegionScopeTest {
@@ -59,6 +63,67 @@ class RegionScopeTest {
         EmployeeScopeService svc = service(List.of(leader, regionPeer), List.of(leader, groupPeer));
 
         assertEquals(Set.of("wp_l", "wp_r", "wp_g"), svc.visibleReadPlatformIds(leader));
+    }
+
+    /** 多区域：同事读范围取所有关联区域的并集 */
+    @Test
+    void multiRegionWorkerSeesPeersAcrossAllRegions() {
+        Employee me = emp("emp_a", "MAINT_TECH", null, "g1", "wp_a");
+        me.regionIds = List.of("r1", "r2");
+        Employee peer1 = emp("emp_b", "MAINT_TECH", "r1", "g2", "wp_b");
+        Employee peer2 = emp("emp_c", "MAINT_TECH", "r2", "g3", "wp_c");
+        EmployeeMapper mapper = mock(EmployeeMapper.class);
+        when(mapper.selectList(any())).thenReturn(List.of(peer1, peer2));
+        EmployeeRegionService regions = mock(EmployeeRegionService.class);
+        when(regions.employeeIdsInRegions(List.of("r1", "r2"))).thenReturn(List.of("emp_b", "emp_c"));
+        EmployeeScopeService svc = new EmployeeScopeService(mapper);
+        svc.setEmployeeRegionService(regions);
+
+        assertEquals(Set.of("wp_a", "wp_b", "wp_c"), svc.visibleReadPlatformIds(me));
+    }
+
+    /** 多区域只扩大读范围，不扩大代签到/签退写范围 */
+    @Test
+    void multiRegionWriteScopeStaysSelfOnly() {
+        Employee me = emp("emp_a", "MAINT_TECH", null, "g1", "wp_a");
+        me.regionIds = List.of("r1", "r2");
+        Employee peer = emp("emp_b", "MAINT_TECH", "r1", "g2", "wp_b");
+        EmployeeMapper mapper = mock(EmployeeMapper.class);
+        when(mapper.selectList(any())).thenReturn(List.of(peer));
+        EmployeeRegionService regions = mock(EmployeeRegionService.class);
+        when(regions.employeeIdsInRegions(List.of("r1", "r2"))).thenReturn(List.of("emp_b"));
+        EmployeeScopeService svc = new EmployeeScopeService(mapper);
+        svc.setEmployeeRegionService(regions);
+
+        assertEquals(Set.of("wp_a"), svc.visibleWorkerPlatformIds(me));
+        assertTrue(svc.visibleReadPlatformIds(me).contains("wp_b"));
+    }
+
+    /** 空集合=不限区域：不展开同事，仍只看本人/班组 */
+    @Test
+    void emptyRegionIdsDoNotExpandColleagues() {
+        Employee me = emp("emp_a", "MAINT_TECH", null, "g1", "wp_a");
+        me.regionIds = List.of();
+        EmployeeRegionService regions = mock(EmployeeRegionService.class);
+        EmployeeScopeService svc = new EmployeeScopeService(mock(EmployeeMapper.class));
+        svc.setEmployeeRegionService(regions);
+
+        assertEquals(Set.of("wp_a"), svc.visibleReadPlatformIds(me));
+        verify(regions, never()).employeeIdsInRegions(any());
+    }
+
+    /** require 负责把区域集合挂到员工上，供后续谓词使用 */
+    @Test
+    void requireHydratesRegions() {
+        Employee me = emp("emp_a", "MAINT_TECH", "r1", "g1", "wp_a");
+        EmployeeMapper mapper = mock(EmployeeMapper.class);
+        when(mapper.selectById("emp_a")).thenReturn(me);
+        EmployeeRegionService regions = mock(EmployeeRegionService.class);
+        EmployeeScopeService svc = new EmployeeScopeService(mapper);
+        svc.setEmployeeRegionService(regions);
+
+        assertSame(me, svc.require("emp_a"));
+        verify(regions).hydrate(me);
     }
 
     /** 未分区（region_id 为空 = 存量数据）：一律按原口径，只看本人 */
