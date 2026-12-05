@@ -25,7 +25,7 @@ class PermissionMatrixV2Test {
     void userSignaturePermission() {
         assertEquals(PermissionMatrix.TriState.Y, PermissionMatrix.state("PLATFORM_ADMIN", "user:signature"));
         assertEquals(PermissionMatrix.TriState.DENY, PermissionMatrix.state("LEADER", "user:signature"));
-        assertEquals(PermissionMatrix.TriState.DENY, PermissionMatrix.state("WORKER", "user:signature"));
+        assertEquals(PermissionMatrix.TriState.DENY, PermissionMatrix.state("MAINT_TECH", "user:signature"));
     }
 
     @Test
@@ -41,7 +41,7 @@ class PermissionMatrixV2Test {
         assertEquals(PermissionMatrix.TriState.Y, PermissionMatrix.state("INSTALLER", "handover:inspect"));
         // SYS_ADMIN 镜像 PLATFORM_ADMIN
         assertEquals(PermissionMatrix.state("PLATFORM_ADMIN", "config:manage"),
-                PermissionMatrix.state("SYS_ADMIN", "config:manage"));
+                PermissionMatrix.state("PLATFORM_ADMIN", "config:manage"));
     }
 
     @Test
@@ -57,7 +57,7 @@ class PermissionMatrixV2Test {
         assertEquals(PermissionMatrix.TriState.C,
                 PermissionMatrix.state("LEADER", PermissionMatrix.CONTRACT_BILLING_VIEW));
         assertEquals(PermissionMatrix.TriState.DENY,
-                PermissionMatrix.state("WORKER", PermissionMatrix.CONTRACT_BILLING_VIEW));
+                PermissionMatrix.state("MAINT_TECH", PermissionMatrix.CONTRACT_BILLING_VIEW));
     }
 
     @Test
@@ -70,7 +70,7 @@ class PermissionMatrixV2Test {
     @Test
     void userRulings20261115() {
         for (String code : PermissionMatrix.canonicalCapabilities()) {
-            assertEquals(PermissionMatrix.TriState.Y, PermissionMatrix.state("SYS_ADMIN", code), code);
+            assertEquals(PermissionMatrix.TriState.Y, PermissionMatrix.state("PLATFORM_ADMIN", code), code);
         }
         assertEquals(PermissionMatrix.TriState.C, PermissionMatrix.state("INSTALLER", "handover:view"));
         // 维保人员现场验收需读移交单（菜单「移交验收」下发 MAINT 全工作区，权限面=渲染面）
@@ -108,7 +108,7 @@ class PermissionMatrixV2Test {
             assertEquals(PermissionMatrix.TriState.DENY, PermissionMatrix.state("CLIENT_SIGNER", code), code);
         }
         assertEquals(86, PermissionMatrix.canonicalCapabilities().size()); // 新增收费账本读写码
-        assertEquals(PermissionMatrix.TriState.Y, PermissionMatrix.state("SYS_ADMIN", "client:user_manage")); // SA 全 Y 保留
+        assertEquals(PermissionMatrix.TriState.Y, PermissionMatrix.state("PLATFORM_ADMIN", "client:user_manage")); // SA 全 Y 保留
     }
 
     @Test

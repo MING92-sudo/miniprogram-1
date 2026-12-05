@@ -101,7 +101,7 @@ class WorkOrderPoolListIntegrationTest {
         }
         execute("INSERT INTO sys_employee (id, name, phone, account, password_hash, role, role_text, platform_id) "
                         + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                EMP_WORKER, "池化工人", "13900009201", EMP_WORKER, "not-used", "WORKER", "维保员", PID_WORKER);
+                EMP_WORKER, "池化工人", "13900009201", EMP_WORKER, "not-used", "MAINT_TECH", "维保员", PID_WORKER);
     }
 
     @AfterAll

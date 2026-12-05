@@ -69,7 +69,7 @@ class FaultListSqlPageTest {
     void usesSqlPageAndConstantQueryCountForCurrentPageEnrichment() {
         Employee admin = new Employee();
         admin.id = "boss";
-        admin.role = "ADMIN";
+        admin.role = "PLATFORM_ADMIN";
         when(scope.require("boss")).thenReturn(admin);
         when(scope.visibleCreatorIds(admin)).thenReturn(null);
         Fault first = fault("f1", "OPEN");
@@ -94,7 +94,7 @@ class FaultListSqlPageTest {
     void emptyPageDoesNotEnrich() {
         Employee admin = new Employee();
         admin.id = "boss";
-        admin.role = "ADMIN";
+        admin.role = "PLATFORM_ADMIN";
         when(scope.require("boss")).thenReturn(admin);
         when(scope.visibleCreatorIds(admin)).thenReturn(null);
         Page<Fault> page = new Page<>(3, 20);

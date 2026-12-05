@@ -281,7 +281,7 @@ class UserLifecycleServiceTest {
         e.platformId = platformId;
         e.regionId = regionId;
         e.enabled = true;
-        e.role = "WORKER";
+        e.role = "MAINT_TECH";
         return e;
     }
 

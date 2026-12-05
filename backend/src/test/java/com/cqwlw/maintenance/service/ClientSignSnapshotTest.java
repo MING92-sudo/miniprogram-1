@@ -132,7 +132,7 @@ class ClientSignSnapshotTest {
     void nonCustomerRoleCannotSign() {
         when(recordMapper.selectById("rec_1")).thenReturn(signable());
         BizException e = assertThrows(BizException.class,
-                () -> service.confirmAs("rec_1", body(), Set.of("WORKER"), "uu_1", null, null));
+                () -> service.confirmAs("rec_1", body(), Set.of("MAINT_TECH"), "uu_1", null, null));
         assertEquals(1403, e.getCode());
     }
 }

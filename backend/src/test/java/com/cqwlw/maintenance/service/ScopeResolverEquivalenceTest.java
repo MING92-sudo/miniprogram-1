@@ -29,14 +29,14 @@ class ScopeResolverEquivalenceTest {
     }
 
     @Test
-    void readWriteEquivalenceForAllLegacyEmployeeRoles() {
-        Employee r1m1 = emp("e1", "WORKER", "p1", "r1", "g1");
-        Employee r1m2 = emp("e2", "WORKER", "p2", "r1", "g2");
-        Employee g1m3 = emp("e3", "WORKER", "p3", "r2", "g1");
+    void readWriteEquivalenceForAllEmployeeRoles() {
+        Employee r1m1 = emp("e1", "MAINT_TECH", "p1", "r1", "g1");
+        Employee r1m2 = emp("e2", "MAINT_TECH", "p2", "r1", "g2");
+        Employee g1m3 = emp("e3", "MAINT_TECH", "p3", "r2", "g1");
         when(employeeMapper.selectList(any())).thenReturn(List.of(r1m1, r1m2, g1m3));
 
-        String[] roles = {"ADMIN", "SYS_ADMIN", "MAINT_MANAGER", "MAINT_QUALITY", "LEADER", "WORKER",
-                "ASSISTANT", "INSTALL_MANAGER", "INSTALL_CLERK", "INSTALL_WORKER", "MAINT_BIZ"};
+        String[] roles = {"PLATFORM_ADMIN", "INST_PM", "INST_CLERK", "INSTALLER",
+                "MAINT_MGR", "MAINT_SUP", "LEADER", "MAINT_TECH", "MAINT_BIZ", "MAINT_QUALITY"};
         for (String role : roles) {
             Employee e = emp("self", role, "p_self", "r1", "g1");
             assertEquals(v7.visibleReadPlatformIds(e), resolver.readPlatformIds(e), "读不等价: " + role);
@@ -46,20 +46,20 @@ class ScopeResolverEquivalenceTest {
 
     @Test
     void writeNeverExpandsToRegionOrDepartment() {
-        Employee r1m1 = emp("e1", "WORKER", "p1", "r1", "g1");
-        Employee r1m2 = emp("e2", "WORKER", "p2", "r1", "g2");
+        Employee r1m1 = emp("e1", "MAINT_TECH", "p1", "r1", "g1");
+        Employee r1m2 = emp("e2", "MAINT_TECH", "p2", "r1", "g2");
         when(employeeMapper.selectList(any())).thenReturn(List.of(r1m1, r1m2));
         // MAINT_MANAGER 读=null（部门全量），写=本人（绝不 null）
-        Employee mm = emp("mm", "MAINT_MANAGER", "p_mm", "r1", "g1");
+        Employee mm = emp("mm", "MAINT_MGR", "p_mm", "r1", "g1");
         assertEquals(null, resolver.readPlatformIds(mm));
         assertEquals(Set.of("p_mm"), resolver.writePlatformIds(mm));
-        Employee w = emp("w", "WORKER", "p_self", "r1", "g1");
+        Employee w = emp("w", "MAINT_TECH", "p_self", "r1", "g1");
         assertEquals(Set.of("p_self"), resolver.writePlatformIds(w));
     }
 
     @Test
     void portalUnitScopeConvergesToBoundUnit() {
-        Employee unit = emp("u1", "UNIT_ADMIN", null, null, null);
+        Employee unit = emp("u1", "CLIENT_ADMIN", null, null, null);
         // DeptScopeService 默认 NO_BINDING→null；等价靶即 useUnitScope 输出
         assertEquals(dept.useUnitScope(unit), resolver.unitScope(unit));
     }

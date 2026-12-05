@@ -52,13 +52,13 @@ class EmployeeRoleAssignmentTest {
     /** 安装部三岗：角色码收下、部门自动落到 INSTALL、中文名取 RoleCatalog */
     @Test
     void installRolesGetDepartment() {
-        Employee manager = created(RoleCatalog.INSTALL_MANAGER);
+        Employee manager = created(RoleCatalog.INST_PM);
         assertEquals(RoleCatalog.INSTALL, manager.department);
-        assertEquals("安装项目经理", manager.roleText);
+        assertEquals("安装部项目负责人", manager.roleText);
 
-        Employee clerk = created(RoleCatalog.INSTALL_CLERK);
+        Employee clerk = created(RoleCatalog.INST_CLERK);
         assertEquals(RoleCatalog.INSTALL, clerk.department);
-        assertEquals("安装文员", clerk.roleText);
+        assertEquals("安装部资料员", clerk.roleText);
     }
 
     /** 维保部新岗位（商务/质量）同样可建，且部门为 MAINT */
@@ -77,7 +77,7 @@ class EmployeeRoleAssignmentTest {
     @Test
     void unitAdminIsNotAssignable() {
         BizException ex = assertThrows(BizException.class, () -> service().createEmployee(
-                Map.of("name", "李四", "phone", "13800000089", "role", RoleCatalog.UNIT_ADMIN)));
+                Map.of("name", "李四", "phone", "13800000089", "role", RoleCatalog.CLIENT_ADMIN)));
         assertEquals(422, ex.getCode());
         assertTrue(ex.getMessage().contains("使用单位"));
     }
@@ -109,12 +109,12 @@ class EmployeeRoleAssignmentTest {
         AdminArchiveService svc = service();
         Employee existing = new Employee();
         existing.id = "emp_1";
-        existing.role = RoleCatalog.WORKER;
+        existing.role = RoleCatalog.MAINT_TECH;
         existing.department = RoleCatalog.MAINT;
         when(employeeMapper.selectById("emp_1")).thenReturn(existing);
 
-        svc.updateEmployee("emp_1", Map.of("role", RoleCatalog.INSTALL_WORKER), "emp_admin");
-        assertEquals(RoleCatalog.INSTALL_WORKER, existing.role);
+        svc.updateEmployee("emp_1", Map.of("role", RoleCatalog.INSTALLER), "emp_admin");
+        assertEquals(RoleCatalog.INSTALLER, existing.role);
         assertEquals(RoleCatalog.INSTALL, existing.department);
         assertEquals("安装员", existing.roleText);
     }
@@ -131,14 +131,14 @@ class EmployeeRoleAssignmentTest {
                 mock(com.cqwlw.maintenance.mapper.SysOrgMapper.class),
                 mock(com.cqwlw.maintenance.service.AuditLogService.class));
 
-        svc.createEmployee(Map.of("name", "新维保员", "phone", "13800000077", "role", RoleCatalog.WORKER));
+        svc.createEmployee(Map.of("name", "新维保员", "phone", "13800000077", "role", RoleCatalog.MAINT_TECH));
 
         ArgumentCaptor<com.cqwlw.maintenance.entity.SysUserRole> captor =
                 ArgumentCaptor.forClass(com.cqwlw.maintenance.entity.SysUserRole.class);
         verify(roleMapper).insert(captor.capture());
         com.cqwlw.maintenance.entity.SysUserRole row = captor.getValue();
         assertEquals("EMPLOYEE", row.userType);
-        assertEquals(RoleCatalog.WORKER, row.roleCode);
+        assertEquals(RoleCatalog.MAINT_TECH, row.roleCode);
         assertTrue(row.userId != null && !row.userId.isBlank());
         assertTrue(row.createdAt != null);
     }
@@ -149,7 +149,7 @@ class EmployeeRoleAssignmentTest {
         AdminArchiveService svc = service();
         Employee existing = new Employee();
         existing.id = "emp_2";
-        existing.role = RoleCatalog.WORKER;
+        existing.role = RoleCatalog.MAINT_TECH;
         existing.phone = "13800000088";
         existing.account = "13800000088"; // 默认账号=手机号
         when(employeeMapper.selectById("emp_2")).thenReturn(existing);

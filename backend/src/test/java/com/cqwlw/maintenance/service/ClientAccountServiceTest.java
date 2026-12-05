@@ -83,7 +83,7 @@ class ClientAccountServiceTest {
     @Test
     void createRejectsUnknownRole() {
         BizException ex = assertThrows(BizException.class,
-                () -> service.create("uu_1", body("张三", "13900001111", "WORKER"), "op1"));
+                () -> service.create("uu_1", body("张三", "13900001111", "MAINT_TECH"), "op1"));
         assertEquals(422, ex.getCode());
     }
 

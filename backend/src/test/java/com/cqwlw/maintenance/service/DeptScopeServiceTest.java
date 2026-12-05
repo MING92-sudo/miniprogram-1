@@ -26,12 +26,12 @@ import static org.mockito.Mockito.when;
 class DeptScopeServiceTest {
 
     private final List<Employee> roster = List.of(
-            employee("m1", RoleCatalog.MAINT_MANAGER, null, "MAINT", null),
+            employee("m1", RoleCatalog.MAINT_MGR, null, "MAINT", null),
             employee("l1", RoleCatalog.LEADER, "A", "MAINT", "m1"),
-            employee("w1", RoleCatalog.WORKER, "A", "MAINT", "l1"),
-            employee("w2", RoleCatalog.WORKER, "A", "MAINT", "l1"),
-            employee("w3", RoleCatalog.WORKER, "B", "MAINT", "m1"),
-            employee("i1", RoleCatalog.INSTALL_MANAGER, null, "INSTALL", null));
+            employee("w1", RoleCatalog.MAINT_TECH, "A", "MAINT", "l1"),
+            employee("w2", RoleCatalog.MAINT_TECH, "A", "MAINT", "l1"),
+            employee("w3", RoleCatalog.MAINT_TECH, "B", "MAINT", "m1"),
+            employee("i1", RoleCatalog.INST_PM, null, "INSTALL", null));
 
     /** LambdaQueryWrapper 要把 Employee::getManagerId 解析成列名需要 TableInfo；单测不起 Spring/MyBatis 容器 */
     @BeforeAll
@@ -86,14 +86,14 @@ class DeptScopeServiceTest {
     @Test
     void platformAndDepartmentIsolation() {
         DeptScopeService scope = service();
-        assertTrue(scope.platform(employee("a1", RoleCatalog.ADMIN, null, "PLATFORM", null)));
-        assertTrue(scope.platform(employee("s1", RoleCatalog.SYS_ADMIN, null, "PLATFORM", null)));
+        assertTrue(scope.platform(employee("a1", RoleCatalog.PLATFORM_ADMIN, null, "PLATFORM", null)));
+        assertTrue(scope.platform(employee("s1", RoleCatalog.PLATFORM_ADMIN, null, "PLATFORM", null)));
         assertFalse(scope.platform(byId("m1")));
         assertFalse(scope.platform(null));
 
         assertTrue(scope.sameDepartment(byId("m1"), byId("w2")), "同部门（维保部）可见");
         assertFalse(scope.sameDepartment(byId("l1"), byId("i1")), "安装部与维保部平级互斥");
-        assertTrue(scope.sameDepartment(employee("a1", RoleCatalog.ADMIN, null, "PLATFORM", null), byId("i1")),
+        assertTrue(scope.sameDepartment(employee("a1", RoleCatalog.PLATFORM_ADMIN, null, "PLATFORM", null), byId("i1")),
                 "平台级跨部门全权");
         assertFalse(scope.sameDepartment(byId("w1"), null));
         assertFalse(scope.sameDepartment(null, byId("w1")));
@@ -102,9 +102,9 @@ class DeptScopeServiceTest {
     @Test
     void departmentFallsBackToRole() {
         DeptScopeService scope = service();
-        assertEquals("MAINT", scope.departmentOf(employee("x1", RoleCatalog.WORKER, "A", null, null)));
-        assertEquals("INSTALL", scope.departmentOf(employee("x2", RoleCatalog.INSTALL_CLERK, null, null, null)));
-        assertNull(scope.departmentOf(employee("x3", RoleCatalog.UNIT_ADMIN, null, null, null)));
+        assertEquals("MAINT", scope.departmentOf(employee("x1", RoleCatalog.MAINT_TECH, "A", null, null)));
+        assertEquals("INSTALL", scope.departmentOf(employee("x2", RoleCatalog.INST_CLERK, null, null, null)));
+        assertNull(scope.departmentOf(employee("x3", RoleCatalog.CLIENT_ADMIN, null, null, null)));
         assertEquals("MAINT", scope.departmentOf(byId("l1")));
         assertNull(scope.departmentOf(null));
         assertNull(scope.departmentOf(employee("x4", "HACKER", null, null, null)));
@@ -122,7 +122,7 @@ class DeptScopeServiceTest {
     /** 脏数据自环不应死循环（manager_id 指向本人） */
     @Test
     void managerChainStopsOnCycle() {
-        Employee self = employee("self", RoleCatalog.MAINT_MANAGER, null, "MAINT", "self");
+        Employee self = employee("self", RoleCatalog.MAINT_MGR, null, "MAINT", "self");
         EmployeeMapper mapper = mock(EmployeeMapper.class);
         when(mapper.selectList(any())).thenReturn(List.of(self));
         assertEquals(Set.of("self"), new DeptScopeService(mapper).subordinateEmpIds(self));
@@ -134,9 +134,9 @@ class DeptScopeServiceTest {
         DeptScopeService scope = service();
         assertEquals(Set.of("l1", "w1", "w2"), scope.groupVisible(byId("l1")));
         assertEquals(Set.of("w3"), scope.groupVisible(byId("w3")));
-        assertEquals(Set.of("x1"), scope.groupVisible(employee("x1", RoleCatalog.WORKER, null, "MAINT", null)),
+        assertEquals(Set.of("x1"), scope.groupVisible(employee("x1", RoleCatalog.MAINT_TECH, null, "MAINT", null)),
                 "无班组时只能看本人");
-        assertNull(scope.groupVisible(employee("a1", RoleCatalog.ADMIN, null, "PLATFORM", null)),
+        assertNull(scope.groupVisible(employee("a1", RoleCatalog.PLATFORM_ADMIN, null, "PLATFORM", null)),
                 "平台级不限班组（null 与 EmployeeScopeService 约定一致）");
         assertTrue(scope.groupVisible(null).isEmpty());
 
@@ -147,11 +147,11 @@ class DeptScopeServiceTest {
     @Test
     void useUnitScopeOnlyAppliesToUnitAdmin() {
         DeptScopeService scope = service();
-        assertEquals("uu_1", scope.useUnitScope(employee("u1", RoleCatalog.UNIT_ADMIN, null, "UNIT", null)));
+        assertEquals("uu_1", scope.useUnitScope(employee("u1", RoleCatalog.CLIENT_ADMIN, null, "UNIT", null)));
         assertNull(scope.useUnitScope(byId("m1")));
         assertNull(scope.useUnitScope(null));
         assertNull(new DeptScopeService(mapper()).useUnitScope(
-                        employee("u2", RoleCatalog.UNIT_ADMIN, null, "UNIT", null)),
+                        employee("u2", RoleCatalog.CLIENT_ADMIN, null, "UNIT", null)),
                 "未接入 use_unit 账号绑定前返回 null（V30 在飞）");
     }
 }

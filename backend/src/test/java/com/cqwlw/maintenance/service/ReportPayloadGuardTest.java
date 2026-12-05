@@ -132,7 +132,7 @@ class ReportPayloadGuardTest {
     private Employee employee(String name, String platformId, String phone) {
         Employee e = new Employee();
         e.name = name;
-        e.role = "WORKER";
+        e.role = "MAINT_TECH";
         e.platformId = platformId;
         e.phone = phone;
         e.signatureFileId = "sig_" + platformId;

@@ -14,9 +14,9 @@ class RoleCatalogPrincipalTypeTest {
     void principalTypeOfClassifiesCustomerAndEmployee() {
         assertEquals(PrincipalType.CUSTOMER, RoleCatalog.principalTypeOf("CLIENT_ADMIN"));
         assertEquals(PrincipalType.CUSTOMER, RoleCatalog.principalTypeOf("CLIENT_SIGNER"));
-        assertEquals(PrincipalType.CUSTOMER, RoleCatalog.principalTypeOf("UNIT_ADMIN")); // 别名归一
+        assertNull(RoleCatalog.principalTypeOf("UNIT_ADMIN")); // 旧码已退役
         assertEquals(PrincipalType.EMPLOYEE, RoleCatalog.principalTypeOf("MAINT_TECH"));
-        assertEquals(PrincipalType.EMPLOYEE, RoleCatalog.principalTypeOf("ADMIN"));
+        assertEquals(PrincipalType.EMPLOYEE, RoleCatalog.principalTypeOf("PLATFORM_ADMIN"));
         assertNull(RoleCatalog.principalTypeOf("HACKER"));
         assertNull(RoleCatalog.principalTypeOf(null));
     }
@@ -24,8 +24,8 @@ class RoleCatalogPrincipalTypeTest {
     @Test
     void customerDepartmentProjectsNull() {
         assertNull(RoleCatalog.departmentOf("CLIENT_ADMIN"));
-        assertNull(RoleCatalog.departmentOf("UNIT_ADMIN")); // P1：客户不再属 UNIT 部门
-        assertEquals("MAINT", RoleCatalog.departmentOf("WORKER")); // 内部不变
+        assertNull(RoleCatalog.departmentOf("UNIT_ADMIN")); // 旧码已退役
+        assertEquals("MAINT", RoleCatalog.departmentOf("MAINT_TECH"));
     }
 
     @Test

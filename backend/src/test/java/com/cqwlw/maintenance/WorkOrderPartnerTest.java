@@ -93,7 +93,7 @@ class WorkOrderPartnerTest {
         stub(emp("emp_zhao", "赵六", "pid_zhao", "rg_jiangbei", "13800000003"));
         // privileged 管理员（越过归属谓词）用于"非指定人冒签"场景
         Employee admin = emp("emp_admin", "管理员", "pid_admin", "rg_yubei", "13800000009");
-        admin.role = "ADMIN";
+        admin.role = "PLATFORM_ADMIN";
         stub(admin);
     }
 
@@ -101,7 +101,7 @@ class WorkOrderPartnerTest {
         Employee e = new Employee();
         e.id = id;
         e.name = name;
-        e.role = "WORKER";
+        e.role = "MAINT_TECH";
         e.platformId = platformId;
         e.regionId = regionId;
         e.phone = phone;

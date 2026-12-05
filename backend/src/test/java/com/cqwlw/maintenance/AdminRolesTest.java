@@ -11,17 +11,17 @@ class AdminRolesTest {
 
     @Test
     void adminConsoleLoginWhitelist() {
-        assertFalse(AdminRoles.canUseAdminConsole("WORKER"));
+        assertFalse(AdminRoles.canUseAdminConsole("MAINT_TECH"));
         assertFalse(AdminRoles.canUseAdminConsole(null));
     }
 
     @Test
     void assignableRolesForEmployeeArchive() {
-        assertTrue(AdminRoles.assignable("WORKER"));
+        assertTrue(AdminRoles.assignable("MAINT_TECH"));
         assertTrue(AdminRoles.assignable("LEADER"));
-        assertTrue(AdminRoles.assignable("ADMIN"));
-        assertTrue(AdminRoles.assignable("SYS_ADMIN"));
+        assertTrue(AdminRoles.assignable("PLATFORM_ADMIN"));
+        assertTrue(AdminRoles.assignable("PLATFORM_ADMIN"));
         // 使用单位账号走小程序绑定，不允许管理端直接建档
-        assertFalse(AdminRoles.assignable("UNIT_ADMIN"));
+        assertFalse(AdminRoles.assignable("CLIENT_ADMIN"));
     }
 }

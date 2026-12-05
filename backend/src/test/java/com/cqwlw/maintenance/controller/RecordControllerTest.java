@@ -116,7 +116,7 @@ class RecordControllerTest {
     /** MAINT_TECH（主角色旧码 WORKER，同生产张伟）读他班组记录 → 1403，无副作用；旧码/规范码谓词行为一致 */
     @Test
     void techReadsOtherCrewRecordGets1403() {
-        when(employees.selectById("emp_w")).thenReturn(emp("emp_w", "WORKER", "P_SELF", "g1"));
+        when(employees.selectById("emp_w")).thenReturn(emp("emp_w", "MAINT_TECH", "P_SELF", "g1"));
         when(records.selectById("ur_2")).thenReturn(record("ur_2", "P_OTHER", "P_OTHER2"));
 
         BizException ex = assertThrows(BizException.class,
@@ -131,7 +131,7 @@ class RecordControllerTest {
     void supReadsGroupMemberRecordGets200() {
         Employee leader = emp("emp_l", "LEADER", "P_L", "g1");
         when(employees.selectById("emp_l")).thenReturn(leader);
-        when(employees.selectList(any())).thenReturn(List.of(leader, emp("emp_m", "WORKER", "P_M", "g1")));
+        when(employees.selectList(any())).thenReturn(List.of(leader, emp("emp_m", "MAINT_TECH", "P_M", "g1")));
         when(records.selectById("ur_3")).thenReturn(record("ur_3", "P_M", ""));
         when(records.selectById("ur_4")).thenReturn(record("ur_4", "P_X", "P_M"));
 
@@ -144,7 +144,7 @@ class RecordControllerTest {
     void groupReaderWhoIsNotAssigneeGetsNoShareToken() {
         Employee leader = emp("emp_l", "LEADER", "P_L", "g1");
         when(employees.selectById("emp_l")).thenReturn(leader);
-        when(employees.selectList(any())).thenReturn(List.of(leader, emp("emp_m", "WORKER", "P_M", "g1")));
+        when(employees.selectList(any())).thenReturn(List.of(leader, emp("emp_m", "MAINT_TECH", "P_M", "g1")));
         when(records.selectById("ur_3")).thenReturn(record("ur_3", "P_M", ""));
 
         Map<String, Object> m = controller.get("ur_3", req(Set.of("MAINT_SUP"), "emp_l")).getData();
@@ -167,7 +167,7 @@ class RecordControllerTest {
     /** M2：部门级/平台级管理角色可读记录，但非主/配合人同样剔除 shareToken */
     @Test
     void managerReadingOthersRecordGetsNoShareToken() {
-        when(employees.selectById("emp_mm")).thenReturn(emp("emp_mm", "MAINT_MANAGER", "P_MM", ""));
+        when(employees.selectById("emp_mm")).thenReturn(emp("emp_mm", "MAINT_MGR", "P_MM", ""));
         when(records.selectById("ur_5")).thenReturn(record("ur_5", "P_X", "P_Y"));
 
         Map<String, Object> m = controller.get("ur_5", req(Set.of("MAINT_MGR"), "emp_mm")).getData();
@@ -179,8 +179,8 @@ class RecordControllerTest {
     /** MAINT_MGR（旧码 MAINT_MANAGER 部门级）/PLATFORM_ADMIN（旧码 ADMIN 平台级）→ null 不限，全量 200 */
     @Test
     void managerRolesReadAnyRecord() {
-        when(employees.selectById("emp_mm")).thenReturn(emp("emp_mm", "MAINT_MANAGER", "P_MM", ""));
-        when(employees.selectById("emp_adm")).thenReturn(emp("emp_adm", "ADMIN", "", ""));
+        when(employees.selectById("emp_mm")).thenReturn(emp("emp_mm", "MAINT_MGR", "P_MM", ""));
+        when(employees.selectById("emp_adm")).thenReturn(emp("emp_adm", "PLATFORM_ADMIN", "", ""));
         when(records.selectById("ur_5")).thenReturn(record("ur_5", "P_X", "P_Y"));
 
         assertEquals("ur_5", controller.get("ur_5", req(Set.of("MAINT_MGR"), "emp_mm")).getData().get("id"));
@@ -216,7 +216,7 @@ class RecordControllerTest {
     /** 不存在的记录 id → 1404（内部端点非匿名，1404 正常；管理角色不限范围） */
     @Test
     void missingRecordGets1404() {
-        when(employees.selectById("emp_mm")).thenReturn(emp("emp_mm", "MAINT_MANAGER", "", ""));
+        when(employees.selectById("emp_mm")).thenReturn(emp("emp_mm", "MAINT_MGR", "", ""));
         when(records.selectById("nope")).thenReturn(null);
 
         BizException ex = assertThrows(BizException.class,

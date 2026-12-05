@@ -65,16 +65,16 @@ class WorkOrderPoolScopeTest {
                 new CheckinThresholdService(mock(SysParamMapper.class), new AppProperties()),
                 mock(FileStorageService.class), TxTestSupport.noopTx(), new AppProperties());
 
-        when(employeeMapper.selectById(EMP_W1)).thenReturn(employee(EMP_W1, "WORKER", R1, PID_W1));
-        when(employeeMapper.selectById(EMP_PEER)).thenReturn(employee(EMP_PEER, "WORKER", R1, PID_PEER));
-        when(employeeMapper.selectById(EMP_W2)).thenReturn(employee(EMP_W2, "WORKER", R2, PID_W2));
-        when(employeeMapper.selectById(EMP_NOPID)).thenReturn(employee(EMP_NOPID, "WORKER", R1, null));
-        when(employeeMapper.selectById(EMP_NOREGION)).thenReturn(employee(EMP_NOREGION, "WORKER", null, PID_NOREGION));
-        when(employeeMapper.selectById(EMP_ADMIN)).thenReturn(employee(EMP_ADMIN, "ADMIN", null, null));
+        when(employeeMapper.selectById(EMP_W1)).thenReturn(employee(EMP_W1, "MAINT_TECH", R1, PID_W1));
+        when(employeeMapper.selectById(EMP_PEER)).thenReturn(employee(EMP_PEER, "MAINT_TECH", R1, PID_PEER));
+        when(employeeMapper.selectById(EMP_W2)).thenReturn(employee(EMP_W2, "MAINT_TECH", R2, PID_W2));
+        when(employeeMapper.selectById(EMP_NOPID)).thenReturn(employee(EMP_NOPID, "MAINT_TECH", R1, null));
+        when(employeeMapper.selectById(EMP_NOREGION)).thenReturn(employee(EMP_NOREGION, "MAINT_TECH", null, PID_NOREGION));
+        when(employeeMapper.selectById(EMP_ADMIN)).thenReturn(employee(EMP_ADMIN, "PLATFORM_ADMIN", null, null));
         // 区域成员展开（visibleReadPlatformIds 用）：内容不影响池分支断言，给同区两人即可
         when(employeeMapper.selectList(any())).thenReturn(List.of(
-                employee(EMP_W1, "WORKER", R1, PID_W1),
-                employee(EMP_PEER, "WORKER", R1, PID_PEER)));
+                employee(EMP_W1, "MAINT_TECH", R1, PID_W1),
+                employee(EMP_PEER, "MAINT_TECH", R1, PID_PEER)));
     }
 
     /** 池象限①：同区域 + 持平台ID → 未认领工单可见且可过归属校验 */

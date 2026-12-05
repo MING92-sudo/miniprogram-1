@@ -43,7 +43,7 @@ class UserControllerAuditTest {
     void assignRolesWritesAuditWithTargetAndRoleList() {
         Employee target = new Employee();
         target.id = "emp_target";
-        target.role = "WORKER";
+        target.role = "MAINT_TECH";
         when(employeeMapper.selectById("emp_target")).thenReturn(target);
 
         ApiResponse<Map<String, Object>> resp = controller.assignRoles("emp_target",
@@ -56,7 +56,7 @@ class UserControllerAuditTest {
         assertEquals("emp_admin", entry.actorId);
         assertTrue(entry.action.contains("ASSIGN_ROLES"), "action 应标识角色变更: " + entry.action);
         assertEquals("emp_target", entry.target);
-        assertTrue(entry.beforeSnap.contains("WORKER"));
+        assertTrue(entry.beforeSnap.contains("MAINT_TECH"));
         assertTrue(entry.afterSnap.contains("MAINT_SUP"));
         assertFalse(String.valueOf(entry.beforeSnap + entry.afterSnap).toLowerCase().contains("password"));
     }

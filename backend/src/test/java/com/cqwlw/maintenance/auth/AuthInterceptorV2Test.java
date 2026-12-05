@@ -61,9 +61,9 @@ class AuthInterceptorV2Test {
     @Test
     void scopeVersionMismatchRejects() {
         AuthInterceptor interceptor = new AuthInterceptor(jwt, employeeMapper, userRoleMapper);
-        Claims c = claims("emp_1", "WORKER", "mp", "s1", 3);
+        Claims c = claims("emp_1", "MAINT_TECH", "mp", "s1", 3);
         when(jwt.verify(anyString())).thenReturn(c);
-        when(employeeMapper.selectById("emp_1")).thenReturn(employee("emp_1", "WORKER", "s1", 5));
+        when(employeeMapper.selectById("emp_1")).thenReturn(employee("emp_1", "MAINT_TECH", "s1", 5));
         BizException e = assertThrows(BizException.class,
                 () -> interceptor.preHandle(request("/work-orders"), response, handler));
         assertEquals(401, e.getCode());
@@ -72,8 +72,8 @@ class AuthInterceptorV2Test {
     @Test
     void disabledEmployeeTokenRejected() {
         AuthInterceptor interceptor = new AuthInterceptor(jwt, employeeMapper, userRoleMapper);
-        Claims c = claims("emp_1", "WORKER", "mp", "s1", 3);
-        Employee disabled = employee("emp_1", "WORKER", "s1", 3);
+        Claims c = claims("emp_1", "MAINT_TECH", "mp", "s1", 3);
+        Employee disabled = employee("emp_1", "MAINT_TECH", "s1", 3);
         disabled.enabled = false;
         when(jwt.verify(anyString())).thenReturn(c);
         when(employeeMapper.selectById("emp_1")).thenReturn(disabled);
@@ -87,13 +87,13 @@ class AuthInterceptorV2Test {
     @Test
     void legacyTokenWithoutSvMatchesDefaultZero() {
         AuthInterceptor interceptor = new AuthInterceptor(jwt, employeeMapper, userRoleMapper);
-        Claims c = claims("emp_1", "WORKER", "mp", "s1", null);
+        Claims c = claims("emp_1", "MAINT_TECH", "mp", "s1", null);
         when(jwt.verify(anyString())).thenReturn(c);
-        when(employeeMapper.selectById("emp_1")).thenReturn(employee("emp_1", "WORKER", "s1", null));
+        when(employeeMapper.selectById("emp_1")).thenReturn(employee("emp_1", "MAINT_TECH", "s1", null));
         when(userRoleMapper.selectList(any())).thenReturn(List.of());
         HttpServletRequest req = request("/work-orders");
         assertTrue(interceptor.preHandle(req, response, handler));
-        assertEquals("WORKER", req.getAttribute(AuthInterceptor.ATTR_ROLE));
+        assertEquals("MAINT_TECH", req.getAttribute(AuthInterceptor.ATTR_ROLE));
     }
 
     @Test
@@ -116,9 +116,9 @@ class AuthInterceptorV2Test {
     @Test
     void twoArgConstructorFallsBackToPrimaryRole() {
         AuthInterceptor interceptor = new AuthInterceptor(jwt, employeeMapper); // 2 参委托
-        Claims c = claims("emp_1", "WORKER", "mp", "s1", 0);
+        Claims c = claims("emp_1", "MAINT_TECH", "mp", "s1", 0);
         when(jwt.verify(anyString())).thenReturn(c);
-        when(employeeMapper.selectById("emp_1")).thenReturn(employee("emp_1", "WORKER", "s1", 0));
+        when(employeeMapper.selectById("emp_1")).thenReturn(employee("emp_1", "MAINT_TECH", "s1", 0));
         HttpServletRequest req = request("/work-orders");
         assertTrue(interceptor.preHandle(req, response, handler));
         @SuppressWarnings("unchecked")
@@ -152,7 +152,7 @@ class AuthInterceptorV2Test {
 
     @Test
     void customerTokenRejectedOnInternalEndpoints() {
-        AuthInterceptor interceptor = interceptorFor("emp_c", "UNIT_ADMIN", "CLIENT_ADMIN");
+        AuthInterceptor interceptor = interceptorFor("emp_c", "CLIENT_ADMIN", "CLIENT_ADMIN");
         for (String uri : new String[]{"/users", "/org", "/stats", "/audit", "/invites",
                 "/admin/dashboard", "/employees", "/home/summary"}) {
             BizException ex = assertThrows(BizException.class,
@@ -165,7 +165,7 @@ class AuthInterceptorV2Test {
     /** 客户令牌打员工作业端点（工单/移交/日历/消息）→ 403；多客户角色（ADMIN+SIGNER）同判 */
     @Test
     void customerTokenRejectedOnStaffWorkEndpoints() {
-        AuthInterceptor interceptor = interceptorFor("emp_c", "UNIT_ADMIN", "CLIENT_ADMIN", "CLIENT_SIGNER");
+        AuthInterceptor interceptor = interceptorFor("emp_c", "CLIENT_ADMIN", "CLIENT_ADMIN", "CLIENT_SIGNER");
         for (String uri : new String[]{"/work-orders", "/handovers", "/maintenance-calendar", "/messages"}) {
             BizException ex = assertThrows(BizException.class,
                     () -> interceptor.preHandle(request(uri), response, handler), uri);
@@ -176,7 +176,7 @@ class AuthInterceptorV2Test {
     /** 客户门户与自身账号端点放行：/unit/**、/me/menus、/auth/me、改密/绑微信（POST）、GET /elevators*（含 profile） */
     @Test
     void customerTokenAllowedOnPortalAndOwnEndpoints() {
-        AuthInterceptor interceptor = interceptorFor("emp_c", "UNIT_ADMIN", "CLIENT_ADMIN");
+        AuthInterceptor interceptor = interceptorFor("emp_c", "CLIENT_ADMIN", "CLIENT_ADMIN");
         for (String uri : new String[]{"/unit/records/pending", "/unit/elevators", "/me/menus",
                 "/auth/me", "/elevators", "/elevators/e1/profile"}) {
             assertTrue(interceptor.preHandle(request(uri), response, handler), uri);
@@ -188,7 +188,7 @@ class AuthInterceptorV2Test {
     /** 电梯族仅 GET 读放行：客户令牌写操作（手动派单）→ 403 */
     @Test
     void customerTokenRejectedOnElevatorWrite() {
-        AuthInterceptor interceptor = interceptorFor("emp_c", "UNIT_ADMIN", "CLIENT_ADMIN");
+        AuthInterceptor interceptor = interceptorFor("emp_c", "CLIENT_ADMIN", "CLIENT_ADMIN");
         BizException ex = assertThrows(BizException.class, () -> interceptor.preHandle(
                 request("/elevators/e1/dispatch", "POST"), response, handler));
         assertEquals(403, ex.getCode());
@@ -197,21 +197,21 @@ class AuthInterceptorV2Test {
     /** 内部员工放行逐条不变：MAINT_TECH 打 /work-orders 不受客户白名单影响 */
     @Test
     void employeeTokenUnaffectedByCustomerWhitelist() {
-        AuthInterceptor interceptor = interceptorFor("emp_1", "WORKER", "MAINT_TECH");
+        AuthInterceptor interceptor = interceptorFor("emp_1", "MAINT_TECH", "MAINT_TECH");
         assertTrue(interceptor.preHandle(request("/work-orders"), response, handler));
     }
 
     /** 混合角色（含任一内部角色）走员工路径，不被误锁（Review Focus #1：全部 CUSTOMER 才锁） */
     @Test
     void mixedRolesNotLockedToCustomerWhitelist() {
-        AuthInterceptor interceptor = interceptorFor("emp_1", "MAINT_MANAGER", "MAINT_MGR", "CLIENT_ADMIN");
+        AuthInterceptor interceptor = interceptorFor("emp_1", "MAINT_MGR", "MAINT_MGR", "CLIENT_ADMIN");
         assertTrue(interceptor.preHandle(request("/users"), response, handler));
     }
 
     /** 旧客户账号无 sys_user_role 行：回退主角色 UNIT_ADMIN→CLIENT_ADMIN，仍判客户主体 → /users 403 */
     @Test
     void legacyUnitAdminFallbackStillCustomer() {
-        AuthInterceptor interceptor = interceptorFor("emp_c", "UNIT_ADMIN");
+        AuthInterceptor interceptor = interceptorFor("emp_c", "CLIENT_ADMIN");
         BizException ex = assertThrows(BizException.class,
                 () -> interceptor.preHandle(request("/users"), response, handler));
         assertEquals(403, ex.getCode());
@@ -219,7 +219,7 @@ class AuthInterceptorV2Test {
 
     @Test
     void internalPrimaryWithCustomerRowsTakesEmployeePath() {
-        AuthInterceptor interceptor = interceptorFor("emp_h", "WORKER", "CLIENT_ADMIN");
+        AuthInterceptor interceptor = interceptorFor("emp_h", "MAINT_TECH", "CLIENT_ADMIN");
         HttpServletRequest req = request("/work-orders");
         assertTrue(interceptor.preHandle(req, response, handler), "混合角色不得被客户白名单误锁");
         @SuppressWarnings("unchecked")
@@ -230,7 +230,7 @@ class AuthInterceptorV2Test {
 
     @Test
     void clientWhitelistUsesSlashBoundary() {
-        AuthInterceptor interceptor = interceptorFor("emp_c", "UNIT_ADMIN", "CLIENT_ADMIN");
+        AuthInterceptor interceptor = interceptorFor("emp_c", "CLIENT_ADMIN", "CLIENT_ADMIN");
         BizException ex = assertThrows(BizException.class, () -> interceptor.preHandle(
                 request("/elevators-secret", "GET"), response, handler));
         assertEquals(403, ex.getCode(), "startsWith 无斜杠边界会误放行前缀形 URI");

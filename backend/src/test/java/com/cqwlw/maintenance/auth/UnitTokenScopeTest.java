@@ -22,7 +22,7 @@ class UnitTokenScopeTest {
         JwtService jwt = mock(JwtService.class);
         Claims claims = new DefaultClaims(Map.of(
                 "sub", subject,
-                "role", unitToken ? "UNIT_ADMIN" : "WORKER",
+                "role", unitToken ? "UNIT_ADMIN" : "MAINT_TECH",
                 "ut", unitToken ? "1" : "0",
                 "client", "mp",
                 "sid", "s1"));
@@ -55,7 +55,7 @@ class UnitTokenScopeTest {
         MockHttpServletRequest portal = req("/unit/elevators");
         assertTrue(interceptor("uu_1", true).preHandle(portal, null, null));
         assertEquals("uu_1", portal.getAttribute(AuthInterceptor.ATTR_UNIT_ID));
-        assertEquals("UNIT_ADMIN", portal.getAttribute(AuthInterceptor.ATTR_ROLE));
+        assertEquals("CLIENT_ADMIN", portal.getAttribute(AuthInterceptor.ATTR_ROLE));
 
         assertTrue(interceptor("uu_1", true).preHandle(req("/files/upload"), null, null));
     }
@@ -144,7 +144,7 @@ class UnitTokenScopeTest {
         var records = mock(com.cqwlw.maintenance.mapper.MaintainRecordMapper.class);
         var elevators = mock(com.cqwlw.maintenance.mapper.ElevatorMapper.class);
         when(records.selectList(org.mockito.ArgumentMatchers.any())).thenReturn(java.util.List.of());
-        var out = recordService(records, elevators).pendingAs(Map.of(), java.util.Set.of("UNIT_ADMIN"), "uu_1");
+        var out = recordService(records, elevators).pendingAs(Map.of(), java.util.Set.of("CLIENT_ADMIN"), "uu_1");
         assertEquals(0, ((java.util.List<?>) out.get("list")).size());
     }
 }

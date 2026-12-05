@@ -171,9 +171,9 @@ class AdminScheduleServiceTest {
     void assignSuccessCreatesManualOrder() {
         stubPlanAndElevator();
         when(employeeMapper.selectById("emp_w")).thenReturn(
-                employee("emp_w", "张伟", "13800000001", "WORKER", "990001", "2027-11-05"));
+                employee("emp_w", "张伟", "13800000001", "MAINT_TECH", "990001", "2027-11-05"));
         when(employeeMapper.selectById("emp_a")).thenReturn(
-                employee("emp_a", "李强", "13800000004", "WORKER", "990003", "2028-02-13"));
+                employee("emp_a", "李强", "13800000004", "MAINT_TECH", "990003", "2028-02-13"));
 
         Map<String, Object> out = service.assign("pl_1", "emp_w", "emp_a",
                 TimeUtil.date(TimeUtil.now().plusDays(3)));
@@ -199,7 +199,7 @@ class AdminScheduleServiceTest {
     void assignRejectsMissingAssistantWithoutAnyWrite() {
         stubPlanAndElevator();
         when(employeeMapper.selectById("emp_w")).thenReturn(
-                employee("emp_w", "张伟", "13800000001", "WORKER", "990001", "2027-11-05"));
+                employee("emp_w", "张伟", "13800000001", "MAINT_TECH", "990001", "2027-11-05"));
 
         BizException e = assertThrows(BizException.class,
                 () -> service.assign("pl_1", "emp_w", "", ""));
@@ -213,7 +213,7 @@ class AdminScheduleServiceTest {
     void assignRejectsMissingPlatformId1004() {
         stubPlanAndElevator();
         when(employeeMapper.selectById("emp_w")).thenReturn(
-                employee("emp_w", "张伟", "13800000001", "WORKER", "", "2027-11-05"));
+                employee("emp_w", "张伟", "13800000001", "MAINT_TECH", "", "2027-11-05"));
         BizException e = assertThrows(BizException.class,
                 () -> service.assign("pl_1", "emp_w", "", ""));
         assertEquals(1004, e.getCode());
@@ -223,7 +223,7 @@ class AdminScheduleServiceTest {
     void assignRejectsExpiredCertificate1007() {
         stubPlanAndElevator();
         when(employeeMapper.selectById("emp_w")).thenReturn(
-                employee("emp_w", "张伟", "13800000001", "WORKER", "990001", "2020-01-01"));
+                employee("emp_w", "张伟", "13800000001", "MAINT_TECH", "990001", "2020-01-01"));
         assertEquals(1007, assertThrows(BizException.class,
                 () -> service.assign("pl_1", "emp_w", "", "")).getCode());
     }
@@ -232,7 +232,7 @@ class AdminScheduleServiceTest {
     void assignRejectsWhenElevatorBusy1007() {
         stubPlanAndElevator();
         when(employeeMapper.selectById("emp_w")).thenReturn(
-                employee("emp_w", "张伟", "13800000001", "WORKER", "990001", "2027-11-05"));
+                employee("emp_w", "张伟", "13800000001", "MAINT_TECH", "990001", "2027-11-05"));
         when(orderMapper.selectCount(any())).thenReturn(1L);
         assertEquals(1007, assertThrows(BizException.class,
                 () -> service.assign("pl_1", "emp_w", "", "")).getCode());

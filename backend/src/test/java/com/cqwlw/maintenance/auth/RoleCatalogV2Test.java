@@ -12,18 +12,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RoleCatalogV2Test {
 
     @Test
-    void legacyCodesAliasToCanonical() {
-        assertEquals("PLATFORM_ADMIN", RoleCatalog.canonical("ADMIN"));
-        assertEquals("PLATFORM_ADMIN", RoleCatalog.canonical("SYS_ADMIN"));
-        assertEquals("INST_PM", RoleCatalog.canonical("INSTALL_MANAGER"));
-        assertEquals("INST_CLERK", RoleCatalog.canonical("INSTALL_CLERK"));
-        assertEquals("INSTALLER", RoleCatalog.canonical("INSTALL_WORKER"));
-        assertEquals("MAINT_MGR", RoleCatalog.canonical("MAINT_MANAGER"));
-        assertEquals("LEADER", RoleCatalog.canonical("LEADER"));
-        assertEquals("MAINT_TECH", RoleCatalog.canonical("WORKER"));
-        assertEquals("MAINT_TECH", RoleCatalog.canonical("ASSISTANT"));
-        assertEquals("CLIENT_ADMIN", RoleCatalog.canonical("UNIT_ADMIN"));
-        // 新码自映射
+    void oldCodesAreRejected() {
+        assertNull(RoleCatalog.canonical("ADMIN"));
+        assertNull(RoleCatalog.canonical("SYS_ADMIN"));
+        assertNull(RoleCatalog.canonical("INSTALL_MANAGER"));
+        assertNull(RoleCatalog.canonical("INSTALL_CLERK"));
+        assertNull(RoleCatalog.canonical("INSTALL_WORKER"));
+        assertNull(RoleCatalog.canonical("MAINT_MANAGER"));
+        assertNull(RoleCatalog.canonical("WORKER"));
+        assertNull(RoleCatalog.canonical("ASSISTANT"));
+        assertNull(RoleCatalog.canonical("UNIT_ADMIN"));
+        // 规范码自映射
         assertEquals("INST_MGR", RoleCatalog.canonical("INST_MGR"));
         assertEquals("CLIENT_SIGNER", RoleCatalog.canonical("CLIENT_SIGNER"));
         assertNull(RoleCatalog.canonical("HACKER"));
@@ -43,12 +42,11 @@ class RoleCatalogV2Test {
         assertEquals("维保班组长", RoleCatalog.nameOf("LEADER"));
     }
 
-    /** 平台层判定：历史码 ADMIN/SYS_ADMIN 与规范码 PLATFORM_ADMIN 等价 */
     @Test
-    void platformRoleAcceptsLegacyAndCanonicalCodes() {
-        assertTrue(RoleCatalog.isPlatformRole("ADMIN"));
+    void platformRoleAcceptsOnlyCanonicalCode() {
         assertTrue(RoleCatalog.isPlatformRole("PLATFORM_ADMIN"));
-        assertTrue(RoleCatalog.isPlatformRole("SYS_ADMIN"));
+        assertFalse(RoleCatalog.isPlatformRole("ADMIN"));
+        assertFalse(RoleCatalog.isPlatformRole("SYS_ADMIN"));
         assertFalse(RoleCatalog.isPlatformRole("MAINT_TECH"));
         assertFalse(RoleCatalog.isPlatformRole(null));
     }
@@ -86,11 +84,11 @@ class RoleCatalogV2Test {
     }
 
     @Test
-    void legacyCodesUnchangedForCompat() {
-        // RbacMatrixTest.roleCatalogMatchesDesignDoc 锁定：codes() 旧码 11（SYS_ADMIN 已并）
-        assertEquals(11, RoleCatalog.codes().size());
-        assertTrue(RoleCatalog.codes().contains("ADMIN"));
-        assertTrue(RoleCatalog.codes().contains("UNIT_ADMIN"));
+    void codesAreThirteenCanonicalOnly() {
+        assertEquals(13, RoleCatalog.codes().size());
+        assertTrue(RoleCatalog.codes().contains("PLATFORM_ADMIN"));
+        assertTrue(RoleCatalog.codes().contains("CLIENT_ADMIN"));
+        assertFalse(RoleCatalog.codes().contains("ADMIN"));
         assertEquals("维保班组长", RoleCatalog.nameOf("LEADER"));
     }
 
@@ -100,11 +98,11 @@ class RoleCatalogV2Test {
         assertTrue(RoleCatalog.known("MAINT_TECH"));
         assertTrue(RoleCatalog.known("INSTALLER"));
         assertTrue(RoleCatalog.known("PLATFORM_ADMIN"));
-        assertTrue(RoleCatalog.known("WORKER"), "历史码继续可用");
+        assertFalse(RoleCatalog.known("WORKER"), "旧码已退役");
 
         assertTrue(RoleCatalog.assignable("MAINT_TECH"));
         assertTrue(RoleCatalog.assignable("INSTALLER"));
-        assertTrue(RoleCatalog.assignable("WORKER"), "历史码与之等价");
+        assertFalse(RoleCatalog.assignable("WORKER"), "旧码已退役");
 
         // 客户主体不在人员目录建档（走使用单位档案 → 客户账号）
         assertFalse(RoleCatalog.assignable("CLIENT_ADMIN"));

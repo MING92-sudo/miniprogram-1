@@ -168,7 +168,7 @@ class UserLifecycleConcurrencyIntegrationTest {
             statement.setString(3, "1390000" + (id.endsWith("a") ? "0001" : "0002"));
             statement.setString(4, id);
             statement.setString(5, "not-used");
-            statement.setString(6, "WORKER");
+            statement.setString(6, "MAINT_TECH");
             statement.setString(7, "维保员");
             statement.setString(8, platformId);
             statement.setString(9, "reg_1");

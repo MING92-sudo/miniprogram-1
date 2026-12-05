@@ -53,7 +53,7 @@ class WorkOrderListOpenFilterTest {
         Employee admin = new Employee();
         admin.id = EMP_ADMIN;
         admin.name = EMP_ADMIN;
-        admin.role = "ADMIN";
+        admin.role = "PLATFORM_ADMIN";
         when(employeeMapper.selectById(EMP_ADMIN)).thenReturn(admin);
 
         WorkOrder future = order("wo_future", "PENDING");

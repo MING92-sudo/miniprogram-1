@@ -107,7 +107,7 @@ class ElevatorClientProfileTest {
     /** 内部员工 profile：绑定字段不再是归属键——非管理角色按区域匹配键（同区域可读； */
     @Test
     void internalEmployeeRegionPredicate() {
-        Employee tech = employee("e2", "WORKER", "pid_zhang");
+        Employee tech = employee("e2", "MAINT_TECH", "pid_zhang");
         tech.regionId = "rg_1";
         when(employeeMapper.selectById("e2")).thenReturn(tech);
 

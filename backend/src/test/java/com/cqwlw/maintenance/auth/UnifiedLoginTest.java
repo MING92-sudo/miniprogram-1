@@ -58,7 +58,7 @@ class UnifiedLoginTest {
         Employee e = new Employee();
         e.id = "emp_1";
         e.name = "张伟";
-        e.role = "WORKER";
+        e.role = "MAINT_TECH";
         e.account = "13800000001";
         e.passwordHash = enc.encode("123456");
         e.enabled = true;
@@ -189,7 +189,7 @@ class UnifiedLoginTest {
     void legacyCustomerEmployeeRowBypassedToClientAccount() {
         Employee legacy = new Employee();
         legacy.id = "unit_1";
-        legacy.role = "UNIT_ADMIN";
+        legacy.role = "CLIENT_ADMIN";
         legacy.account = "13800000003";
         legacy.passwordHash = enc.encode("123456");
         legacy.enabled = true;

@@ -83,7 +83,7 @@ class AdminArchiveServiceTest {
         Employee worker = new Employee();
         worker.id = "emp_1";
         worker.name = "张伟";
-        worker.role = "WORKER";
+        worker.role = "MAINT_TECH";
         worker.phone = "13800000001";
         when(employeeMapper.selectList(any())).thenReturn(List.of(worker));
         when(employeeMapper.selectCount(any())).thenReturn(0L);
@@ -263,12 +263,12 @@ class AdminArchiveServiceTest {
     @Test
     void createEmployeeValidatesRoleAndAccount() {
         BizException badRole = assertThrows(BizException.class, () -> service.createEmployee(Map.of(
-                "name", "甲", "phone", "13900003333", "role", "UNIT_ADMIN")));
+                "name", "甲", "phone", "13900003333", "role", "CLIENT_ADMIN")));
         assertEquals(422, badRole.getCode());
 
         when(employeeMapper.selectCount(any())).thenReturn(1L);
         BizException dup = assertThrows(BizException.class, () -> service.createEmployee(Map.of(
-                "name", "乙", "phone", "13900004444", "role", "WORKER")));
+                "name", "乙", "phone", "13900004444", "role", "MAINT_TECH")));
         assertEquals(422, dup.getCode());
         assertTrue(dup.getMessage().contains("账号已存在"));
     }
@@ -277,7 +277,7 @@ class AdminArchiveServiceTest {
     void createEmployeeRejectsDuplicatePlatformId() {
         when(employeeMapper.selectCount(any())).thenReturn(0L, 1L);
         BizException e = assertThrows(BizException.class, () -> service.createEmployee(Map.of(
-                "name", "甲", "phone", "13900003333", "role", "WORKER", "platformId", "pid_dup")));
+                "name", "甲", "phone", "13900003333", "role", "MAINT_TECH", "platformId", "pid_dup")));
         assertEquals(422, e.getCode());
         assertTrue(e.getMessage().contains("平台人员ID"));
         verify(employeeMapper, never()).insert(any(Employee.class));
@@ -285,7 +285,7 @@ class AdminArchiveServiceTest {
 
     @Test
     void createEmployeeDefaultsBlankPlatformIdToNullAndAccountToPhone() {
-        service.createEmployee(Map.of("name", "甲", "phone", "13900003333", "role", "WORKER"));
+        service.createEmployee(Map.of("name", "甲", "phone", "13900003333", "role", "MAINT_TECH"));
         ArgumentCaptor<Employee> captor = ArgumentCaptor.forClass(Employee.class);
         verify(employeeMapper).insert(captor.capture());
         assertNull(captor.getValue().platformId);
@@ -294,7 +294,7 @@ class AdminArchiveServiceTest {
 
     @Test
     void createEmployeePreservesCustomAccount() {
-        service.createEmployee(Map.of("name", "甲", "phone", "13900003333", "role", "WORKER",
+        service.createEmployee(Map.of("name", "甲", "phone", "13900003333", "role", "MAINT_TECH",
                 "account", "custom-account"));
         ArgumentCaptor<Employee> captor = ArgumentCaptor.forClass(Employee.class);
         verify(employeeMapper).insert(captor.capture());
@@ -304,7 +304,7 @@ class AdminArchiveServiceTest {
     @Test
     void createEmployeeRejectsInvalidMobile() {
         BizException e = assertThrows(BizException.class, () -> service.createEmployee(Map.of(
-                "name", "甲", "phone", "12345", "role", "WORKER")));
+                "name", "甲", "phone", "12345", "role", "MAINT_TECH")));
         assertEquals(422, e.getCode());
         verify(employeeMapper, never()).insert(any(Employee.class));
     }
@@ -315,7 +315,7 @@ class AdminArchiveServiceTest {
         e.id = "emp_dup";
         e.name = "甲";
         e.phone = "13900003333";
-        e.role = "WORKER";
+        e.role = "MAINT_TECH";
         when(employeeMapper.selectById("emp_dup")).thenReturn(e);
         when(employeeMapper.selectCount(any())).thenReturn(1L);
 
@@ -335,7 +335,7 @@ class AdminArchiveServiceTest {
         e.id = "emp_clear";
         e.name = "甲";
         e.phone = "13900003333";
-        e.role = "WORKER";
+        e.role = "MAINT_TECH";
         e.platformId = "pid_old";
         when(employeeMapper.selectById("emp_clear")).thenReturn(e);
 
@@ -369,7 +369,7 @@ class AdminArchiveServiceTest {
                         new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""), Elevator.class);
         Employee worker = new Employee();
         worker.id = "emp_1";
-        worker.role = "WORKER";
+        worker.role = "MAINT_TECH";
         when(employeeMapper.selectList(any())).thenReturn(List.of(worker));
 
         Elevator el = new Elevator();
@@ -501,7 +501,7 @@ class AdminArchiveServiceTest {
                         new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""), Elevator.class);
         Employee worker = new Employee();
         worker.id = "emp_1";
-        worker.role = "WORKER";
+        worker.role = "MAINT_TECH";
         when(employeeMapper.selectList(any())).thenReturn(List.of(worker));
 
         Elevator el = new Elevator();
@@ -523,7 +523,7 @@ class AdminArchiveServiceTest {
         Employee e = new Employee();
         e.id = "emp_9";
         e.name = "已登记";
-        e.role = "WORKER";
+        e.role = "MAINT_TECH";
         e.platformId = "6901282369105174537";
         e.bindStatus = 0;
         when(employeeMapper.selectById("emp_9")).thenReturn(e);
@@ -1026,7 +1026,7 @@ class AdminArchiveServiceTest {
         Employee e = new Employee();
         e.id = "emp_r1";
         e.name = "张三";
-        e.role = "WORKER";
+        e.role = "MAINT_TECH";
         e.regionId = "reg_1";
         when(employeeMapper.selectById("emp_r1")).thenReturn(e);
 
@@ -1047,7 +1047,7 @@ class AdminArchiveServiceTest {
         when(regionMapper.selectById("reg_1")).thenReturn(r);
 
         service.createEmployee(Map.of(
-                "name", "丙", "phone", "13900005555", "role", "WORKER", "regionId", "reg_1"));
+                "name", "丙", "phone", "13900005555", "role", "MAINT_TECH", "regionId", "reg_1"));
         ArgumentCaptor<Employee> captor = ArgumentCaptor.forClass(Employee.class);
         verify(employeeMapper).insert(captor.capture());
         assertEquals("reg_1", captor.getValue().regionId);
@@ -1062,7 +1062,7 @@ class AdminArchiveServiceTest {
         when(regionMapper.selectById("reg_x")).thenReturn(null);
 
         BizException e = assertThrows(BizException.class, () -> service.createEmployee(Map.of(
-                "name", "丁", "phone", "13900006666", "role", "WORKER", "regionId", "reg_x")));
+                "name", "丁", "phone", "13900006666", "role", "MAINT_TECH", "regionId", "reg_x")));
         assertEquals(422, e.getCode());
         assertTrue(e.getMessage().contains("区域不存在"), e.getMessage());
         verify(employeeMapper, never()).insert(any(Employee.class));
@@ -1078,7 +1078,7 @@ class AdminArchiveServiceTest {
         Employee e = new Employee();
         e.id = "emp_r2";
         e.name = "王五";
-        e.role = "WORKER";
+        e.role = "MAINT_TECH";
         e.phone = "13900007777";
         e.regionId = "reg_1";
         when(employeeMapper.selectById("emp_r2")).thenReturn(e);
@@ -1097,7 +1097,7 @@ class AdminArchiveServiceTest {
         Employee e = new Employee();
         e.id = "emp_t1";
         e.name = "赵六";
-        e.role = "WORKER";
+        e.role = "MAINT_TECH";
         e.phone = "13900001111";
         e.groupName = "维保一班";
         when(employeeMapper.selectById("emp_t1")).thenReturn(e);
@@ -1136,7 +1136,7 @@ class AdminArchiveServiceTest {
         Employee e = new Employee();
         e.id = "emp_t2";
         e.name = "钱七";
-        e.role = "WORKER";
+        e.role = "MAINT_TECH";
         e.phone = "13900002222";
         e.groupName = "维保一班";
         when(employeeMapper.selectById("emp_t2")).thenReturn(e);
@@ -1159,7 +1159,7 @@ class AdminArchiveServiceTest {
         Employee e = new Employee();
         e.id = "emp_t3";
         e.name = "孙八";
-        e.role = "WORKER";
+        e.role = "MAINT_TECH";
         e.phone = "13900003333";
         e.groupName = "维保一班";
         when(employeeMapper.selectById("emp_t3")).thenReturn(e);
@@ -1184,7 +1184,7 @@ class AdminArchiveServiceTest {
         AdminArchiveService proxy = transactionalProxy(transactionManager);
 
         assertThrows(IllegalStateException.class, () -> proxy.createEmployee(Map.of(
-                "name", "事务测试", "phone", "13900008801", "role", "WORKER")));
+                "name", "事务测试", "phone", "13900008801", "role", "MAINT_TECH")));
 
         verify(employeeMapper).insert(any(Employee.class));
         verifyRollback(transactionManager);
@@ -1343,7 +1343,7 @@ class AdminArchiveServiceTest {
         employee.id = id;
         employee.name = "事务测试";
         employee.phone = phone;
-        employee.role = "WORKER";
+        employee.role = "MAINT_TECH";
         return employee;
     }
 

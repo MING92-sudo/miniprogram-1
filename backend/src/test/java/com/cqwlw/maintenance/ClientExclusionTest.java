@@ -103,9 +103,9 @@ class ClientExclusionTest {
         SysUserRoleMapper userRoles = mock(SysUserRoleMapper.class);
         Employee tech = emp("emp_1", "张伟", "MAINT_TECH");        // 内部 → 保留
         Employee client = emp("emp_zw", "王芳", "CLIENT_ADMIN");    // 客户 → 排除
-        Employee legacy = emp("emp_u", "旧门户", "UNIT_ADMIN");     // 旧码 ALIAS 归一 CUSTOMER → 排除
+        Employee legacy = emp("emp_u", "旧门户", "CLIENT_ADMIN");     // 旧码 ALIAS 归一 CUSTOMER → 排除
         Employee onlyRoles = emp("emp_n", "多角色客户", null);       // 主角色缺失、多角色集全客户 → 排除
-        Employee mixed = emp("emp_m", "兼任", "WORKER");            // 角色集含内部（WORKER→EMPLOYEE）→ 保留（规则锁定，R7 正常不产生此数据）
+        Employee mixed = emp("emp_m", "兼任", "MAINT_TECH");            // 角色集含内部（WORKER→EMPLOYEE）→ 保留（规则锁定，R7 正常不产生此数据）
         when(employees.selectList(any())).thenReturn(List.of(tech, client, legacy, onlyRoles, mixed));
         when(userRoles.selectList(any())).thenReturn(List.of(
                 ur("emp_zw", "CLIENT_ADMIN", "uu_1"),
@@ -129,7 +129,7 @@ class ClientExclusionTest {
         SysUserRoleMapper userRoles = mock(SysUserRoleMapper.class);
         Employee tech = emp("emp_1", "张伟", "MAINT_TECH");
         Employee client = emp("emp_zw", "王芳", "CLIENT_ADMIN");
-        Employee legacy = emp("emp_u", "旧门户", "UNIT_ADMIN");
+        Employee legacy = emp("emp_u", "旧门户", "CLIENT_ADMIN");
         when(employees.selectList(any())).thenReturn(List.of(tech, client, legacy));
         when(userRoles.selectList(any())).thenReturn(
                 List.of(ur("emp_1", "MAINT_TECH", null)),
@@ -137,7 +137,7 @@ class ClientExclusionTest {
                 List.of());
         UserController controller = new UserController(employees, userRoles);
         HttpServletRequest req = mock(HttpServletRequest.class);
-        when(req.getAttribute(AuthInterceptor.ATTR_ROLES)).thenReturn(Set.of("SYS_ADMIN"));
+        when(req.getAttribute(AuthInterceptor.ATTR_ROLES)).thenReturn(Set.of("PLATFORM_ADMIN"));
 
         List<Map<String, Object>> out = controller.list(req).getData();
 

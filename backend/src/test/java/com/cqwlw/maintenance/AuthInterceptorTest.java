@@ -47,7 +47,7 @@ class AuthInterceptorTest {
         when(claims.getSubject()).thenReturn(EMP);
         when(claims.get("client", String.class)).thenReturn("mp");
         when(claims.get("sid", String.class)).thenReturn("sid_1");
-        when(claims.get("role")).thenReturn("SYS_ADMIN");
+        when(claims.get("role")).thenReturn("PLATFORM_ADMIN");
     }
 
     @Test
@@ -60,16 +60,16 @@ class AuthInterceptorTest {
 
     @Test
     void roleComesFromDatabaseNotClaims() {
-        when(employeeMapper.selectById(EMP)).thenReturn(user("WORKER", "sid_1", "sid_1"));
+        when(employeeMapper.selectById(EMP)).thenReturn(user("MAINT_TECH", "sid_1", "sid_1"));
         assertTrue(interceptor.preHandle(request, response, new Object()));
         ArgumentCaptor<Object> role = ArgumentCaptor.forClass(Object.class);
         verify(request).setAttribute(org.mockito.ArgumentMatchers.eq(AuthInterceptor.ATTR_ROLE), role.capture());
-        assertEquals("WORKER", role.getValue());
+        assertEquals("MAINT_TECH", role.getValue());
     }
 
     @Test
     void sessionMismatchReturns401() {
-        when(employeeMapper.selectById(EMP)).thenReturn(user("WORKER", "sid_other", "sid_other"));
+        when(employeeMapper.selectById(EMP)).thenReturn(user("MAINT_TECH", "sid_other", "sid_other"));
         assertThrows(BizException.class, () -> interceptor.preHandle(request, response, new Object()));
     }
 }

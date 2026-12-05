@@ -83,12 +83,12 @@ class WorkOrderWriteScopeTest {
                 .thenReturn(order(FOREIGN_ORDER, PID_ZHANG, "PROCESSING", TimeUtil.now().minusHours(2)));
         when(orderMapper.selectById(GROUP_ORDER)).thenReturn(order(GROUP_ORDER, PID_ZHANG, "PENDING", null));
         when(orderMapper.selectById(OWN_ORDER)).thenReturn(order(OWN_ORDER, PID_LI, "PENDING", null));
-        when(employeeMapper.selectById(EMP_LI)).thenReturn(employee(EMP_LI, "李强", "WORKER", PID_LI));
+        when(employeeMapper.selectById(EMP_LI)).thenReturn(employee(EMP_LI, "李强", "MAINT_TECH", PID_LI));
         when(employeeMapper.selectById(EMP_CHEN)).thenReturn(employee(EMP_CHEN, "陈刚", "LEADER", "pid_chen"));
         // 组长按班组展开：本组 = 张伟 + 李强（EmployeeScopeService.sameGroup 走 selectList）
         when(employeeMapper.selectList(any())).thenReturn(List.of(
-                employee("emp_zhang", "张伟", "WORKER", PID_ZHANG),
-                employee(EMP_LI, "李强", "WORKER", PID_LI)));
+                employee("emp_zhang", "张伟", "MAINT_TECH", PID_ZHANG),
+                employee(EMP_LI, "李强", "MAINT_TECH", PID_LI)));
     }
 
     @Test

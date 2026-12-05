@@ -84,7 +84,7 @@ class WorkOrderClaimTest {
         Employee e = new Employee();
         e.id = id;
         e.name = name;
-        e.role = "WORKER";
+        e.role = "MAINT_TECH";
         e.platformId = platformId;
         e.regionId = "rg_yubei";
         when(employeeMapper.selectById(id)).thenReturn(e);
@@ -139,7 +139,7 @@ class WorkOrderClaimTest {
         Employee admin = new Employee();
         admin.id = "emp_admin";
         admin.name = "管理员";
-        admin.role = "ADMIN";
+        admin.role = "PLATFORM_ADMIN";
         when(employeeMapper.selectById("emp_admin")).thenReturn(admin);
         when(orderMapper.selectById(ORDER)).thenReturn(order);
 

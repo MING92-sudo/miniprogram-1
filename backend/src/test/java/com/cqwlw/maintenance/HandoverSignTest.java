@@ -57,11 +57,11 @@ class HandoverSignTest {
         when(employeeMapper.selectById("emp_sup")).thenReturn(employee("emp_sup", "王主管", "MAINT_SUP"));
         when(employeeMapper.selectById("emp_mm")).thenReturn(employee("emp_mm", "赵经理", "MAINT_MGR"));
         when(employeeMapper.selectById("emp_leader")).thenReturn(employee("emp_leader", "钱班长", "LEADER"));
-        when(employeeMapper.selectById("emp_worker")).thenReturn(employee("emp_worker", "李工", "WORKER"));
+        when(employeeMapper.selectById("emp_worker")).thenReturn(employee("emp_worker", "李工", "MAINT_TECH"));
         when(employeeMapper.selectById("emp_inst_mgr")).thenReturn(employee("emp_inst_mgr", "孙经理", "INST_MGR"));
         when(employeeMapper.selectById("emp_installer")).thenReturn(employee("emp_installer", "赵安装", "INSTALLER"));
         when(employeeMapper.selectById("emp_platform")).thenReturn(employee("emp_platform", "平台管理员", "PLATFORM_ADMIN"));
-        when(employeeMapper.selectById("emp_admin")).thenReturn(employee("emp_admin", "旧管理员", "ADMIN"));
+        when(employeeMapper.selectById("emp_admin")).thenReturn(employee("emp_admin", "旧管理员", "PLATFORM_ADMIN"));
     }
 
     /** 节点通过 = 签字：actor_id/actor_name 取登录人，落 handover_sign */

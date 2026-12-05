@@ -121,7 +121,7 @@ class AdminArchiveTransactionIntegrationTest {
                 sqlSession.getMapper(ElevatorMapper.class)));
 
         assertThrows(IllegalStateException.class, () -> service.createEmployee(Map.of(
-                "name", "事务集成", "phone", "13900009101", "role", "WORKER")));
+                "name", "事务集成", "phone", "13900009101", "role", "MAINT_TECH")));
 
         assertEquals(0L, count("SELECT COUNT(*) FROM sys_employee WHERE phone = ?", "13900009101"));
     }
@@ -130,10 +130,10 @@ class AdminArchiveTransactionIntegrationTest {
     void updateEmployeeRoleFailureRestoresEmployeeAndRoleRows() throws Exception {
         execute("INSERT INTO sys_employee (id, name, phone, account, password_hash, role, role_text) "
                         + "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                "emp_it_update", "原员工", "13900009102", "emp_it_update", "not-used", "WORKER", "维保员");
+                "emp_it_update", "原员工", "13900009102", "emp_it_update", "not-used", "MAINT_TECH", "维保员");
         execute("INSERT INTO sys_user_role (id, user_id, user_type, role_code, created_at) "
                         + "VALUES (?, ?, ?, ?, ?)",
-                "ur_it_update", "emp_it_update", "EMPLOYEE", "WORKER", testTime());
+                "ur_it_update", "emp_it_update", "EMPLOYEE", "MAINT_TECH", testTime());
         AdminArchiveService service = transactionalService(service(
                 failingMapper(SysUserRoleMapper.class, "insert", 1),
                 sqlSession.getMapper(ClientAccountMapper.class),
@@ -143,8 +143,8 @@ class AdminArchiveTransactionIntegrationTest {
         assertThrows(IllegalStateException.class, () -> service.updateEmployee(
                 "emp_it_update", Map.of("role", "MAINT_SUP"), "emp_admin"));
 
-        assertEquals("WORKER", scalar("SELECT role FROM sys_employee WHERE id = ?", "emp_it_update"));
-        assertEquals("WORKER", scalar("SELECT role_code FROM sys_user_role WHERE user_id = ?",
+        assertEquals("MAINT_TECH", scalar("SELECT role FROM sys_employee WHERE id = ?", "emp_it_update"));
+        assertEquals("MAINT_TECH", scalar("SELECT role_code FROM sys_user_role WHERE user_id = ?",
                 "emp_it_update"));
     }
 

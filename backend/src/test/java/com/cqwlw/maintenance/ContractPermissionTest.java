@@ -53,10 +53,10 @@ class ContractPermissionTest {
     @Test
     void installManagerCanReadButNotWrite() throws Exception {
         when(contractService.listView()).thenReturn(new ArrayList<>(List.of(row("100"))));
-        allow("GET", "INSTALL_MANAGER", "list", HttpServletRequest.class);
-        assertEquals(1, controller.list(request("GET", "INSTALL_MANAGER")).getData().size());
+        allow("GET", "INST_PM", "list", HttpServletRequest.class);
+        assertEquals(1, controller.list(request("GET", "INST_PM")).getData().size());
 
-        deny("POST", "INSTALL_MANAGER", "create", Map.class, HttpServletRequest.class);
+        deny("POST", "INST_PM", "create", Map.class, HttpServletRequest.class);
     }
 
     /** 维保商务可建合同 */
@@ -70,8 +70,8 @@ class ContractPermissionTest {
 
     @Test
     void workerAndUnitAdminCannotRead() throws Exception {
-        deny("GET", "WORKER", "list", HttpServletRequest.class);
-        deny("GET", "UNIT_ADMIN", "list", HttpServletRequest.class);
+        deny("GET", "MAINT_TECH", "list", HttpServletRequest.class);
+        deny("GET", "CLIENT_ADMIN", "list", HttpServletRequest.class);
     }
 
     @Test
@@ -114,8 +114,8 @@ class ContractPermissionTest {
     @Test
     void adminSeesFullAmount() throws Exception {
         when(contractService.listView()).thenReturn(new ArrayList<>(List.of(row("100"))));
-        allow("GET", "ADMIN", "list", HttpServletRequest.class);
-        Map<String, Object> out = controller.list(request("GET", "ADMIN")).getData().get(0);
+        allow("GET", "PLATFORM_ADMIN", "list", HttpServletRequest.class);
+        Map<String, Object> out = controller.list(request("GET", "PLATFORM_ADMIN")).getData().get(0);
         assertEquals(0, new BigDecimal("100").compareTo((BigDecimal) out.get("amount")));
     }
 

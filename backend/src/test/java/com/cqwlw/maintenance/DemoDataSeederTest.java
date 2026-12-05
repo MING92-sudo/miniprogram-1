@@ -207,7 +207,7 @@ class DemoDataSeederTest {
         // 不升任张伟 emp_1（张伟仍 WORKER）
         Employee zhangWei = employees.getAllValues().stream()
                 .filter(e -> "emp_1".equals(e.id)).findFirst().orElse(null);
-        assertTrue(zhangWei != null && "WORKER".equals(zhangWei.role), "张伟 emp_1 不得升任");
+        assertTrue(zhangWei != null && "MAINT_TECH".equals(zhangWei.role), "张伟 emp_1 不得升任");
     }
 
     @Test
@@ -252,7 +252,7 @@ class DemoDataSeederTest {
         verify(employeeMapper, atLeastOnce()).insert(employees.capture());
         List<Employee> customers = employees.getAllValues().stream()
                 .filter(e -> e.role != null
-                        && (e.role.startsWith("CLIENT") || "UNIT_ADMIN".equals(e.role)))
+                        && (e.role.startsWith("CLIENT") || "CLIENT_ADMIN".equals(e.role)))
                 .collect(Collectors.toList());
         assertTrue(customers.isEmpty(),
                 "客户主体不得播种到员工表（会与 client_account 形成两套登录身份）：" + customers);

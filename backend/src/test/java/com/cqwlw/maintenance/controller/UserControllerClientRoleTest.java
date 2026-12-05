@@ -36,7 +36,7 @@ class UserControllerClientRoleTest {
 
     private HttpServletRequest sysAdmin() {
         HttpServletRequest req = mock(HttpServletRequest.class);
-        when(req.getAttribute(AuthInterceptor.ATTR_ROLES)).thenReturn(Set.of("SYS_ADMIN"));
+        when(req.getAttribute(AuthInterceptor.ATTR_ROLES)).thenReturn(Set.of("PLATFORM_ADMIN"));
         return req;
     }
 

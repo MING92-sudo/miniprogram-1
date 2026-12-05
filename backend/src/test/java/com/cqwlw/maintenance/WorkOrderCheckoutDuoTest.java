@@ -101,7 +101,7 @@ class WorkOrderCheckoutDuoTest {
         Employee li = new Employee();
         li.id = EMP_LI;
         li.name = "李强";
-        li.role = "WORKER";
+        li.role = "MAINT_TECH";
         li.platformId = PID_LI;
         li.phone = "13800000000";
         li.signatureFileId = "sig_li";
@@ -109,7 +109,7 @@ class WorkOrderCheckoutDuoTest {
         Employee wang = new Employee();
         wang.id = "emp_wang";
         wang.name = "王五";
-        wang.role = "WORKER";
+        wang.role = "MAINT_TECH";
         wang.platformId = PID_WANG;
         wang.phone = "13800000001";
         wang.signatureFileId = "sig_wang";

@@ -102,7 +102,7 @@ class AdminServiceTest {
         Employee synced = new Employee();
         synced.id = "emp_1";
         synced.name = "张伟";
-        synced.role = com.cqwlw.maintenance.auth.AdminRoles.WORKER;
+        synced.role = com.cqwlw.maintenance.auth.RoleCatalog.MAINT_TECH;
         synced.syncStatus = "SYNCED";
         Employee pending = new Employee();
         pending.id = "emp_2";
@@ -113,7 +113,7 @@ class AdminServiceTest {
         Employee sysAdmin = new Employee();
         sysAdmin.id = "emp_3";
         sysAdmin.name = "系统管理员";
-        sysAdmin.role = "SYS_ADMIN";
+        sysAdmin.role = "PLATFORM_ADMIN";
         sysAdmin.syncStatus = "NOT_SYNCED";
         when(employeeMapper.selectList(any())).thenReturn(List.of(synced, pending, sysAdmin));
 
@@ -149,10 +149,10 @@ class AdminServiceTest {
 
     @Test
     void syncStatusCountsOnlyMaintenanceWorkersPendingSync() {
-        Employee synced = employee("emp_1", "张伟", com.cqwlw.maintenance.auth.AdminRoles.WORKER, "SYNCED");
-        Employee admin = employee("emp_2", "系统管理员", "SYS_ADMIN", "NOT_SYNCED");
+        Employee synced = employee("emp_1", "张伟", com.cqwlw.maintenance.auth.RoleCatalog.MAINT_TECH, "SYNCED");
+        Employee admin = employee("emp_2", "系统管理员", "PLATFORM_ADMIN", "NOT_SYNCED");
         Employee platformAdmin = employee("emp_3", "平台管理员", "PLATFORM_ADMIN", null);
-        Employee pending = employee("emp_4", "赵芳", com.cqwlw.maintenance.auth.AdminRoles.WORKER, "NOT_SYNCED");
+        Employee pending = employee("emp_4", "赵芳", com.cqwlw.maintenance.auth.RoleCatalog.MAINT_TECH, "NOT_SYNCED");
         pending.certificate = ""; // 无证书号仍计入：无法回填平台ID
         Employee pendingLeader = employee("emp_5", "王刚", com.cqwlw.maintenance.auth.AdminRoles.LEADER, "NOT_FOUND");
         when(employeeMapper.selectList(any())).thenReturn(List.of(synced, admin, platformAdmin, pending, pendingLeader));

@@ -48,7 +48,7 @@ class WechatBindLoginTest {
         Employee e = new Employee();
         e.id = "emp_1";
         e.account = "13800000001";
-        e.role = "WORKER";
+        e.role = "MAINT_TECH";
         e.enabled = true;
         return e;
     }
@@ -96,7 +96,7 @@ class WechatBindLoginTest {
         Map<String, Object> data = controller().wxLogin(Map.of("code", "code_ok")).getData();
 
         assertEquals("mp-token", data.get("token"));
-        assertEquals("WORKER", data.get("role"));
+        assertEquals("MAINT_TECH", data.get("role"));
         assertEquals("/pages/maint/home/index", data.get("home"));
         assertTrue(((java.util.List<?>) data.get("roles")).contains("MAINT_TECH"));
     }

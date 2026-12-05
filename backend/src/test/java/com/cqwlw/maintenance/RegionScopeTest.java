@@ -41,8 +41,8 @@ class RegionScopeTest {
     /** 维保人员：只看到本区域电梯（同区同事名下的也算），看不到外区域 */
     @Test
     void workerSeesOnlyOwnRegionElevators() {
-        Employee me = emp("emp_a", "WORKER", "r1", "g1", "wp_a");
-        Employee peer = emp("emp_b", "WORKER", "r1", "g2", "wp_b");
+        Employee me = emp("emp_a", "MAINT_TECH", "r1", "g1", "wp_a");
+        Employee peer = emp("emp_b", "MAINT_TECH", "r1", "g2", "wp_b");
         EmployeeScopeService svc = service(List.of(me, peer), List.of());
 
         Set<String> ids = svc.visibleReadPlatformIds(me);
@@ -54,8 +54,8 @@ class RegionScopeTest {
     @Test
     void leaderSeesRegionPlusGroup() {
         Employee leader = emp("emp_l", "LEADER", "r1", "g1", "wp_l");
-        Employee regionPeer = emp("emp_r", "WORKER", "r1", "g9", "wp_r");
-        Employee groupPeer = emp("emp_g", "WORKER", "r2", "g1", "wp_g");
+        Employee regionPeer = emp("emp_r", "MAINT_TECH", "r1", "g9", "wp_r");
+        Employee groupPeer = emp("emp_g", "MAINT_TECH", "r2", "g1", "wp_g");
         EmployeeScopeService svc = service(List.of(leader, regionPeer), List.of(leader, groupPeer));
 
         assertEquals(Set.of("wp_l", "wp_r", "wp_g"), svc.visibleReadPlatformIds(leader));
@@ -64,7 +64,7 @@ class RegionScopeTest {
     /** 未分区（region_id 为空 = 存量数据）：一律按原口径，只看本人 */
     @Test
     void unassignedRegionFallsBackToSelf() {
-        Employee me = emp("emp_a", "WORKER", null, "g1", "wp_a");
+        Employee me = emp("emp_a", "MAINT_TECH", null, "g1", "wp_a");
         EmployeeScopeService svc = service(List.of(), List.of());
         assertEquals(Set.of("wp_a"), svc.visibleReadPlatformIds(me));
     }
@@ -73,7 +73,7 @@ class RegionScopeTest {
     @Test
     void nonFieldRolesSeeNothing() {
         Employee biz = emp("emp_b", "MAINT_BIZ", "r1", null, "wp_b");
-        Employee install = emp("emp_i", "INSTALL_CLERK", "r1", null, "wp_i");
+        Employee install = emp("emp_i", "INST_CLERK", "r1", null, "wp_i");
         EmployeeScopeService svc = service(List.of(), List.of());
         assertEquals(Set.of(), svc.visibleReadPlatformIds(biz));
         assertEquals(Set.of(), svc.visibleReadPlatformIds(install));
@@ -83,15 +83,15 @@ class RegionScopeTest {
     @Test
     void managersAreUnrestricted() {
         EmployeeScopeService svc = service(List.of(), List.of());
-        assertNull(svc.visibleReadPlatformIds(emp("a", "ADMIN", null, null, "wp_a")));
-        assertNull(svc.visibleReadPlatformIds(emp("m", "MAINT_MANAGER", "r1", null, "wp_m")));
+        assertNull(svc.visibleReadPlatformIds(emp("a", "PLATFORM_ADMIN", null, null, "wp_a")));
+        assertNull(svc.visibleReadPlatformIds(emp("m", "MAINT_MGR", "r1", null, "wp_m")));
         assertNull(svc.visibleReadPlatformIds(emp("q", "MAINT_QUALITY", "r1", null, "wp_q")));
     }
 
     @Test
     void writeScopeStaysStrictEvenInSameRegion() {
-        Employee me = emp("emp_a", "WORKER", "r1", "g1", "wp_a");
-        Employee peer = emp("emp_b", "WORKER", "r1", "g1", "wp_b");
+        Employee me = emp("emp_a", "MAINT_TECH", "r1", "g1", "wp_a");
+        Employee peer = emp("emp_b", "MAINT_TECH", "r1", "g1", "wp_b");
         EmployeeMapper mapper = mock(EmployeeMapper.class);
         when(mapper.selectList(any())).thenReturn(List.of(me, peer));
         EmployeeScopeService svc = new EmployeeScopeService(mapper);
@@ -104,7 +104,7 @@ class RegionScopeTest {
     @Test
     void leaderHasTeamReadButNoWriteScope() {
         Employee leader = emp("emp_l", "LEADER", null, "g1", "wp_l");
-        Employee member = emp("emp_m", "WORKER", null, "g1", "wp_m");
+        Employee member = emp("emp_m", "MAINT_TECH", null, "g1", "wp_m");
         EmployeeMapper mapper = mock(EmployeeMapper.class);
         when(mapper.selectList(any())).thenReturn(List.of(leader, member));
         EmployeeScopeService svc = new EmployeeScopeService(mapper);

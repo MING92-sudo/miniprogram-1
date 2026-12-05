@@ -24,7 +24,7 @@ class GlobalExceptionHandlerAuditTest {
         when(req.getMethod()).thenReturn("POST");
         when(req.getRequestURI()).thenReturn("/admin/employees");
         when(req.getAttribute(AuthInterceptor.ATTR_EMP_ID)).thenReturn("emp_1");
-        when(req.getAttribute(AuthInterceptor.ATTR_ROLE)).thenReturn("WORKER");
+        when(req.getAttribute(AuthInterceptor.ATTR_ROLE)).thenReturn("MAINT_TECH");
         when(req.getRemoteAddr()).thenReturn("127.0.0.1");
         return req;
     }

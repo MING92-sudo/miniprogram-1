@@ -18,7 +18,7 @@ class JwtServiceSvTest {
     @Test
     void issueCarriesScopeVersion() {
         JwtService jwt = service();
-        String token = jwt.issue("emp_1", "WORKER", null, "mp", "sess_1", 7);
+        String token = jwt.issue("emp_1", "MAINT_TECH", null, "mp", "sess_1", 7);
         Claims claims = jwt.verify(token);
         assertEquals("emp_1", claims.getSubject());
         assertEquals(7, ((Number) claims.get("sv")).intValue());
@@ -27,7 +27,7 @@ class JwtServiceSvTest {
     @Test
     void zeroScopeVersionIsCarried() {
         JwtService jwt = service();
-        Claims claims = jwt.verify(jwt.issue("emp_1", "ADMIN", null, "admin", "sess_1", 0));
+        Claims claims = jwt.verify(jwt.issue("emp_1", "PLATFORM_ADMIN", null, "admin", "sess_1", 0));
         assertEquals(0, ((Number) claims.get("sv")).intValue());
     }
 }

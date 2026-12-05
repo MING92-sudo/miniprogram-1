@@ -88,12 +88,6 @@ class MiniappMenuServiceTest {
                     "stats|统计|chart|/pkg-admin/pages/stats/index",
                     "admin-audit|审计|shield|/pkg-admin/pages/audit/index",
                     "admin-settings|配置|settings|/pkg-admin/pages/settings/index",
-                    "profile|我的|user|/pages/profile/index"}),
-            Map.entry("SYS_ADMIN", new String[]{
-                    "admin-org|组织|users|/pkg-admin/pages/users/index",
-                    "stats|统计|chart|/pkg-admin/pages/stats/index",
-                    "admin-audit|审计|shield|/pkg-admin/pages/audit/index",
-                    "admin-settings|配置|settings|/pkg-admin/pages/settings/index",
                     "profile|我的|user|/pages/profile/index"}));
 
     @Test
@@ -254,9 +248,9 @@ class MiniappMenuServiceTest {
     /** 维保工作台仅保留现行工单与计划入口。 */
     @Test
     void sysAdminPlatformHomeAndTabs() {
-        Map<String, Object> out = svc().menusOf(Set.of("SYS_ADMIN"), null, null);
+        Map<String, Object> out = svc().menusOf(Set.of("PLATFORM_ADMIN"), null, null);
         assertEquals("/pkg-admin/pages/users/index", out.get("home"));
-        assertEquals("SYS_ADMIN", out.get("activeWorkspace"));
+        assertEquals("PLATFORM_ADMIN", out.get("activeWorkspace"));
         assertEquals(List.of("admin-org", "stats", "admin-audit", "admin-settings", "profile"), keys(out));
     }
 

@@ -20,10 +20,10 @@ class JwtServiceTest {
     @Test
     void issueAndVerify() {
         JwtService service = service();
-        String token = service.issue("emp_1", "WORKER", "openid_x", "mp", "sess_1");
+        String token = service.issue("emp_1", "MAINT_TECH", "openid_x", "mp", "sess_1");
         Claims claims = service.verify(token);
         assertEquals("emp_1", claims.getSubject());
-        assertEquals("WORKER", claims.get("role", String.class));
+        assertEquals("MAINT_TECH", claims.get("role", String.class));
         assertEquals("openid_x", claims.get("openid", String.class));
         assertEquals("sess_1", claims.get("sid", String.class));
     }

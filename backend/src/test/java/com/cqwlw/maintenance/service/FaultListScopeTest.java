@@ -67,7 +67,7 @@ class FaultListScopeTest {
         // 管理角色：null = 全可见
         Employee admin = new Employee();
         admin.id = "boss";
-        admin.role = "ADMIN";
+        admin.role = "PLATFORM_ADMIN";
         when(scope.require("boss")).thenReturn(admin);
         when(scope.visibleCreatorIds(admin)).thenReturn(null);
 

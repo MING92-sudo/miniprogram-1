@@ -84,7 +84,7 @@ class CheckoutConcurrencyGuardTest {
         Employee employee = new Employee();
         employee.id = EMP_ID;
         employee.name = "张三";
-        employee.role = "WORKER";
+        employee.role = "MAINT_TECH";
         employee.platformId = "pid_1";
         employee.phone = "13800000001";
         employee.signatureFileId = "sig_1";

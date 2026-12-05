@@ -42,7 +42,7 @@ class ResetPasswordByWechatTest {
         Employee e = new Employee();
         e.id = "emp_1";
         e.account = "13800000001";
-        e.role = "WORKER";
+        e.role = "MAINT_TECH";
         e.openid = "wx_openid_1";
         e.passwordHash = enc.encode("123456");
         e.enabled = true;

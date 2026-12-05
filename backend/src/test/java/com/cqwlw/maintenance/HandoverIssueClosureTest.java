@@ -92,7 +92,7 @@ class HandoverIssueClosureTest {
         Employee li = new Employee();
         li.id = EMP_LI;
         li.name = "李强";
-        li.role = "WORKER";
+        li.role = "MAINT_TECH";
         li.platformId = PID_LI;
         li.phone = "13800000000";
         li.signatureFileId = "sig_li";

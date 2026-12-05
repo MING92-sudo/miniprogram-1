@@ -91,7 +91,7 @@ class CheckinGeoFenceTest {
         Employee emp = new Employee();
         emp.id = EMP;
         emp.name = "李强";
-        emp.role = "WORKER";
+        emp.role = "MAINT_TECH";
         emp.platformId = PID;
         when(employeeMapper.selectById(EMP)).thenReturn(emp);
         when(employeeMapper.selectList(any())).thenReturn(List.of(emp));

@@ -61,7 +61,7 @@ class WorkOrderListSqlPageTest {
         employees = mock(EmployeeMapper.class);
         Employee admin = new Employee();
         admin.id = "admin";
-        admin.role = "ADMIN";
+        admin.role = "PLATFORM_ADMIN";
         when(employees.selectById("admin")).thenReturn(admin);
         service = new WorkOrderService(orders, elevators, mock(UseUnitMapper.class), employees,
                 mock(CompanyMapper.class), mock(MaintainRecordMapper.class), mock(FaultMapper.class),
@@ -133,7 +133,7 @@ class WorkOrderListSqlPageTest {
     void workerListScopeIncludesPoolOrderWithNullWorkerAndRegion() {
         Employee worker = new Employee();
         worker.id = "worker";
-        worker.role = "WORKER";
+        worker.role = "MAINT_TECH";
         worker.platformId = "pid_worker";
         when(employees.selectById("worker")).thenReturn(worker);
         when(employees.selectList(any())).thenReturn(List.of());
