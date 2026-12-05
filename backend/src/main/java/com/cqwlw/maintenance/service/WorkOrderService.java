@@ -719,6 +719,9 @@ public class WorkOrderService {
                 || hasCheckin(o.checkinExtraJson) || hasCheckin(o.assistantCheckinExtraJson)) {
             throw new BizException(422, "该工单已认领或已指派，如需换人请先退回池");
         }
+        if (props != null && props.isRegionRequired() && isBlank(o.regionId)) {
+            throw new BizException(422, "工单未配置区域，无法派单；请先在电梯台账补区域");
+        }
         if (isBlank(reason)) {
             throw new BizException(422, "派单原因必填");
         }

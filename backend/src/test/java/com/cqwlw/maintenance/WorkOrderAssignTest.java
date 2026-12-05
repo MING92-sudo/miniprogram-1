@@ -55,6 +55,7 @@ class WorkOrderAssignTest {
     private AuditLogService auditLogService;
     private WorkOrderService service;
     private WorkOrder order;
+    private AppProperties props;
 
     @BeforeEach
     void setUp() {
@@ -64,7 +65,7 @@ class WorkOrderAssignTest {
         employeeMapper = mock(EmployeeMapper.class);
         messageMapper = mock(MessageMapper.class);
         auditLogService = mock(AuditLogService.class);
-        AppProperties props = new AppProperties();
+        props = new AppProperties();
         props.setJwtSecret("unit-test-secret-key-0123456789-abcdefghijk");
         service = new WorkOrderService(orderMapper, elevatorMapper, mock(UseUnitMapper.class),
                 employeeMapper, mock(CompanyMapper.class), mock(MaintainRecordMapper.class),
@@ -177,6 +178,20 @@ class WorkOrderAssignTest {
                 () -> service.assignPrincipal(ORDER, "emp_zhang", "派单", "emp_sup"));
 
         assertEquals(422, e.getCode());
+    }
+
+    @Test
+    void assignRegionRequiredWithoutRegionRejected() {
+        props.setRegionRequired(true);
+        order.regionId = null;
+        worker("MAINT_TECH", "pid_zhang", true);
+
+        BizException e = assertThrows(BizException.class,
+                () -> service.assignPrincipal(ORDER, "emp_zhang", "派单", "emp_sup"));
+
+        assertEquals(422, e.getCode());
+        assertTrue(e.getMessage().contains("区域"), e.getMessage());
+        verify(orderMapper, never()).assignUnclaimedOrder(anyString(), anyString(), anyString());
     }
 
     @Test
