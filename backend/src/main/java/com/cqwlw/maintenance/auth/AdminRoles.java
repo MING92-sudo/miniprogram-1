@@ -1,15 +1,12 @@
 package com.cqwlw.maintenance.auth;
 
-import java.util.Set;
-
-/** 管理端角色口径：READ = 可登录管理端的 8 个角色（console:read），LEADER 只读； */
+/** 管理端角色口径：只认 13 个规范角色码。 */
 public final class AdminRoles {
 
-    public static final String WORKER = RoleCatalog.WORKER;
+    public static final String MAINT_TECH = RoleCatalog.MAINT_TECH;
     public static final String LEADER = RoleCatalog.LEADER;
-    public static final String UNIT_ADMIN = RoleCatalog.UNIT_ADMIN;
-    public static final String ADMIN = RoleCatalog.ADMIN;
-    public static final String SYS_ADMIN = RoleCatalog.SYS_ADMIN;
+    public static final String CLIENT_ADMIN = RoleCatalog.CLIENT_ADMIN;
+    public static final String PLATFORM_ADMIN = RoleCatalog.PLATFORM_ADMIN;
 
     private AdminRoles() {
     }

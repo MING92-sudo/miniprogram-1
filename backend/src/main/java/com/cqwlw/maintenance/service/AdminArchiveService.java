@@ -402,7 +402,7 @@ public class AdminArchiveService {
         if (e == null) {
             throw new BizException(1404, "人员不存在");
         }
-        if ("SYS_ADMIN".equals(e.role)) {
+        if ("PLATFORM_ADMIN".equals(e.role)) {
             throw new BizException(422, "系统管理员账号不可删除（可停用）");
         }
         Long inflight = workOrderMapper.selectCount(new LambdaQueryWrapper<WorkOrder>()

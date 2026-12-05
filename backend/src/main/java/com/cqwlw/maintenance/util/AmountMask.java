@@ -9,7 +9,7 @@ import java.util.Set;
 /** 合同/收费金额统一脱敏：服务端裁剪，前端不接收明文。 */
 public final class AmountMask {
 
-    private static final Set<String> FULL_AMOUNT = Set.of("MAINT_MGR", "PLATFORM_ADMIN", "SYS_ADMIN");
+    private static final Set<String> FULL_AMOUNT = Set.of("MAINT_MGR", "PLATFORM_ADMIN");
     private static final String MASK_TEXT = "¥ ***万（仅期与台量）";
 
     private AmountMask() {

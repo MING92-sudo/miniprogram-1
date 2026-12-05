@@ -117,7 +117,7 @@ public class PlatformSyncService {
             e.name = str(w.get("workManName"));
             e.phone = str(w.get("workManPhone"));
             e.account = e.phone;
-            e.role = "WORKER";
+            e.role = com.cqwlw.maintenance.auth.RoleCatalog.MAINT_TECH;
             e.roleText = "维保人员";
             e.passwordHash = encoder.encode(randomPassword());
             e.platformId = pid;

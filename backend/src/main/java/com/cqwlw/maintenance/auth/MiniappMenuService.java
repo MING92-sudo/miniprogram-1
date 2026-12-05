@@ -24,7 +24,7 @@ public class MiniappMenuService {
     public static final List<String> ROLE_PRIORITY = List.of(
             "MAINT_MGR", "MAINT_SUP", "MAINT_TECH",
             "INST_MGR", "INST_PM", "INST_CLERK",
-            "CLIENT_ADMIN", "CLIENT_SIGNER", "PLATFORM_ADMIN", "SYS_ADMIN");
+            "CLIENT_ADMIN", "CLIENT_SIGNER", "PLATFORM_ADMIN");
 
     private static final Map<String, String> ROLE_HOME = Map.of(
             "INST_CLERK", "/pages/install/home/index",
@@ -35,8 +35,7 @@ public class MiniappMenuService {
             "MAINT_MGR", "/pages/maint/home/index",
             "CLIENT_ADMIN", "/pages/client/home/index",
             "CLIENT_SIGNER", "/pages/client/home/index",
-            "PLATFORM_ADMIN", "/pkg-admin/pages/users/index",
-            "SYS_ADMIN", "/pkg-admin/pages/users/index");
+            "PLATFORM_ADMIN", "/pkg-admin/pages/users/index");
 
     /** 扩展角色归属最近工作台（规格 §3.6）：只读投影，写按钮由 actions 隐藏 */
     private static final Map<String, String> TABS_ALIAS = Map.of(
@@ -346,12 +345,6 @@ public class MiniappMenuService {
         t.put("CLIENT_ADMIN", client);
         t.put("CLIENT_SIGNER", client);
         t.put("PLATFORM_ADMIN", List.of(
-                tab("admin-org", "组织", "users", "/pkg-admin/pages/users/index"),
-                tab("stats", "统计", "chart", "/pkg-admin/pages/stats/index"),
-                tab("admin-audit", "审计", "shield", "/pkg-admin/pages/audit/index"),
-                tab("admin-settings", "配置", "settings", "/pkg-admin/pages/settings/index"),
-                tab("profile", "我的", "user", "/pages/profile/index")));
-        t.put("SYS_ADMIN", List.of(
                 tab("admin-org", "组织", "users", "/pkg-admin/pages/users/index"),
                 tab("stats", "统计", "chart", "/pkg-admin/pages/stats/index"),
                 tab("admin-audit", "审计", "shield", "/pkg-admin/pages/audit/index"),

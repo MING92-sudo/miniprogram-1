@@ -468,7 +468,7 @@ public class HandoverService {
         boolean maintenanceOnly = roles != null && !roles.isEmpty()
                 && roles.stream().anyMatch(r -> r.startsWith("MAINT"))
                 && roles.stream().noneMatch(r -> r.startsWith("INST") || "INSTALLER".equals(r)
-                        || "PLATFORM_ADMIN".equals(r) || "SYS_ADMIN".equals(r) || "ADMIN".equals(r));
+                        || "PLATFORM_ADMIN".equals(r));
         boolean explicitStatus = status != null && !status.isBlank();
         List<HandoverOrder> all = orderMapper.selectList(new LambdaQueryWrapper<HandoverOrder>()
                 .orderByDesc(HandoverOrder::getCreatedAt));

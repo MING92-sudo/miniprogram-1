@@ -117,7 +117,7 @@ public class DeptScopeService {
     }
 
     public String useUnitScope(Employee employee) {
-        if (employee == null || !RoleCatalog.UNIT_ADMIN.equals(employee.role)) {
+        if (employee == null || !RoleCatalog.CLIENT_ADMIN.equals(employee.role)) {
             return null;
         }
         return useUnitBinding.useUnitIdOf(employee);

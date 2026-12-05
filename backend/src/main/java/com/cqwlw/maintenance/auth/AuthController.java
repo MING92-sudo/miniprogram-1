@@ -383,9 +383,9 @@ public class AuthController {
         String dept = user.department;
         if (dept == null || dept.isEmpty()) {
             String r = user.role == null ? "" : user.role;
-            dept = r.startsWith("MAINT") || r.equals("WORKER") || r.equals("ASSISTANT") || r.equals("LEADER")
+            dept = r.startsWith("MAINT") || r.equals("LEADER")
                     ? "MAINT" : r.startsWith("INST") || r.startsWith("INSTALL") ? "INSTALL"
-                    : r.startsWith("CLIENT") || r.equals("UNIT_ADMIN") ? "UNIT" : "PLATFORM";
+                    : r.startsWith("CLIENT") ? "UNIT" : "PLATFORM";
         }
         return dept;
     }

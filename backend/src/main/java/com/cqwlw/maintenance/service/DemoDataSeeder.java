@@ -143,14 +143,14 @@ public class DemoDataSeeder implements ApplicationRunner {
         seedOrgTree(c.name);
 
         // ── 演示账号 ──
-        employee("emp_1", "张伟", "13800000001", "WORKER", "维保人员", DEMO_GROUP,
+        employee("emp_1", "张伟", "13800000001", "MAINT_TECH", "维保人员", DEMO_GROUP,
                 PID_ZHANGWEI, "CQ3601030001", "2024-03-01", 400, enc);
         employee("emp_2", "陈刚", "13800000002", "LEADER", "班组长", DEMO_GROUP,
                 PID_CHENGANG, "CQ3601030002", "2023-06-01", 250, enc);
-        employee("emp_3", "李强", "13800000004", "WORKER", "维保人员", DEMO_GROUP,
+        employee("emp_3", "李强", "13800000004", "MAINT_TECH", "维保人员", DEMO_GROUP,
                 PID_LIQIANG, "CQ3601030003", "2024-08-01", 500, enc);
 
-        employee("emp_admin", "郑浩", "13800000009", "ADMIN", "维保部管理员", "",
+        employee("emp_admin", "郑浩", "13800000009", "PLATFORM_ADMIN", "维保部管理员", "",
                 "", "", "", 0, enc);
 
         employee("emp_lzg", "李振国", "13800000011", "MAINT_TECH", "维保人员", "维保一组",

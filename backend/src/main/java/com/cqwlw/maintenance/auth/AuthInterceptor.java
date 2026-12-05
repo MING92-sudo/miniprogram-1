@@ -61,7 +61,8 @@ public class AuthInterceptor implements HandlerInterceptor {
         }
         Claims claims = jwtService.verify(auth.substring(7).trim());
         if ("1".equals(claims.get(CLAIM_UNIT_TOKEN, String.class))) {
-            if (!"UNIT_ADMIN".equals(claims.get("role", String.class))) {
+            String tokenRole = claims.get("role", String.class);
+            if (!"UNIT_ADMIN".equals(tokenRole) && !"CLIENT_ADMIN".equals(tokenRole)) {
                 throw new BizException(401, "登录已过期，请重新登录");
             }
             // 门户令牌只能打门户与文件接口：/handovers、/work-orders 等员工端点一律拒绝，避免使用单位账号借一个令牌读到全公司单据。
@@ -70,8 +71,8 @@ public class AuthInterceptor implements HandlerInterceptor {
                 throw new BizException(403, "使用单位账号仅可访问门户接口");
             }
             request.setAttribute(ATTR_UNIT_ID, claims.getSubject());
-            request.setAttribute(ATTR_ROLE, "UNIT_ADMIN");
-            request.setAttribute(ATTR_ROLES, java.util.Set.of("CLIENT_ADMIN", "UNIT_ADMIN"));
+            request.setAttribute(ATTR_ROLE, "CLIENT_ADMIN");
+            request.setAttribute(ATTR_ROLES, java.util.Set.of("CLIENT_ADMIN"));
             return true;
         }
         if ("2".equals(claims.get(CLAIM_UNIT_TOKEN, String.class))) {

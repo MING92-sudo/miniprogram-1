@@ -16,12 +16,11 @@ import java.util.Set;
 public class EmployeeScopeService {
 
     /** 仅维保单位管理角色不限班组； */
-    private static final Set<String> PRIVILEGED = Set.of("ADMIN", "SYS_ADMIN", "PLATFORM_ADMIN");
+    private static final Set<String> PRIVILEGED = Set.of("PLATFORM_ADMIN");
     /** 范围由部门谓词兜底） */
-    private static final Set<String> DEPT_WIDE = Set.of("MAINT_MANAGER", "MAINT_QUALITY", "MAINT_MGR");
+    private static final Set<String> DEPT_WIDE = Set.of("MAINT_QUALITY", "MAINT_MGR");
     private static final Set<String> NO_FIELD_ROLES = Set.of(
-            "INSTALL_MANAGER", "INSTALL_CLERK", "INSTALL_WORKER", "MAINT_BIZ",
-            "INST_PM", "INST_CLERK", "INSTALLER", "INST_MGR");
+            "INST_MGR", "INST_PM", "INST_CLERK", "INSTALLER", "MAINT_BIZ");
     /** 班组读域；LEADER 只读，MAINT_SUP 保留既有写范围。 */
     private static final Set<String> TEAM_READERS = Set.of("MAINT_SUP", "LEADER");
 

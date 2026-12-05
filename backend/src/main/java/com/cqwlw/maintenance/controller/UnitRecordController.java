@@ -54,7 +54,7 @@ public class UnitRecordController {
     private java.util.Set<String> portalRoles(jakarta.servlet.http.HttpServletRequest request) {
         java.util.Set<String> roles = com.cqwlw.maintenance.auth.MultiRoleGate.roles(request);
         if (roles.isEmpty() && request.getAttribute(com.cqwlw.maintenance.auth.AuthInterceptor.ATTR_UNIT_ID) != null) {
-            return java.util.Set.of("UNIT_ADMIN");
+            return java.util.Set.of("CLIENT_ADMIN");
         }
         return roles;
     }

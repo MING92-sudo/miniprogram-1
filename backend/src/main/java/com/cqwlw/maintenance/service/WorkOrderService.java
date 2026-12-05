@@ -889,7 +889,7 @@ public class WorkOrderService {
         // 仅主维保可签退：普通作业人员只有主维保本人可签退；
         Employee login = scopeService.require(empId);
         String loginRole = login.role == null ? "" : login.role;
-        boolean privileged = "ADMIN".equals(loginRole) || "SYS_ADMIN".equals(loginRole);
+        boolean privileged = "PLATFORM_ADMIN".equals(loginRole);
         if (!privileged) {
             String pid = login.platformId;
             if (pid == null || pid.isBlank() || !pid.equals(o.workerPlatformId)) {

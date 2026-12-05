@@ -206,7 +206,7 @@ public class PlatformController {
                         Map<String, Object> created = archiveService.createEmployee(java.util.Map.of(
                                 "name", workManName,
                                 "phone", workManPhone,
-                                "role", "WORKER",
+                                "role", com.cqwlw.maintenance.auth.RoleCatalog.MAINT_TECH,
                                 "certificate", workManCertificate,
                                 "workStartDate", workStartDate,
                                 "workEndDate", workEndDate));

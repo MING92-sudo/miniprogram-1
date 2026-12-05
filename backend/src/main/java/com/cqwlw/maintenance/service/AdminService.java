@@ -2,7 +2,7 @@ package com.cqwlw.maintenance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.cqwlw.maintenance.auth.AdminRoles;
+import com.cqwlw.maintenance.auth.RoleCatalog;
 import com.cqwlw.maintenance.entity.Elevator;
 import com.cqwlw.maintenance.entity.Employee;
 import com.cqwlw.maintenance.entity.Fault;
@@ -441,7 +441,7 @@ public class AdminService {
     /** 待同步人员仅限维保人员/班组长（与派工候选同口径）；管理账号永不同步，不计入 */
     private static List<Employee> pendingSyncEmployees(List<Employee> employees) {
         return employees.stream()
-                .filter(e -> AdminRoles.WORKER.equals(e.role) || AdminRoles.LEADER.equals(e.role))
+                .filter(e -> RoleCatalog.MAINT_TECH.equals(e.role) || RoleCatalog.LEADER.equals(e.role))
                 .filter(e -> !PlatformWorkerIdService.SYNCED.equals(e.syncStatus))
                 .toList();
     }

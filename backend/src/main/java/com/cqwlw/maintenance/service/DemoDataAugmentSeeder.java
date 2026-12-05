@@ -98,7 +98,7 @@ public class DemoDataAugmentSeeder implements ApplicationRunner {
         Elevator el = first(elevatorMapper.selectList(new LambdaQueryWrapper<Elevator>().last("LIMIT 1")));
         UseUnit uu = first(useUnitMapper.selectList(new LambdaQueryWrapper<UseUnit>().last("LIMIT 1")));
         Employee admin = first(employeeMapper.selectList(new LambdaQueryWrapper<Employee>()
-                .in(Employee::getRole, "ADMIN", "SYS_ADMIN").last("LIMIT 1")));
+                .in(Employee::getRole, "PLATFORM_ADMIN").last("LIMIT 1")));
         if (el == null || uu == null || admin == null) {
             return; // 基础种子尚未就绪，跳过（不阻断启动）
         }

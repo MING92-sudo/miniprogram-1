@@ -1,7 +1,7 @@
 package com.cqwlw.maintenance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.cqwlw.maintenance.auth.AdminRoles;
+import com.cqwlw.maintenance.auth.RoleCatalog;
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.common.Ids;
 import com.cqwlw.maintenance.entity.Elevator;
@@ -371,7 +371,7 @@ public class AdminScheduleService {
         LocalDate date = p.planDate;
         List<Map<String, Object>> candidates = new ArrayList<>();
         for (Employee e : employeeMapper.selectList(new LambdaQueryWrapper<Employee>()
-                .in(Employee::getRole, AdminRoles.WORKER, AdminRoles.LEADER))) {
+                .in(Employee::getRole, RoleCatalog.MAINT_TECH, RoleCatalog.LEADER))) {
             long open = orderMapper.selectCount(new LambdaQueryWrapper<WorkOrder>()
                     .eq(WorkOrder::getWorkerName, e.name).ne(WorkOrder::getStatus, "DONE"));
             boolean platformOk = notBlank(e.platformId);
@@ -405,7 +405,7 @@ public class AdminScheduleService {
         if (e == null) {
             throw new BizException(1404, label + "不存在：" + employeeId);
         }
-        if (!AdminRoles.WORKER.equals(e.role) && !AdminRoles.LEADER.equals(e.role)) {
+        if (!RoleCatalog.MAINT_TECH.equals(e.role) && !RoleCatalog.LEADER.equals(e.role)) {
             throw new BizException(422, label + "须为维保人员/班组长：" + e.name);
         }
         return e;
