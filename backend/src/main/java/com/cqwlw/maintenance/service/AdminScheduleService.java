@@ -249,6 +249,8 @@ public class AdminScheduleService {
         o.assistantName = assistant.name;
         o.workerPlatformId = principal.platformId == null ? "" : principal.platformId;
         o.assistantPlatformId = assistant.platformId == null ? "" : assistant.platformId;
+        // 与 assignPartner 同口径：指定配合人即自动登记签到，签退门禁据此放行
+        o.assistantCheckinExtraJson = WorkOrderService.autoAssistantCheckinJson();
         o.autoDispatched = false;
         o.checklistJson = JsonUtil.write(checklistService.buildChecklist(
                 p.workTypeCode, el.category, el.specialType));

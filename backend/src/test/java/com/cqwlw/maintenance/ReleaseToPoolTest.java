@@ -165,6 +165,11 @@ class ReleaseToPoolTest {
         assertTrue(sqlSet.contains("checkin_extra="), "清主维保签到留痕：" + sqlSet);
         assertTrue(sqlSet.contains("assistant_checkin_extra="), "清配合人签到留痕：" + sqlSet);
         assertTrue(sqlSet.contains("checkin_time="), "清签到时间：" + sqlSet);
+        assertTrue(sqlSet.contains("original_record_id="), "清原记录号（新认领人签退须走首次签退）：" + sqlSet);
+        assertTrue(sqlSet.contains("checkout_time="), "清签退时间：" + sqlSet);
+        assertTrue(sqlSet.contains("duration="), "清作业时长：" + sqlSet);
+        assertTrue(sqlSet.contains("report_status="), "清上报状态：" + sqlSet);
+        assertTrue(sqlSet.contains("checklist_json="), "清旧清单（新认领人从模板重建）：" + sqlSet);
         assertTrue(wrapper.getParamNameValuePairs().containsValue("PENDING"), "状态回 PENDING：" + sqlSet);
         long nullParams = wrapper.getParamNameValuePairs().values().stream()
                 .filter(java.util.Objects::isNull).count();
@@ -177,6 +182,24 @@ class ReleaseToPoolTest {
         assertTrue(where.contains("status"), "清库须带 DONE 状态守卫：" + where);
         assertTrue(wrapper.getParamNameValuePairs().containsValue("DONE"),
                 "清库须带 status<>DONE 守卫：" + where);
+    }
+
+    /** 退回清空 originalRecordId/checklistJson：新认领人签退判定 rework=false，走首次签退（新 originalRecordId + SUBMITTED，清单从模板重建）。 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void releasedOrderClearsRecordAndChecklistForFreshCheckout() {
+        when(orderMapper.selectById(ORDER)).thenReturn(claimed("PROCESSING"));
+        when(orderMapper.update(isNull(), any())).thenReturn(1);
+
+        service.releaseToPool(ORDER, ACTOR);
+
+        ArgumentCaptor<LambdaUpdateWrapper<WorkOrder>> cap = ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(orderMapper).update(isNull(), cap.capture());
+        String sqlSet = cap.getValue().getSqlSet();
+        assertTrue(sqlSet.contains("original_record_id="),
+                "退回须清 original_record_id，否则新认领人签退被误判 rework：" + sqlSet);
+        assertTrue(sqlSet.contains("checklist_json="),
+                "退回须清 checklist_json，否则新认领人继承前任清单/照片：" + sqlSet);
     }
 
     @Test

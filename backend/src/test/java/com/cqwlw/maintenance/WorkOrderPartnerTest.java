@@ -250,6 +250,30 @@ class WorkOrderPartnerTest {
     }
 
     @Test
+    void submitItemConflictsWhenChecklistModifiedConcurrently() {
+        order.checklistJson = "[{\"id\":\"it_1\",\"name\":\"曳引机\",\"isKey\":false,\"photoRequired\":false}]";
+        when(orderMapper.update(any(), any())).thenReturn(0);
+
+        BizException e = assertThrows(BizException.class,
+                () -> service.submitItem(ORDER, "it_1", Map.of("result", "NORMAL"), "emp_zhang"));
+
+        assertEquals(1003, e.getCode());
+        assertTrue(e.getMessage().contains("清单已被修改"), e.getMessage());
+    }
+
+    @Test
+    void runThisTimeConflictsWhenChecklistModifiedConcurrently() {
+        order.checklistJson = "[{\"id\":\"it_1\",\"name\":\"曳引机\",\"isKey\":false,\"photoRequired\":false,\"notInThisRun\":true}]";
+        when(orderMapper.update(any(), any())).thenReturn(0);
+
+        BizException e = assertThrows(BizException.class,
+                () -> service.runThisTime(ORDER, "it_1", "emp_zhang"));
+
+        assertEquals(1003, e.getCode());
+        assertTrue(e.getMessage().contains("清单已被修改"), e.getMessage());
+    }
+
+    @Test
     void assignPartnerRollsBackWhenAssistantChecksInConcurrently() {
         order.assistantName = "旧配合人";
         order.assistantPlatformId = "pid_old";

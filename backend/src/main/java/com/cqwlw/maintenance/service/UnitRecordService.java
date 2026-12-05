@@ -160,11 +160,13 @@ public class UnitRecordService {
                 .set(MaintainRecord::getConfirmStatus, "CONFIRMED")
                 .set(MaintainRecord::getLifecycleStatus, "SIGNED")
                 .set(MaintainRecord::getSignatureFileId, signatureFileId)
-                .set(MaintainRecord::getSignatureUrl, signatureUrl);
+                .set(MaintainRecord::getSignatureUrl, signatureUrl)
+                .set(MaintainRecord::getClientSignedAt, signedAt);
         if (signerAccountId != null && !signerAccountId.isBlank()) {
-            uw.set(MaintainRecord::getClientAccountId, signerAccountId)
-              .set(MaintainRecord::getClientSignerName, signerName == null ? "" : signerName)
-              .set(MaintainRecord::getClientSignedAt, signedAt);
+            uw.set(MaintainRecord::getClientAccountId, signerAccountId);
+        }
+        if (signerName != null && !signerName.isBlank()) {
+            uw.set(MaintainRecord::getClientSignerName, signerName);
         }
         int affected = recordMapper.update(null, uw);
         if (affected == 0) {
@@ -175,10 +177,12 @@ public class UnitRecordService {
         r.lifecycleStatus = "SIGNED";
         r.signatureFileId = signatureFileId;
         r.signatureUrl = signatureUrl;
+        r.clientSignedAt = signedAt;
         if (signerAccountId != null && !signerAccountId.isBlank()) {
             r.clientAccountId = signerAccountId;
+        }
+        if (signerName != null && !signerName.isBlank()) {
             r.clientSignerName = signerName;
-            r.clientSignedAt = signedAt;
         }
         boolean archived = false;
         if (recordLifecycleService != null) {

@@ -310,7 +310,7 @@ public class WorkOrderService {
             }
         }
         List<Map<String, Object>> views = current.stream()
-                .map(o -> toMap(o, false, elevatorMap.get(o.elevatorId), regionNames.getOrDefault(o.regionId, "")))
+                .map(o -> toMap(o, false, elevatorMap.get(o.elevatorId), regionNames.getOrDefault(o.regionId, ""), null))
                 .collect(Collectors.toList());
         return JsonUtil.map("list", views, "total", (int) result.getTotal(),
                 "serverNow", TimeUtil.format(TimeUtil.now()));
@@ -396,7 +396,7 @@ public class WorkOrderService {
     public Map<String, Object> getOrderView(String id, String empId) {
         WorkOrder o = findOr404(id);
         requireOrderReadScope(o, empId);
-        return toMap(o, true);
+        return toMap(o, true, scopeService.require(empId));
     }
 
     public List<WorkOrder> scopeOrders(List<WorkOrder> list, String empId) {
@@ -440,6 +440,12 @@ public class WorkOrderService {
         return platformId != null && ids.contains(platformId);
     }
 
+    private static boolean isAssignee(Employee e, MaintainRecord r) {
+        String pid = e == null ? null : e.platformId;
+        return pid != null && !pid.isBlank()
+                && (pid.equals(r.workerPlatformId) || pid.equals(r.assistantPlatformId));
+    }
+
     private boolean poolVisible(WorkOrder o, Employee emp) {
         if (o.workerPlatformId != null && !o.workerPlatformId.isBlank()) {
             return false; // 已认领：维持 worker/assistant 命中判断
@@ -470,7 +476,7 @@ public class WorkOrderService {
             throw new BizException(1404, "该电梯暂无进行中的工单");
         }
         requireOrderReadScope(o, empId); // 与其他读端点同样校验班组归属
-        return toMap(o, true);
+        return toMap(o, true, scopeService.require(empId));
     }
 
     // ── 签到 ──
@@ -657,7 +663,7 @@ public class WorkOrderService {
     }
 
     /** 指定即登记签到：合成自动签到留痕（无 GPS/自拍/动态码），签退门禁据此放行，预览页按自动登记渲染。 */
-    private static String autoAssistantCheckinJson() {
+    static String autoAssistantCheckinJson() {
         String now = TimeUtil.format(TimeUtil.now());
         return JsonUtil.write(JsonUtil.map(
                 "role", "ASSISTANT",
@@ -770,6 +776,11 @@ public class WorkOrderService {
                 .set(WorkOrder::getWorkerSignatureAt, null)
                 .set(WorkOrder::getAssistantSignatureFileId, null)
                 .set(WorkOrder::getAssistantSignatureAt, null)
+                .set(WorkOrder::getOriginalRecordId, null)
+                .set(WorkOrder::getCheckoutTime, null)
+                .set(WorkOrder::getDuration, null)
+                .set(WorkOrder::getReportStatus, null)
+                .set(WorkOrder::getChecklistJson, null)
                 .set(WorkOrder::getStatus, "PENDING");
     }
 
@@ -809,7 +820,7 @@ public class WorkOrderService {
             String category = el == null ? "" : el.category;
             String specialType = el == null || el.specialType == null ? "" : el.specialType;
             o.checklistJson = JsonUtil.write(checklistService.buildChecklist(o.workTypeCode, category, specialType));
-            persistChecklist(o);
+            persistChecklistInit(o);
         }
         List<Map<String, Object>> items = JsonUtil.readList(o.checklistJson);
         // 历史/演示数据的本地临时路径（wxfile://、http://tmp/）不入回显，否则照片只在拍照设备可见、其他设备/管理端乱图
@@ -847,10 +858,26 @@ public class WorkOrderService {
                 .anyMatch(WorkOrderService::isHttpUrl);
     }
 
-    private void persistChecklist(WorkOrder o) {
+    private void persistChecklistInit(WorkOrder o) {
         LambdaUpdateWrapper<WorkOrder> update = new LambdaUpdateWrapper<>();
-        update.eq(WorkOrder::getId, o.id).set(WorkOrder::getChecklistJson, o.checklistJson);
+        update.eq(WorkOrder::getId, o.id)
+                .and(w -> w.isNull(WorkOrder::getChecklistJson).or().eq(WorkOrder::getChecklistJson, ""))
+                .set(WorkOrder::getChecklistJson, o.checklistJson);
         orderMapper.update(null, update);
+    }
+
+    private void persistChecklist(WorkOrder o, String expectedOldJson) {
+        LambdaUpdateWrapper<WorkOrder> update = new LambdaUpdateWrapper<>();
+        update.eq(WorkOrder::getId, o.id);
+        if (expectedOldJson == null || expectedOldJson.isEmpty()) {
+            update.and(w -> w.isNull(WorkOrder::getChecklistJson).or().eq(WorkOrder::getChecklistJson, ""));
+        } else {
+            update.eq(WorkOrder::getChecklistJson, expectedOldJson);
+        }
+        update.set(WorkOrder::getChecklistJson, o.checklistJson);
+        if (orderMapper.update(null, update) != 1) {
+            throw new BizException(1003, "清单已被修改，请刷新后重试");
+        }
     }
 
     public Map<String, Object> getChecklist(String orderId, String empId) {
@@ -926,8 +953,9 @@ public class WorkOrderService {
         String recordedAt = str(body.get("recordedAt"));
         item.put("recordedAt", recordedAt == null || recordedAt.isEmpty()
                 ? TimeUtil.format(TimeUtil.now()) : recordedAt);
+        String oldJson = o.checklistJson;
         o.checklistJson = JsonUtil.write(items);
-        persistChecklist(o);
+        persistChecklist(o, oldJson);
         return JsonUtil.map("ok", true, "itemId", itemId);
     }
 
@@ -942,8 +970,9 @@ public class WorkOrderService {
                 .filter(i -> itemId.equals(i.get("id"))).findFirst()
                 .orElseThrow(() -> new BizException(1404, "检查项不存在"));
         item.put("notInThisRun", false);
+        String oldJson = o.checklistJson;
         o.checklistJson = JsonUtil.write(items);
-        persistChecklist(o);
+        persistChecklist(o, oldJson);
         return JsonUtil.map("ok", true);
     }
 
@@ -1307,10 +1336,14 @@ public class WorkOrderService {
 
     // ── 视图组装 ──
     public Map<String, Object> toMap(WorkOrder o, boolean withElevator) {
-        return toMap(o, withElevator, elevatorMapper.selectById(o.elevatorId), regionNameOf(o.regionId));
+        return toMap(o, withElevator, null);
     }
 
-    private Map<String, Object> toMap(WorkOrder o, boolean withElevator, Elevator el, String regionName) {
+    public Map<String, Object> toMap(WorkOrder o, boolean withElevator, Employee actor) {
+        return toMap(o, withElevator, elevatorMapper.selectById(o.elevatorId), regionNameOf(o.regionId), actor);
+    }
+
+    private Map<String, Object> toMap(WorkOrder o, boolean withElevator, Elevator el, String regionName, Employee actor) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", o.id);
         m.put("orderNo", o.orderNo);
@@ -1326,6 +1359,9 @@ public class WorkOrderService {
         m.put("workerPlatformId", o.workerPlatformId);
         m.put("assistantPlatformId", o.assistantPlatformId);
         m.put("checkinTime", TimeUtil.format(o.checkinTime));
+        m.put("serverNow", TimeUtil.format(TimeUtil.now()));
+        m.put("duoRequired", Boolean.TRUE.equals(o.duoRequired));
+        m.put("claimedViaPool", claimedViaPool(o.checkinExtraJson));
         // 签到留痕：主维保到场签到；配合人由指定环节自动登记
         m.put("principalCheckedIn", hasCheckin(o.checkinExtraJson));
         m.put("assistantCheckedIn", hasCheckin(o.assistantCheckinExtraJson));
@@ -1348,13 +1384,19 @@ public class WorkOrderService {
             }
             if ("DONE".equals(o.status) && o.originalRecordId != null) {
                 MaintainRecord rec = recordMapper.selectOne(new LambdaQueryWrapper<MaintainRecord>()
-                        .eq(MaintainRecord::getOriginalRecordId, o.originalRecordId).last("LIMIT 1"));
+                        .eq(MaintainRecord::getOriginalRecordId, o.originalRecordId)
+                        .orderByDesc(MaintainRecord::getVersion)
+                        .orderByDesc(MaintainRecord::getCreatedAt)
+                        .last("LIMIT 1"));
                 if (rec != null) {
                     Map<String, Object> info = new LinkedHashMap<>();
                     info.put("id", rec.id);
-                    info.put("shareToken", nz(rec.shareToken));
-                    info.put("signUrl", com.cqwlw.maintenance.util.SignLink.of(
-                            props.getPublicBaseUrl(), rec.id, rec.shareToken));
+                    // shareToken 是匿名签署令牌：按记录的签署人（非工单当前主/配合人）判定可见性，与 RecordController.isAssignee 同口径
+                    if (isAssignee(actor, rec)) {
+                        info.put("shareToken", nz(rec.shareToken));
+                        info.put("signUrl", com.cqwlw.maintenance.util.SignLink.of(
+                                props.getPublicBaseUrl(), rec.id, rec.shareToken));
+                    }
                     info.put("lifecycleStatus", nz(rec.lifecycleStatus));
                     info.put("workerSignatureUrl", fileStorage.resolveStoredUrl(rec.workerSignatureUrl));
                     info.put("assistantSignatureUrl", fileStorage.resolveStoredUrl(rec.assistantSignatureUrl));
@@ -1401,7 +1443,7 @@ public class WorkOrderService {
         e.put("platformSyncedAt", TimeUtil.format(el.platformSyncedAt));
         e.put("lng", el.lng);
         e.put("lat", el.lat);
-        e.put("checkinThreshold", el.checkinThreshold == null ? props.getCheckinThresholdMeters() : el.checkinThreshold);
+        e.put("checkinThreshold", thresholdService.resolve(el));
         e.put("brand", el.brand);
         e.put("manufacturer", el.manufacturer);
         e.put("driveMode", el.driveMode);

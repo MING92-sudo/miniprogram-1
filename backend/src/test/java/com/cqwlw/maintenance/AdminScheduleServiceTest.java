@@ -23,6 +23,7 @@ import com.cqwlw.maintenance.service.ChecklistService;
 import com.cqwlw.maintenance.service.MigrationIssueService;
 import com.cqwlw.maintenance.service.OrderNoIssuer;
 import com.cqwlw.maintenance.service.TenantSnapshotService;
+import com.cqwlw.maintenance.util.JsonUtil;
 import com.cqwlw.maintenance.util.TimeUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -184,6 +186,11 @@ class AdminScheduleServiceTest {
         assertEquals(Boolean.FALSE, captor.getValue().autoDispatched);
         assertEquals(Boolean.TRUE, captor.getValue().duoRequired, "人工排班新单必须显式双人");
         assertEquals("张伟", captor.getValue().workerName);
+        assertNotNull(captor.getValue().assistantCheckinExtraJson, "人工排班新单必须写入配合人自动签到留痕");
+        Map<String, Object> autoCheckin = JsonUtil.readMap(captor.getValue().assistantCheckinExtraJson);
+        assertEquals("ASSISTANT", autoCheckin.get("role"));
+        assertEquals(Boolean.TRUE, autoCheckin.get("autoAssigned"));
+        assertEquals("ASSISTANT_AUTO_ASSIGNED", autoCheckin.get("geoStatus"));
         assertEquals("uu_el_1", captor.getValue().useUnitId, "排班工单应冻结电梯的 useUnitId");
         assertEquals("启元物业", captor.getValue().useUnitName, "排班工单应冻结解析后的单位名");
         assertEquals(TimeUtil.now().plusDays(3).toLocalDate() + "T09:00",

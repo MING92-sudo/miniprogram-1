@@ -96,6 +96,19 @@ class ClientSignSnapshotTest {
     }
 
     @Test
+    void anonymousTokenSignWritesClientSignedAt() {
+        MaintainRecord r = signable();
+        r.shareToken = "share_1";
+        when(recordMapper.selectById("rec_1")).thenReturn(r);
+        when(recordMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(recordMapper.update(any(), any(LambdaUpdateWrapper.class))).thenReturn(1);
+
+        service.confirmByToken("rec_1", "share_1", body());
+
+        assertNotNull(r.clientSignedAt, "H5 匿名签署同样落 clientSignedAt");
+    }
+
+    @Test
     void auditFailureDoesNotBreakSign() {
         when(recordMapper.selectById("rec_1")).thenReturn(signable());
         when(recordMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
