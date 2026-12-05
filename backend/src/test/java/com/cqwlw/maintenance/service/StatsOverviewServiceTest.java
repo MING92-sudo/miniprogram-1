@@ -3,6 +3,7 @@ package com.cqwlw.maintenance.service;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.cqwlw.maintenance.entity.Elevator;
 import com.cqwlw.maintenance.entity.Employee;
 import com.cqwlw.maintenance.entity.Fault;
 import com.cqwlw.maintenance.entity.MaintainRecord;
@@ -23,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -128,6 +130,7 @@ class StatsOverviewServiceTest {
         Employee emp = employee("boss");
         when(scope.require("boss")).thenReturn(emp);
         when(scope.visibleReadPlatformIds(emp)).thenReturn(null);
+        when(scope.visibleElevators(emp)).thenReturn(null);
         when(directory.scopedFaultQuery(emp)).thenReturn(new LambdaQueryWrapper<>());
         LocalDateTime now = TimeUtil.now();
         LocalDateTime deadline = now.plusHours(1);
@@ -164,6 +167,7 @@ class StatsOverviewServiceTest {
         Employee emp = employee("boss");
         when(scope.require("boss")).thenReturn(emp);
         when(scope.visibleReadPlatformIds(emp)).thenReturn(null);
+        when(scope.visibleElevators(emp)).thenReturn(null);
         when(directory.scopedFaultQuery(emp)).thenReturn(new LambdaQueryWrapper<>());
         when(faults.selectList(any())).thenReturn(List.of());
         when(contracts.selectCount(any())).thenReturn(0L);
@@ -178,6 +182,59 @@ class StatsOverviewServiceTest {
         assertTrue(sql.contains("status"), sql);
         assertTrue(sql.contains("end_date >"), sql);
         assertTrue(sql.contains("end_date <="), sql);
+    }
+
+    @Test
+    void expiringContractsScopedToVisibleProjects() {
+        Employee emp = employee("e1");
+        when(scope.require("e1")).thenReturn(emp);
+        when(scope.visibleReadPlatformIds(emp)).thenReturn(Set.of("p1"));
+        when(scope.visibleElevators(emp)).thenReturn(List.of(
+                elevator("el_1", "pj_1"), elevator("el_2", "pj_1"), elevator("el_3", "pj_2")));
+        when(records.aggregateWindow(any(), any()))
+                .thenReturn(Map.of("totalCount", 1L, "passCount", 1L, "dualCount", 1L));
+        when(records.selectCount(any())).thenReturn(0L);
+        when(faults.selectList(any())).thenReturn(List.of());
+        when(contracts.selectCount(any())).thenReturn(5L);
+
+        Map<String, Object> out = service.overview("e1");
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaQueryWrapper<MaintenanceContract>> captor =
+                ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(contracts).selectCount(captor.capture());
+        String sql = captor.getValue().getSqlSegment().toLowerCase();
+        assertTrue(sql.contains("project_id"), sql);
+        assertEquals(5L, out.get("expiringContracts"));
+    }
+
+    @Test
+    void expiringContractsUnscopedForUnlimitedVisibility() {
+        Employee emp = employee("boss");
+        when(scope.require("boss")).thenReturn(emp);
+        when(scope.visibleReadPlatformIds(emp)).thenReturn(null);
+        when(scope.visibleElevators(emp)).thenReturn(null);
+        when(records.aggregateWindow(any(), isNull()))
+                .thenReturn(Map.of("totalCount", 1L, "passCount", 1L, "dualCount", 1L));
+        when(records.selectCount(any())).thenReturn(0L);
+        when(faults.selectList(any())).thenReturn(List.of());
+        when(contracts.selectCount(any())).thenReturn(9L);
+
+        service.overview("boss");
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaQueryWrapper<MaintenanceContract>> captor =
+                ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(contracts).selectCount(captor.capture());
+        String sql = captor.getValue().getSqlSegment().toLowerCase();
+        assertFalse(sql.contains("project_id"), sql);
+    }
+
+    private static Elevator elevator(String id, String projectId) {
+        Elevator e = new Elevator();
+        e.id = id;
+        e.projectId = projectId;
+        return e;
     }
 
     private static Fault fault(String id, String status, LocalDateTime deadline, LocalDateTime finishedAt) {

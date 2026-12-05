@@ -4,6 +4,9 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.common.Ids;
 import com.cqwlw.maintenance.entity.BizExportApproval;
+import com.cqwlw.maintenance.entity.Elevator;
+import com.cqwlw.maintenance.entity.Employee;
+import com.cqwlw.maintenance.entity.Fault;
 import com.cqwlw.maintenance.entity.MaintainRecord;
 import com.cqwlw.maintenance.entity.SysAuditLog;
 import com.cqwlw.maintenance.entity.SysConfig;
@@ -20,6 +23,7 @@ import org.springframework.stereotype.Service;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class DataDomainService {
@@ -44,6 +48,20 @@ public class DataDomainService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setStatsOverviewService(StatsOverviewService statsOverviewService) {
         this.statsOverviewService = statsOverviewService;
+    }
+
+    private EmployeeScopeService scopeService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEmployeeScopeService(EmployeeScopeService scopeService) {
+        this.scopeService = scopeService;
+    }
+
+    private DirectoryService directoryService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setDirectoryService(DirectoryService directoryService) {
+        this.directoryService = directoryService;
     }
 
     public DataDomainService(SysConfigMapper configMapper, BizExportApprovalMapper approvalMapper,
@@ -140,23 +158,104 @@ public class DataDomainService {
     }
 
     public Map<String, Object> stats(String empId) {
+        Employee emp = (empId != null && scopeService != null) ? scopeService.require(empId) : null;
+        List<Elevator> visible = emp == null ? null : scopeService.visibleElevators(emp);
+        Set<String> platformIds = emp == null ? null : scopeService.visibleReadPlatformIds(emp);
+
+        long managed = visible == null ? nz(elevatorMapper.selectCount(null)) : visible.size();
+        long workOrders = emp == null ? nz(workOrderMapper.selectCount(null)) : countWorkOrders(platformIds);
+        long records = emp == null ? nz(recordMapper.selectCount(null)) : countRecords(platformIds);
+        long done = emp == null
+                ? nz(workOrderMapper.selectCount(new LambdaQueryWrapper<WorkOrder>()
+                        .eq(WorkOrder::getStatus, "DONE")))
+                : countDone(platformIds);
+        long openFaults = countOpenFaults(emp);
+        long pendingSigns = emp == null
+                ? nz(recordMapper.selectCount(new LambdaQueryWrapper<MaintainRecord>()
+                        .eq(MaintainRecord::getLifecycleStatus, "PENDING_CLIENT_SIGNATURE")))
+                : countPendingSigns(platformIds);
+
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("elevators", elevatorMapper.selectCount(null));
-        out.put("workOrders", workOrderMapper.selectCount(null));
-        out.put("records", recordMapper.selectCount(null));
         // 小程序统计页四格：在管台量=电梯数；已完成维保=DONE 工单；待接急修=未闭环急修；待签署=等客户签字记录
-        out.put("managed", elevatorMapper.selectCount(null));
-        out.put("done", workOrderMapper.selectCount(new LambdaQueryWrapper<WorkOrder>()
-                .eq(WorkOrder::getStatus, "DONE")));
-        out.put("openFaults", faultMapper == null ? 0 : faultMapper.selectCount(
-                new LambdaQueryWrapper<com.cqwlw.maintenance.entity.Fault>()
-                        .notIn(com.cqwlw.maintenance.entity.Fault::getStatus, "CLOSED", "CANCELLED")));
-        out.put("pendingSigns", recordMapper.selectCount(new LambdaQueryWrapper<MaintainRecord>()
-                .eq(MaintainRecord::getLifecycleStatus, "PENDING_CLIENT_SIGNATURE")));
+        out.put("elevators", managed);
+        out.put("workOrders", workOrders);
+        out.put("records", records);
+        out.put("managed", managed);
+        out.put("done", done);
+        out.put("openFaults", openFaults);
+        out.put("pendingSigns", pendingSigns);
         if (empId != null && statsOverviewService != null) {
             out.putAll(statsOverviewService.overview(empId));
         }
         return out;
+    }
+
+    private long countWorkOrders(Set<String> platformIds) {
+        if (platformIds == null) {
+            return nz(workOrderMapper.selectCount(null));
+        }
+        if (platformIds.isEmpty()) {
+            return 0L;
+        }
+        return nz(workOrderMapper.selectCount(new LambdaQueryWrapper<WorkOrder>()
+                .and(w -> w.in(WorkOrder::getWorkerPlatformId, platformIds)
+                        .or().in(WorkOrder::getAssistantPlatformId, platformIds))));
+    }
+
+    private long countDone(Set<String> platformIds) {
+        if (platformIds == null) {
+            return nz(workOrderMapper.selectCount(new LambdaQueryWrapper<WorkOrder>()
+                    .eq(WorkOrder::getStatus, "DONE")));
+        }
+        if (platformIds.isEmpty()) {
+            return 0L;
+        }
+        return nz(workOrderMapper.selectCount(new LambdaQueryWrapper<WorkOrder>()
+                .eq(WorkOrder::getStatus, "DONE")
+                .and(w -> w.in(WorkOrder::getWorkerPlatformId, platformIds)
+                        .or().in(WorkOrder::getAssistantPlatformId, platformIds))));
+    }
+
+    private long countRecords(Set<String> platformIds) {
+        if (platformIds == null) {
+            return nz(recordMapper.selectCount(null));
+        }
+        if (platformIds.isEmpty()) {
+            return 0L;
+        }
+        return nz(recordMapper.selectCount(new LambdaQueryWrapper<MaintainRecord>()
+                .and(w -> w.in(MaintainRecord::getWorkerPlatformId, platformIds)
+                        .or().in(MaintainRecord::getAssistantPlatformId, platformIds))));
+    }
+
+    private long countPendingSigns(Set<String> platformIds) {
+        if (platformIds == null) {
+            return nz(recordMapper.selectCount(new LambdaQueryWrapper<MaintainRecord>()
+                    .eq(MaintainRecord::getLifecycleStatus, "PENDING_CLIENT_SIGNATURE")));
+        }
+        if (platformIds.isEmpty()) {
+            return 0L;
+        }
+        return nz(recordMapper.selectCount(new LambdaQueryWrapper<MaintainRecord>()
+                .eq(MaintainRecord::getLifecycleStatus, "PENDING_CLIENT_SIGNATURE")
+                .and(w -> w.in(MaintainRecord::getWorkerPlatformId, platformIds)
+                        .or().in(MaintainRecord::getAssistantPlatformId, platformIds))));
+    }
+
+    private long countOpenFaults(Employee emp) {
+        if (faultMapper == null) {
+            return 0L;
+        }
+        if (emp == null || directoryService == null) {
+            return nz(faultMapper.selectCount(new LambdaQueryWrapper<Fault>()
+                    .notIn(Fault::getStatus, "CLOSED", "CANCELLED")));
+        }
+        return nz(faultMapper.selectCount(directoryService.scopedFaultQuery(emp)
+                .notIn(Fault::getStatus, "CLOSED", "CANCELLED")));
+    }
+
+    private static long nz(Long v) {
+        return v == null ? 0L : v;
     }
 
     public List<SysAuditLog> auditLog(int limit) {

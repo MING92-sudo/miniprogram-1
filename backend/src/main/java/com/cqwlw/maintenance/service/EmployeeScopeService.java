@@ -3,8 +3,10 @@ package com.cqwlw.maintenance.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cqwlw.maintenance.auth.RoleCatalog;
 import com.cqwlw.maintenance.common.BizException;
+import com.cqwlw.maintenance.entity.Elevator;
 import com.cqwlw.maintenance.entity.Employee;
 import com.cqwlw.maintenance.entity.MaintainRecord;
+import com.cqwlw.maintenance.mapper.ElevatorMapper;
 import com.cqwlw.maintenance.mapper.EmployeeMapper;
 import org.springframework.stereotype.Service;
 
@@ -26,6 +28,7 @@ public class EmployeeScopeService {
 
     private final EmployeeMapper employeeMapper;
     private EmployeeRegionService employeeRegionService;
+    private ElevatorMapper elevatorMapper;
 
     public EmployeeScopeService(EmployeeMapper employeeMapper) {
         this.employeeMapper = employeeMapper;
@@ -34,6 +37,11 @@ public class EmployeeScopeService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setEmployeeRegionService(EmployeeRegionService employeeRegionService) {
         this.employeeRegionService = employeeRegionService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setElevatorMapper(ElevatorMapper elevatorMapper) {
+        this.elevatorMapper = elevatorMapper;
     }
 
     public Employee require(String empId) {
@@ -79,6 +87,26 @@ public class EmployeeScopeService {
             ids.add(e.platformId);
         }
         return ids;
+    }
+
+    /** 可见电梯（区域口径，与 MaintenanceCalendarService.scopedElevators 同款）：null=不限（特权/部门宽口径/无区域），空表=无可见电梯。 */
+    public List<Elevator> visibleElevators(Employee e) {
+        String role = RoleCatalog.canonical(e.role);
+        if (PRIVILEGED.contains(role) || DEPT_WIDE.contains(role)) {
+            return null;
+        }
+        List<String> mine = EmployeeRegions.of(e);
+        if (mine.isEmpty()) {
+            return null;
+        }
+        if (elevatorMapper == null) {
+            return List.of();
+        }
+        List<Elevator> all = elevatorMapper.selectList(new LambdaQueryWrapper<Elevator>());
+        return all == null ? List.of() : all.stream()
+                .filter(el -> !"INACTIVE".equals(el.status))
+                .filter(el -> el.regionId == null || el.regionId.isBlank() || mine.contains(el.regionId))
+                .toList();
     }
 
     /** 管理端记录详情/PDF 与列表共用同一读谓词：主维保或配合人任一命中即可。 */

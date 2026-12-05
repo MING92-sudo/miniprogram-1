@@ -1,6 +1,7 @@
 package com.cqwlw.maintenance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.cqwlw.maintenance.entity.Elevator;
 import com.cqwlw.maintenance.entity.Employee;
 import com.cqwlw.maintenance.entity.Fault;
 import com.cqwlw.maintenance.entity.MaintainRecord;
@@ -16,7 +17,9 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /** 统计报表聚合：窗口 90 天，按登录人数据范围过滤。 */
 @Service
@@ -84,10 +87,23 @@ public class StatsOverviewService {
         }
 
         LocalDate today = LocalDate.now(TimeUtil.ZONE);
-        Long expiring = contractMapper.selectCount(new LambdaQueryWrapper<MaintenanceContract>()
+        LambdaQueryWrapper<MaintenanceContract> contractScope = new LambdaQueryWrapper<MaintenanceContract>()
                 .eq(MaintenanceContract::getStatus, "ACTIVE")
                 .gt(MaintenanceContract::getEndDate, today)
-                .le(MaintenanceContract::getEndDate, today.plusDays(WINDOW_DAYS)));
+                .le(MaintenanceContract::getEndDate, today.plusDays(WINDOW_DAYS));
+        List<Elevator> visibleElevators = scopeService.visibleElevators(emp);
+        Long expiring;
+        if (visibleElevators == null) {
+            expiring = contractMapper.selectCount(contractScope);
+        } else {
+            Set<String> projectIds = visibleElevators.stream()
+                    .map(e -> e.projectId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            expiring = projectIds.isEmpty()
+                    ? 0L
+                    : contractMapper.selectCount(contractScope.in(MaintenanceContract::getProjectId, projectIds));
+        }
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("statsWindowDays", WINDOW_DAYS);
