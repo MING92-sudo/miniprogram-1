@@ -166,19 +166,40 @@ class UserLifecycleServiceTest {
         assertEquals(422, noPlatform.getCode());
         heir.platformId = HEIR_PID;
 
-        // 区域不匹配
-        heir.regionId = "reg_other";
-        stubLocks();
-        BizException region = assertThrows(BizException.class,
-                () -> service.resign(ACTOR, TARGET_ID, HEIR_ID));
-        assertEquals(422, region.getCode());
-
         verify(employeeMapper, never()).updateById(any(Employee.class));
         verify(employeeMapper, never()).bumpScopeVersion(anyString());
         verify(orderMapper, never()).selectInflightForUpdate(anyString());
         verify(orderMapper, never()).reassignWorker(anyString(), anyString(), anyString(), anyString());
         verify(orderMapper, never()).reassignAssistant(anyString(), anyString(), anyString(), anyString());
         verify(faultMapper, never()).reassignDispatchWorker(anyString(), anyString());
+    }
+
+    @Test
+    void differentRegionHeirSucceedsAndGainsTargetRegions() {
+        heir.regionId = "reg_other";
+        EmployeeRegionService regions = mock(EmployeeRegionService.class);
+        when(regions.regionIdsOf(TARGET_ID)).thenReturn(List.of("r1", "r2"));
+        service.setEmployeeRegionService(regions);
+
+        Map<String, Object> result = service.resign(ACTOR, TARGET_ID, HEIR_ID);
+
+        verify(regions).addAll(HEIR_ID, List.of("r1", "r2"));
+        verify(employeeMapper).updateById(target);
+        assertFalse(target.enabled);
+        assertTrue(tx.committed);
+        assertEquals(0, result.get("total"));
+    }
+
+    @Test
+    void unlimitedTargetDoesNotGrantUnlimitedToHeir() {
+        EmployeeRegionService regions = mock(EmployeeRegionService.class);
+        when(regions.regionIdsOf(TARGET_ID)).thenReturn(List.of());
+        service.setEmployeeRegionService(regions);
+
+        service.resign(ACTOR, TARGET_ID, HEIR_ID);
+
+        verify(regions, never()).addAll(anyString(), any());
+        verify(employeeMapper).updateById(target);
     }
 
     @Test

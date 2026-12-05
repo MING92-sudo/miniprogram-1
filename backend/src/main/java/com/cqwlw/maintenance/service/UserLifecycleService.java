@@ -27,6 +27,8 @@ public class UserLifecycleService {
     private final WorkOrderService workOrderService;
     private final TransactionTemplate transactionTemplate;
 
+    private EmployeeRegionService employeeRegionService;
+
     public UserLifecycleService(EmployeeMapper employeeMapper, WorkOrderMapper orderMapper,
                                 FaultMapper faultMapper, WorkOrderService workOrderService,
                                 TransactionTemplate transactionTemplate) {
@@ -35,6 +37,11 @@ public class UserLifecycleService {
         this.faultMapper = faultMapper;
         this.workOrderService = workOrderService;
         this.transactionTemplate = transactionTemplate;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEmployeeRegionService(EmployeeRegionService employeeRegionService) {
+        this.employeeRegionService = employeeRegionService;
     }
 
     public Map<String, Object> resign(String actorId, String targetId, String heirId) {
@@ -68,8 +75,11 @@ public class UserLifecycleService {
         if (isBlank(heir.platformId)) {
             throw new BizException(422, "接手人未完成平台人员登记，不能接手工单");
         }
-        if (!Objects.equals(nz(target.regionId), nz(heir.regionId))) {
-            throw new BizException(422, "接手人所属区域与离职人员不一致");
+        if (employeeRegionService != null) {
+            List<String> targetRegions = employeeRegionService.regionIdsOf(target.id);
+            if (!targetRegions.isEmpty()) {
+                employeeRegionService.addAll(heir.id, targetRegions);
+            }
         }
 
         int orderCount = migrateOrders(target, heir, actorId);
