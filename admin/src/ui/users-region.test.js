@@ -161,6 +161,17 @@ describe('UsersView 所属区域维护（D5）', () => {
     expect(toastText).toContain('急修单 2 条')
   })
 
+  it('更多菜单按视口定位，避免被表格滚动容器裁切', async () => {
+    const w = await mountUsers()
+    await w.find('.more-menu button').trigger('click')
+    await flushPromises()
+    const panel = w.find('.more-panel')
+    expect(panel.exists(), '应打开更多菜单').toBe(true)
+    const style = panel.attributes('style') || ''
+    expect(style, '面板应带视口坐标（fixed 定位）').toMatch(/top:\s*\d+px/)
+    expect(style, '面板应带视口坐标（fixed 定位）').toMatch(/left:\s*\d+px/)
+  })
+
   it('plain disable flow does not claim orders are transferred', async () => {
     const w = await mountUsers()
     await openRowAction(w, '停用账号')
