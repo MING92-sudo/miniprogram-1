@@ -708,6 +708,103 @@ public class WorkOrderService {
     }
 
 
+    /** 管理端派单：仅未认领 PENDING 工单可指定主维保；已签到/已指派须先退回池。 */
+    public Map<String, Object> assignPrincipal(String orderId, String workerId, String reason, String actorId) {
+        WorkOrder o = findOr404(orderId);
+        if (!"PENDING".equals(o.status)) {
+            throw new BizException(422, "仅待接单的维保工单可派单；已签到请先退回池");
+        }
+        if (!isBlank(o.workerName) || !isBlank(o.workerPlatformId)
+                || !isBlank(o.assistantName) || !isBlank(o.assistantPlatformId)
+                || hasCheckin(o.checkinExtraJson) || hasCheckin(o.assistantCheckinExtraJson)) {
+            throw new BizException(422, "该工单已认领或已指派，如需换人请先退回池");
+        }
+        if (isBlank(reason)) {
+            throw new BizException(422, "派单原因必填");
+        }
+        Employee worker = isBlank(workerId) ? null : employeeMapper.selectById(workerId);
+        if (worker == null) {
+            throw new BizException(1404, "维保人员不存在");
+        }
+        if (Boolean.FALSE.equals(worker.enabled)) {
+            throw new BizException(422, "该员工已停用，不可派单");
+        }
+        if (!isMaintRole(worker.role)) {
+            throw new BizException(422, "仅维保人员可接维保工单");
+        }
+        if (isBlank(worker.platformId)) {
+            throw new BizException(422, "该员工未完成平台人员登记，无法派单");
+        }
+        if (auditLogService == null) {
+            throw new BizException(500, "审计服务不可用，禁止派单操作");
+        }
+        SysAuditLog audit = new SysAuditLog();
+        audit.actorId = actorId;
+        audit.actorRole = "EMPLOYEE";
+        audit.action = "order:assign-principal";
+        audit.target = o.id;
+        audit.beforeSnap = JsonUtil.write(assignSnapshot(o));
+        audit.afterSnap = JsonUtil.write(JsonUtil.map("workerName", worker.name,
+                "workerPlatformId", worker.platformId));
+        audit.reason = reason;
+        audit.result = "SUCCESS";
+        transactionTemplate.executeWithoutResult(tx -> {
+            auditLogService.append(audit);
+            int updated = orderMapper.assignUnclaimedOrder(o.id, worker.name, worker.platformId);
+            if (updated != 1) {
+                WorkOrder fresh = orderMapper.selectById(o.id);
+                if (fresh == null) {
+                    throw new BizException(1404, "工单不存在");
+                }
+                String claimer = !isBlank(fresh.workerName) ? fresh.workerName : "其他维保人员";
+                throw new BizException(422, "工单已被 " + claimer + " 认领，请刷新后查看");
+            }
+            notifyAssignee(o, worker);
+        });
+        o.workerName = worker.name;
+        o.workerPlatformId = worker.platformId;
+        return JsonUtil.map("ok", true, "status", "PENDING", "orderId", o.id,
+                "workerName", worker.name, "workerPlatformId", worker.platformId);
+    }
+
+    private static boolean isMaintRole(String role) {
+        String c = com.cqwlw.maintenance.auth.RoleCatalog.canonical(role);
+        return com.cqwlw.maintenance.auth.RoleCatalog.MAINT_TECH.equals(c)
+                || com.cqwlw.maintenance.auth.RoleCatalog.LEADER.equals(c)
+                || com.cqwlw.maintenance.auth.RoleCatalog.MAINT_SUP.equals(c)
+                || com.cqwlw.maintenance.auth.RoleCatalog.MAINT_MGR.equals(c);
+    }
+
+    private static Map<String, Object> assignSnapshot(WorkOrder o) {
+        Map<String, Object> snap = new LinkedHashMap<>();
+        snap.put("orderId", o.id);
+        snap.put("orderNo", nz(o.orderNo));
+        snap.put("status", nz(o.status));
+        snap.put("regionId", nz(o.regionId));
+        snap.put("workerName", nz(o.workerName));
+        snap.put("workerPlatformId", nz(o.workerPlatformId));
+        snap.put("assistantName", nz(o.assistantName));
+        snap.put("assistantPlatformId", nz(o.assistantPlatformId));
+        snap.put("planTime", TimeUtil.format(o.planTime));
+        return snap;
+    }
+
+    private void notifyAssignee(WorkOrder o, Employee worker) {
+        Elevator el = o.elevatorId == null ? null : elevatorMapper.selectById(o.elevatorId);
+        String name = el == null ? nz(o.orderNo) : el.displayName();
+        Message msg = new Message();
+        msg.id = Ids.next("msg");
+        msg.title = "人工派单通知";
+        msg.content = name + " " + nz(o.workType) + " 已由主管指派给你，请到场签到接单。";
+        msg.createdAt = TimeUtil.now();
+        msg.readFlag = false;
+        if (messageDelivery == null) {
+            messageMapper.insert(msg);
+        } else {
+            messageDelivery.sendToEmployees(msg, List.of(worker.id));
+        }
+    }
+
     /** ②未认领 PENDING → 幂等 ok，不改状态、不写审计、不动库； */
     public Map<String, Object> releaseToPool(String orderId, String actorId) {
         WorkOrder o = findOr404(orderId);
