@@ -121,6 +121,78 @@ describe('DispatchView 维保工单池页签（D2/D10）', () => {
     expect(doneRow, '列表应含 DONE 工单行').toBeTruthy()
     expect(doneRow.text()).not.toContain('退回池')
   })
+
+  function mockEmployees() {
+    http.get.mockImplementation((url) => {
+      if (url === '/work-orders') return Promise.resolve(POOL)
+      if (url === '/faults') return Promise.resolve([])
+      if (url === '/employees') return Promise.resolve([
+        { id: 'emp_zhang', name: '张伟', role: 'MAINT_TECH', platformId: 'pid_zhang',
+          enabled: true, regionIds: ['rg_jiangbei'], regionText: '江北区' }
+      ])
+      if (url === '/elevators') return Promise.resolve({ list: [] })
+      if (url === '/settings') return Promise.resolve({})
+      return Promise.resolve([])
+    })
+  }
+
+  it('未认领工单行内「派单」调用 POST /admin/orders/{id}/assign', async () => {
+    mockEmployees()
+    const w = await mountDispatch()
+    await openPoolTab(w)
+    const btn = w.findAll('button').find(
+      b => b.text().includes('派单') && b.element.closest('tr')?.textContent.includes('WB20261121001'))
+    expect(btn, '未认领工单行应有「派单」按钮').toBeTruthy()
+    await btn.trigger('click')
+    await flushPromises()
+
+    const drawer = w.findAll('.drawer').find(d => d.text().includes('派单'))
+    expect(drawer, '应弹出派单抽屉').toBeTruthy()
+    await drawer.find('select').setValue('emp_zhang')
+    await flushPromises()
+    expect(drawer.text()).toContain('不在工单区域')
+    await drawer.find('textarea').setValue('区域无人认领，主管指派')
+    const ok = drawer.findAll('button').find(b => b.text().includes('确认派单'))
+    await ok.trigger('click')
+    await flushPromises()
+
+    expect(http.post).toHaveBeenCalledWith('/admin/orders/wo_pool_1/assign', {
+      workerId: 'emp_zhang', reason: '区域无人认领，主管指派'
+    })
+  })
+
+  it('已认领 / 已完成工单不渲染「派单」入口', async () => {
+    mockEmployees()
+    const w = await mountDispatch()
+    await openPoolTab(w)
+    const claimed = w.findAll('tr').find(tr => tr.text().includes('WB20261121002'))
+    const done = w.findAll('tr').find(tr => tr.text().includes('WB20261120003'))
+    expect(claimed.text()).not.toContain('派单')
+    expect(done.text()).not.toContain('派单')
+  })
+
+  it('派单双击只发送一次请求', async () => {
+    mockEmployees()
+    let resolvePost
+    http.post.mockImplementation(() => new Promise((resolve) => { resolvePost = resolve }))
+    const w = await mountDispatch()
+    await openPoolTab(w)
+    const btn = w.findAll('button').find(
+      b => b.text().includes('派单') && b.element.closest('tr')?.textContent.includes('WB20261121001'))
+    await btn.trigger('click')
+    await flushPromises()
+    const drawer = w.findAll('.drawer').find(d => d.text().includes('派单'))
+    await drawer.find('select').setValue('emp_zhang')
+    await drawer.find('textarea').setValue('区域无人认领')
+    const ok = drawer.findAll('button').find(b => b.text().includes('确认派单'))
+    await ok.trigger('click')
+    await ok.trigger('click')
+    await flushPromises()
+
+    expect(http.post).toHaveBeenCalledTimes(1)
+    resolvePost({ ok: true, workerName: '张伟' })
+    await flushPromises()
+  })
 })
 
 describe('DispatchView 代报修原子提交（Task 20）', () => {

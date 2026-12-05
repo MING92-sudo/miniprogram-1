@@ -10,3 +10,8 @@ export function workOrders(params) {
 export function releaseToPool(id) {
   return http.post(`/admin/orders/${id}/release-to-pool`, {})
 }
+
+/** 管理端派单：仅未认领 PENDING 工单；指定主维保后工单离开区域池。 */
+export function assignOrder(id, data) {
+  return http.post(`/admin/orders/${id}/assign`, data)
+}

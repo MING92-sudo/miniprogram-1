@@ -73,6 +73,9 @@
         </template>
         <template #cell-status="{ row }"><StatusTag :status="row.status" :label="poolStatusLabel(row.status)" /></template>
         <template #row-actions="{ row }">
+          <PermButton v-if="isUnclaimed(row)" code="order:dispatch"
+            label="派单" variant="ghost" size="xs" icon="user-check"
+            c-tip="指定主维保，工单离开区域池" @click="openAssign(row)" />
           <PermButton v-if="row.status !== 'DONE' && row.status !== 'CANCELLED'" code="order:dispatch"
             label="退回池" variant="ghost" size="xs" icon="refresh" c-tip="清空认领回区域池，审计先行" @click="askRelease(row)" />
         </template>
@@ -145,13 +148,39 @@
       @close="releaseTarget = null" @confirm="submitRelease">
       <RuleNote icon="alert">{{ releaseNote }}</RuleNote>
     </Modal>
+
+    <Drawer :open="assignOpen" title="派单" :sub="assignTarget ? (assignTarget.orderNo || assignTarget.id) : ''"
+      note="order:dispatch" @close="assignOpen = false">
+      <div class="form-grid one">
+        <FormField label="维保人员" required :error="assignErr.worker">
+          <select v-model="assignForm.workerId" class="ctl">
+            <option value="">请选择维保人员</option>
+            <option v-for="w in maintWorkers" :key="w.id" :value="w.id">
+              {{ w.name }} · {{ w.regionText || '不限区域' }}
+            </option>
+          </select>
+        </FormField>
+        <FormField label="派单原因" required :error="assignErr.reason">
+          <textarea v-model="assignForm.reason" class="ctl" placeholder="必填" />
+        </FormField>
+      </div>
+      <RuleNote v-if="assignRegionMismatch" icon="alert">
+        该人员不在工单区域，仍可派单；派单后工单离开区域池，只出现在该人员的待办中。
+      </RuleNote>
+      <template #footer>
+        <button class="btn btn-ghost" type="button" @click="assignOpen = false">取消</button>
+        <button class="btn btn-primary" type="button" :disabled="assigning" @click="submitAssign">
+          <svg class="ic" aria-hidden="true"><use href="#i-check" /></svg>确认派单
+        </button>
+      </template>
+    </Drawer>
   </div>
 </template>
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import http from '../api/client'
 import { minutesBetween } from '../ui/datetime'
-import { workOrders, releaseToPool } from '../api/orders'
+import { workOrders, releaseToPool, assignOrder } from '../api/orders'
 import DataTable from '../ui/DataTable.vue'
 import ViewHead from '../ui/ViewHead.vue'
 import PageMeta from '../ui/PageMeta.vue'
@@ -358,6 +387,50 @@ async function loadPool() {
     poolRows.value = Array.isArray(d) ? d : (d && d.list) || []
     poolLoaded.value = true
   } catch (e) { toast.error(e.message || '维保工单池加载失败') } finally { poolLoading.value = false }
+}
+
+// ── 派单：仅未认领 PENDING 工单，指定主维保后离开区域池 ──
+const MAINT_ROLES = new Set(['MAINT_TECH', 'LEADER', 'MAINT_SUP', 'MAINT_MGR'])
+const maintWorkers = computed(() => (workers.value || []).filter(
+  w => w && w.enabled !== false && w.platformId && MAINT_ROLES.has(String(w.role || '').toUpperCase())))
+const assignOpen = ref(false)
+const assignTarget = ref(null)
+const assigning = ref(false)
+const assignForm = ref({ workerId: '', reason: '' })
+const assignErr = ref({ worker: '', reason: '' })
+const assignRegionMismatch = computed(() => {
+  const t = assignTarget.value
+  const w = maintWorkers.value.find(x => x.id === assignForm.value.workerId)
+  return Boolean(t && w && t.regionId && Array.isArray(w.regionIds) && w.regionIds.length
+    && !w.regionIds.includes(t.regionId))
+})
+function openAssign(row) {
+  assignTarget.value = row
+  assignForm.value = { workerId: '', reason: '' }
+  assignErr.value = { worker: '', reason: '' }
+  assignOpen.value = true
+}
+async function submitAssign() {
+  if (assigning.value || !assignTarget.value) return
+  const err = { worker: '', reason: '' }
+  if (!assignForm.value.workerId) err.worker = '请选择维保人员'
+  if (!assignForm.value.reason.trim()) err.reason = '原因必填'
+  assignErr.value = err
+  if (err.worker || err.reason) return
+  assigning.value = true
+  try {
+    const r = await assignOrder(assignTarget.value.id, {
+      workerId: assignForm.value.workerId,
+      reason: assignForm.value.reason.trim()
+    })
+    toast.success('已派单 · 工单已离开区域池', (r && r.workerName) || '')
+    assignOpen.value = false
+    await loadPool()
+  } catch (e) {
+    toast.error(e.message || '派单失败')
+  } finally {
+    assigning.value = false
+  }
 }
 
 // 退回池：未签到直接清认领回池；已签到（PROCESSING/有签到留痕）二次确认须明示留痕转审计
