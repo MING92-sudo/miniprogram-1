@@ -348,9 +348,7 @@ const STATES = {
     "CLIENT_SIGNER": "Y"
   },
   "client:evaluate": {
-    "PLATFORM_ADMIN": "Y",
-    "CLIENT_ADMIN": "Y",
-    "CLIENT_SIGNER": "Y"
+    "PLATFORM_ADMIN": "Y"
   },
   "client:download": {
     "PLATFORM_ADMIN": "Y",
