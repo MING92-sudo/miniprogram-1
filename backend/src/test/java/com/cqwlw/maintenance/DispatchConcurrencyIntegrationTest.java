@@ -432,18 +432,17 @@ class DispatchConcurrencyIntegrationTest {
     private static void insertElevator(String elevatorId, LocalDateTime lastMaintenanceAt) throws Exception {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(
-                     "INSERT INTO elevator (id, elevator_code, elevator_name, category, region_id, "
+                     "INSERT INTO elevator (id, elevator_code, category, region_id, "
                              + "work_type_code, interval_days, status, last_maintenance_at) "
-                             + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+                             + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)")) {
             statement.setString(1, elevatorId);
             statement.setString(2, "EM-" + elevatorId);
-            statement.setString(3, "并发测试电梯");
-            statement.setString(4, "曳引与强制驱动电梯");
-            statement.setString(5, "rg_race");
-            statement.setString(6, "HM");
-            statement.setInt(7, 15);
-            statement.setString(8, "ACTIVE");
-            statement.setTimestamp(9, Timestamp.valueOf(lastMaintenanceAt));
+            statement.setString(3, "曳引与强制驱动电梯");
+            statement.setString(4, "rg_race");
+            statement.setString(5, "HM");
+            statement.setInt(6, 15);
+            statement.setString(7, "ACTIVE");
+            statement.setTimestamp(8, Timestamp.valueOf(lastMaintenanceAt));
             statement.executeUpdate();
         }
     }

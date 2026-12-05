@@ -133,6 +133,18 @@ public class AdminScheduleController {
                 String.valueOf(request.getAttribute(AuthInterceptor.ATTR_EMP_ID)))));
     }
 
+    /** 管理端派单：仅未认领 PENDING 工单可指定主维保；已签到/已指派可先退回池。 */
+    @RequirePerm(value = PermissionMatrix.ORDER_DISPATCH, access = RequirePerm.Access.WRITE)
+    @PostMapping("/admin/orders/{id}/assign")
+    public ApiResponse<Map<String, Object>> assignOrder(@PathVariable String id,
+                                                        @RequestBody(required = false) Map<String, Object> body,
+                                                        HttpServletRequest request) {
+        Map<String, Object> b = body == null ? Map.of() : body;
+        return ApiResponse.ok(idempotent(request, b, () -> workOrderService.assignPrincipal(id,
+                str(b, "workerId"), str(b, "reason"),
+                String.valueOf(request.getAttribute(AuthInterceptor.ATTR_EMP_ID)))));
+    }
+
     private static String nz(String s) {
         return s == null ? "" : s;
     }

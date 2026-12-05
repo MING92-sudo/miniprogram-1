@@ -21,6 +21,15 @@ public interface WorkOrderMapper extends BaseMapper<WorkOrder> {
                    @Param("name") String name,
                    @Param("pid") String pid);
 
+    /** 管理端人工派单：仅未认领 PENDING 工单可原子指定主维保；与签到抢单同一空槽谓词。 */
+    @Update("UPDATE work_order SET worker_name = #{name}, worker_platform_id = #{pid} "
+            + "WHERE id = #{id} AND status = 'PENDING' "
+            + "AND (worker_name IS NULL OR worker_name = '') "
+            + "AND (worker_platform_id IS NULL OR worker_platform_id = '')")
+    int assignUnclaimedOrder(@Param("id") String id,
+                             @Param("name") String name,
+                             @Param("pid") String pid);
+
     /** 签退原子抢占：首次要求原记录 ID 为空，整改要求仍为本次读取到的原记录 ID。 */
     @Update("UPDATE work_order SET status = 'DONE', checkout_time = #{checkoutTime}, "
             + "original_record_id = #{originalRecordId}, report_status = #{reportStatus}, duration = #{duration} "
