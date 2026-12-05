@@ -7,8 +7,32 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+
 @Mapper
 public interface MaintainRecordMapper extends BaseMapper<MaintainRecord> {
+
+    /** 统计窗口聚合：一次合格率与双签完整率的分子/分母（90 天窗口由调用方传入）。 */
+    @Select("<script>SELECT COUNT(*) AS totalCount, "
+            + "COALESCE(SUM(CASE WHEN problem_codes_json IS NULL OR problem_codes_json = '' "
+            + "OR problem_codes_json = '[]' "
+            + "OR (JSON_VALID(problem_codes_json) AND JSON_LENGTH(problem_codes_json) = 1 "
+            + "AND JSON_CONTAINS(problem_codes_json, '\"S0\"')) "
+            + "THEN 1 ELSE 0 END), 0) AS passCount, "
+            + "COALESCE(SUM(CASE WHEN worker_signature_url IS NOT NULL AND worker_signature_url <> '' "
+            + "AND assistant_signature_url IS NOT NULL AND assistant_signature_url <> '' "
+            + "THEN 1 ELSE 0 END), 0) AS dualCount "
+            + "FROM maintain_record WHERE COALESCE(checkout_time, created_at) >= #{since} "
+            + "<if test='ids != null'> AND (worker_platform_id IN "
+            + "<foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach> "
+            + "OR assistant_platform_id IN "
+            + "<foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach>) </if>"
+            + "</script>")
+    Map<String, Object> aggregateWindow(@Param("since") LocalDateTime since,
+                                        @Param("ids") Collection<String> ids);
 
     @Select("SELECT * FROM maintain_record WHERE id = #{id} FOR UPDATE")
     MaintainRecord selectByIdForUpdate(@Param("id") String id);
