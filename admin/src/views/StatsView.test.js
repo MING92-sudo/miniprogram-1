@@ -27,49 +27,54 @@ function metric(w, label) {
   return w.findAll('.kpi').find((k) => k.find('.kpi-k').text().includes(label))
 }
 
-describe('StatsView 分页记录统计口径', () => {
-  let rows
+const FULL_STATS = {
+  elevators: 12,
+  passRate: 92.5,
+  dualSignRate: 88,
+  pendingReview: 3,
+  slaRate: 95,
+  expiringContracts: 2,
+  statsWindowDays: 90
+}
 
+describe('StatsView 后端真实聚合', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     router.push('/')
     http.get.mockReset()
-    rows = Array.from({ length: 20 }, (_, i) => ({
-      id: 'r' + i,
-      checkAbnormal: 0,
-      workerSigned: true,
-      assistantSigned: true,
-      lifecycleStatus: 'PENDING_REVIEW'
-    }))
     http.get.mockImplementation((url) => {
-      if (url === '/admin/records') return Promise.resolve({ list: rows, total: 25, page: 1, size: 20 })
-      if (url === '/stats') return Promise.resolve({ elevators: 0 })
+      if (url === '/stats') return Promise.resolve(FULL_STATS)
+      if (url === '/admin/records') return Promise.resolve({ list: [], total: 30, page: 1, size: 20 })
       return Promise.resolve([])
     })
   })
 
-  it('只取得部分记录时，不展示全量合格率、双签率和待复核数', async () => {
+  it('shows backend aggregate values instead of placeholders', async () => {
+    const w = mount(StatsView, { global: { plugins: [router] } })
+    await flushPromises()
+
+    expect(metric(w, '一次合格率').find('.kpi-n').text()).toBe('92.5%')
+    expect(metric(w, '双签完整率').find('.kpi-n').text()).toBe('88%')
+    expect(metric(w, '待复核积压').find('.kpi-n').text()).toBe('3单')
+    expect(metric(w, 'SLA 达成率').find('.kpi-n').text()).toBe('95%')
+    expect(metric(w, '合同临期数').find('.kpi-n').text()).toBe('2份')
+    expect(w.text()).not.toContain('待聚合接口')
+    w.unmount()
+  })
+
+  it('shows 暂无数据 when aggregate value is null', async () => {
+    http.get.mockImplementation((url) => {
+      if (url === '/stats') return Promise.resolve({ elevators: 0, passRate: null, slaRate: null })
+      if (url === '/admin/records') return Promise.resolve({ list: [], total: 0, page: 1, size: 20 })
+      return Promise.resolve([])
+    })
     const w = mount(StatsView, { global: { plugins: [router] } })
     await flushPromises()
 
     expect(metric(w, '一次合格率').find('.kpi-n').text()).toBe('—')
-    expect(metric(w, '双签完整率').find('.kpi-n').text()).toBe('—')
-    expect(metric(w, '待复核积压').find('.kpi-n').text()).toBe('—')
-    w.unmount()
-  })
-
-  it('记录总数不超过当前行数时，正常展示真实统计值', async () => {
-    http.get.mockImplementation((url) => {
-      if (url === '/admin/records') return Promise.resolve({ list: rows, total: rows.length, page: 1, size: 20 })
-      if (url === '/stats') return Promise.resolve({ elevators: 0 })
-      return Promise.resolve([])
-    })
-    const w = mount(StatsView, { global: { plugins: [router] } })
-    await flushPromises()
-
-    expect(metric(w, '一次合格率').find('.kpi-n').text()).toBe('100%')
-    expect(metric(w, '双签完整率').find('.kpi-n').text()).toBe('100%')
-    expect(metric(w, '待复核积压').find('.kpi-n').text()).toBe('20单')
+    expect(metric(w, '一次合格率').text()).toContain('暂无数据')
+    expect(metric(w, 'SLA 达成率').find('.kpi-n').text()).toBe('—')
+    expect(w.text()).not.toContain('待聚合接口')
     w.unmount()
   })
 })
