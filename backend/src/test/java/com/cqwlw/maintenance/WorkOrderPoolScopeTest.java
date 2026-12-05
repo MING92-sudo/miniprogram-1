@@ -204,6 +204,69 @@ class WorkOrderPoolScopeTest {
         assertTrue(sql.contains("region_id"), "绑定区域员工的列表查询必须带 region_id 谓词：" + sql);
     }
 
+    /** 多区域：每个关联区域的池工单都可认领，未关联区域仍 1403 */
+    @Test
+    void multiRegionWorkerClaimsPoolOrdersInEveryAssignedRegion() {
+        Employee me = employee(EMP_NOREGION, "MAINT_TECH", null, PID_NOREGION);
+        me.regionIds = List.of(R1, R2);
+        when(employeeMapper.selectById(EMP_NOREGION)).thenReturn(me);
+        WorkOrder r1 = poolOrder("wo_multi_r1", R1);
+        WorkOrder r2 = poolOrder("wo_multi_r2", R2);
+        WorkOrder other = poolOrder("wo_multi_other", "region_other");
+
+        assertEquals(2, service.scopeOrders(List.of(r1, r2, other), EMP_NOREGION).size());
+        assertDoesNotThrow(() -> service.requireOrderScope(r1, EMP_NOREGION));
+        assertDoesNotThrow(() -> service.requireOrderScope(r2, EMP_NOREGION));
+        BizException e = assertThrows(BizException.class,
+                () -> service.requireOrderScope(other, EMP_NOREGION));
+        assertEquals(1403, e.getCode());
+    }
+
+    /** 多区域列表查询必须用 IN，而不是旧单值等值 */
+    @Test
+    void multiRegionListQueryUsesInPredicate() {
+        Employee me = employee(EMP_NOREGION, "MAINT_TECH", null, PID_NOREGION);
+        me.regionIds = List.of(R1, R2);
+        when(employeeMapper.selectById(EMP_NOREGION)).thenReturn(me);
+        Page<WorkOrder> empty = new Page<>(1, 20);
+        when(orderMapper.selectPage(any(), any())).thenReturn(empty);
+
+        service.listOrders(Map.of(), EMP_NOREGION);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaQueryWrapper<WorkOrder>> captor = ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(orderMapper).selectPage(any(), captor.capture());
+        String sql = captor.getValue().getSqlSegment().toLowerCase();
+        assertTrue(sql.contains("region_id in"), sql);
+        Collection<Object> params = captor.getValue().getParamNameValuePairs().values();
+        assertTrue(params.contains(R1), "IN 参数应包含 R1：" + params);
+        assertTrue(params.contains(R2), "IN 参数应包含 R2：" + params);
+    }
+
+    /** 配合人候选：多区域员工任一关联区域匹配即可，完全不相交仍排除 */
+    @Test
+    void partnerCandidatesAllowAnyAssignedRegion() {
+        WorkOrder o = claimedOrder("wo_partner_multi", R1, PID_W1);
+        when(orderMapper.selectById(o.id)).thenReturn(o);
+        Employee peerBoth = employee(EMP_PEER, "MAINT_TECH", R2, PID_PEER);
+        peerBoth.regionIds = List.of(R2, R1);
+        Employee otherOnly = employee(EMP_W2, "MAINT_TECH", R2, PID_W2);
+        otherOnly.regionIds = List.of(R2);
+        when(employeeMapper.selectList(isNull())).thenReturn(List.of(
+                employee(EMP_W1, "MAINT_TECH", R1, PID_W1), peerBoth, otherOnly,
+                employee(EMP_NOREGION, "MAINT_TECH", null, PID_NOREGION)));
+
+        Map<String, Object> out = service.partnerCandidates(o.id, EMP_W1);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> list = (List<Map<String, Object>>) out.get("list");
+        java.util.Set<String> ids = list.stream().map(m -> String.valueOf(m.get("id")))
+                .collect(java.util.stream.Collectors.toSet());
+
+        assertTrue(ids.contains(EMP_PEER), "任一关联区域命中即可指定");
+        assertTrue(ids.contains(EMP_NOREGION), "不限区域员工可指定");
+        assertFalse(ids.contains(EMP_W2), "区域不相交不可指定");
+    }
+
     /** 配合人候选：不限区域员工可被任意区域工单指定，异区域仍排除 */
     @Test
     void partnerCandidatesIncludeUnlimitedRegionWorker() {

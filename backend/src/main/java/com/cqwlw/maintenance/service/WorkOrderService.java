@@ -328,10 +328,10 @@ public class WorkOrderService {
                 root.or(poolScope -> {
                     poolScope.and(worker -> worker.isNull(WorkOrder::getWorkerPlatformId)
                             .or().eq(WorkOrder::getWorkerPlatformId, ""));
-                    // 员工区域为空 = 不限区域；强校验开关只约束电梯/工单区域
-                    boolean unlimited = emp.regionId == null || emp.regionId.isBlank();
+                    // 区域集合为空 = 不限区域；强校验开关只约束电梯/工单区域
+                    List<String> mine = EmployeeRegions.of(emp);
                     boolean strict = props != null && props.isRegionRequired();
-                    if (unlimited) {
+                    if (mine.isEmpty()) {
                         if (strict) {
                             poolScope.and(region -> region.isNotNull(WorkOrder::getRegionId)
                                     .ne(WorkOrder::getRegionId, ""));
@@ -340,11 +340,11 @@ public class WorkOrderService {
                         poolScope.and(region -> {
                             if (strict) {
                                 region.isNotNull(WorkOrder::getRegionId).ne(WorkOrder::getRegionId, "")
-                                        .eq(WorkOrder::getRegionId, emp.regionId);
+                                        .in(WorkOrder::getRegionId, mine);
                                 return;
                             }
                             region.isNull(WorkOrder::getRegionId).or().eq(WorkOrder::getRegionId, "")
-                                    .or().eq(WorkOrder::getRegionId, emp.regionId);
+                                    .or().in(WorkOrder::getRegionId, mine);
                         });
                     }
                 });
@@ -442,10 +442,11 @@ public class WorkOrderService {
         if (props != null && props.isRegionRequired() && (o.regionId == null || o.regionId.isBlank())) {
             return false; // 强校验：无区域工单不进池，只允许管理端处理
         }
-        if (emp.regionId == null || emp.regionId.isBlank()) {
+        List<String> mine = EmployeeRegions.of(emp);
+        if (mine.isEmpty()) {
             return true; // 员工不限区域：可认领任意区域池工单
         }
-        return o.regionId == null || o.regionId.isBlank() || o.regionId.equals(emp.regionId);
+        return o.regionId == null || o.regionId.isBlank() || mine.contains(o.regionId);
     }
 
     public Map<String, Object> resolveByElevator(String elevatorCode, String empId) {
@@ -676,7 +677,8 @@ public class WorkOrderService {
         if (e.platformId.equals(o.workerPlatformId)) {
             return false;
         }
-        return isBlank(o.regionId) || isBlank(e.regionId) || o.regionId.equals(e.regionId);
+        List<String> mine = EmployeeRegions.of(e);
+        return isBlank(o.regionId) || mine.isEmpty() || mine.contains(o.regionId);
     }
 
 
