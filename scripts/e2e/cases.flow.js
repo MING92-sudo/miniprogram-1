@@ -1,32 +1,9 @@
 'use strict'
 /** 覆盖：建档 → 客户账号开通 → 登录 → 工单现场作业（签到/配合人指定/清单/电子签名/签退）→ 客户签字 → 管理端归档。 */
 
-const fs = require('fs')
-const path = require('path')
-const { execFileSync } = require('child_process')
 const { BASE, get, post, put, del, record, suite, assert, assertEq, login, colors } = require('./lib')
 const { seed, accounts } = require('./seed')
-
-/** 直连数据库执行 SQL（仅用于造/校测试前置，如时间回拨、状态核对） */
-function dbExec(sql) {
-  const root = path.resolve(__dirname, '../../')
-  let pass = process.env.DB_PASSWORD || ''
-  if (!pass) {
-    try {
-      const env = fs.readFileSync(path.join(root, '.env'), 'utf8')
-      const m = env.match(/^DB_PASSWORD=(.*)$/m)
-      if (m) pass = m[1].trim()
-    } catch (e) {
-      /* 无 .env 时留空 */
-    }
-  }
-  const args = ['--default-character-set=utf8mb4', '-h127.0.0.1', '-P3306', '-umaintenance_app', 'maintenance', '-N', '-e', sql]
-  return execFileSync('mysql', args, {
-    env: { ...process.env, MYSQL_PWD: pass },
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe']
-  }).trim()
-}
+const { dbExec } = require('./db')
 
 /** 一步一记录的小工具：成功记 PASS，异常记 FAIL 并终止本 flow */
 async function step(name, fn, expect = 'ok') {
@@ -96,9 +73,10 @@ async function runFlowCases(ctx) {
     const list = await step('③ 客户账号列表含新账号', () => get(`/use-units/${f1.unitId}/accounts`, admin))
     assert((list.data || []).some((a) => a.id === f1.accountId), '客户账号出现在列表')
 
-    // 新客户登录 → 应拿到 CUSTOMER 主体
+    // 新客户登录 → 应拿到 CUSTOMER 主体（初始口令为开通响应回显的随机值）
+    const clientPwd = (acc.data && acc.data.initialPassword) || phone.slice(-6)
     const cl = await step('④ 新客户账号登录（自动分流到客户通道）', () =>
-      post('/auth/login', { phone, password: phone.slice(-6) })
+      post('/auth/login', { phone, password: clientPwd })
     )
     assertEq(cl.data.principalType, 'CUSTOMER', '新客户 principalType')
     assertEq(cl.data.userInfo.useUnitId, f1.unitId, '新客户 useUnitId')
@@ -160,25 +138,36 @@ async function runFlowCases(ctx) {
     await step('⑬ 删除临时电梯', () => del(`/elevators/${f1.elevatorId}`, admin))
     await step('⑭ 删除临时员工', () => del(`/employees/${f1.employeeId}`, admin))
     await step('⑮ 删除临时使用单位（连带客户账号）', () => del(`/use-units/${f1.unitId}`, admin))
-    record('⑯ 删除后客户账号不可登录', await post('/auth/login', { phone, password: phone.slice(-6) }), 401)
+    record('⑯ 删除后客户账号不可登录', await post('/auth/login', { phone, password: clientPwd }), 401)
   } catch (e) {
     console.log(colors.yellow(`  ! F1 中断：${e.message}`))
   }
 
   // ══════════════ F2. 工单现场作业全链路 ══════════════
   suite('F2. 工单：签到 → 配合人指定 → 清单 → 电子签名 → 签退')
-  const woId = seed.workOrders.wo1
+  // 工单 ID 由演示种子随机生成：按「主维保区域 + 未认领优先」运行时解析
+  const techRegions = dbExec(`SELECT region_id FROM sys_employee_region `
+    + `WHERE employee_id='${seed.employees.maintTech}' COLLATE utf8mb4_general_ci`).split('\n').filter(Boolean)
+  const regionClause = techRegions.length
+    ? `(el.region_id IS NULL OR el.region_id='' OR el.region_id IN (${techRegions.map(r => `'${r}'`).join(',')}))`
+    : '1=1'
+  const woId = dbExec(`SELECT wo.id FROM work_order wo LEFT JOIN elevator el ON el.id = wo.elevator_id `
+    + `WHERE ${regionClause} `
+    + `ORDER BY (wo.status='PENDING' AND (wo.worker_platform_id IS NULL OR wo.worker_platform_id='')) DESC, wo.id LIMIT 1`)
   try {
+    assert(woId, '无可供现场作业的工单（演示种子缺失）')
     // 必须无条件重置——只看 status 不够：上次中断可能留下 checkin_extra（签到痕迹）而状态已回 PENDING，会导致「主维保人员已签到，不可重复签到」。
     const before = dbExec(`SELECT CONCAT(status,'|',IFNULL(checkin_extra,''),'|',IFNULL(assistant_checkin_extra,'')) FROM work_order WHERE id='${woId}'`)
     dbExec(
-      `UPDATE work_order SET status='PENDING', checkin_time=NULL, checkout_time=NULL, ` +
+      `UPDATE work_order SET status='PENDING', worker_name='', assistant_name='', ` +
+        `worker_platform_id=NULL, assistant_platform_id=NULL, ` +
+        `checkin_time=NULL, checkout_time=NULL, duration='', original_record_id=NULL, report_status=NULL, ` +
         `checkin_extra=NULL, assistant_checkin_extra=NULL, ` +
         `worker_signature_file_id=NULL, assistant_signature_file_id=NULL, ` +
         `worker_signature_at=NULL, assistant_signature_at=NULL ` +
         `WHERE id='${woId}'`
     )
-    console.log(colors.gray(`    wo_1 复位：${before.split('|')[0]} → PENDING`))
+    console.log(colors.gray(`    ${woId} 复位：${before.split('|')[0]} → PENDING`))
 
     const dt = await step('① 主维保可见工单详情', () => get(`/work-orders/${woId}`, tech))
     assert(dt.data && (dt.data.id === woId || dt.data.order && dt.data.order.id === woId), '工单详情返回本体')
@@ -186,11 +175,11 @@ async function runFlowCases(ctx) {
     const lq = await login(accounts.worker2.phone, accounts.worker2.password)
     const lqToken = lq.token
 
-    // 主维保签到（坐标取电梯档案坐标）
-    const coords = dbExec(`SELECT CONCAT(lat,',',lng) FROM elevator WHERE id='${seed.elevators.el1}'`).split(',')
-    const lat = Number(coords[0])
-    const lng = Number(coords[1])
-    assert(lat > 0 && lng > 0, '电梯有坐标')
+    // 主维保签到（坐标取工单所属电梯档案坐标；无坐标电梯用默认点，后端按 UNKNOWN 只留痕）
+    const woElevatorId = dbExec(`SELECT elevator_id FROM work_order WHERE id='${woId}'`)
+    const coords = dbExec(`SELECT CONCAT(IFNULL(lat,''),',',IFNULL(lng,'')) FROM elevator WHERE id='${woElevatorId}'`).split(',')
+    const lat = Number(coords[0]) || 29.7192
+    const lng = Number(coords[1]) || 106.6335
 
     await step('② 主维保签到（带定位）', () =>
       post(`/work-orders/${woId}/checkin`, {
@@ -229,7 +218,7 @@ async function runFlowCases(ctx) {
     for (const it of items) {
       const id = it.id
       if (it.notInThisRun) continue
-      const body = { result: 'OK' }
+      const body = { result: 'NORMAL' }
       if (it.photoRequired) body.photoFileIds = [photoFileId]
       const r = await post(`/work-orders/${woId}/checklist/${id}`, body, tech)
       if (r.code === 0) submitted++

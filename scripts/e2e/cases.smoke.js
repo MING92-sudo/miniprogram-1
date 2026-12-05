@@ -3,6 +3,26 @@
 
 const { get, post, postForm, put, del, patch, record, suite, assert, assertEq, call, login, colors } = require('./lib')
 const { seed, accounts } = require('./seed')
+const { dbExec } = require('./db')
+
+/** 按真实数据解析测试实体（演示种子随机生成 ID，不再硬编码）。查不到返回空串。 */
+function resolveRecordId() {
+  try {
+    return dbExec(`SELECT id FROM maintain_record WHERE worker_platform_id=`
+      + `(SELECT platform_id FROM sys_employee WHERE phone='${accounts.worker.phone}' LIMIT 1) LIMIT 1`)
+  } catch (e) {
+    return ''
+  }
+}
+
+function resolveWorkOrderId() {
+  try {
+    return dbExec(`SELECT id FROM work_order WHERE worker_platform_id=`
+      + `(SELECT platform_id FROM sys_employee WHERE phone='${accounts.worker.phone}' LIMIT 1) LIMIT 1`)
+  } catch (e) {
+    return ''
+  }
+}
 
 /** 令牌健康探针：在套件边界确认 admin 令牌仍有效，便于定位「中途 401」 */
 async function probe(ctx, tag) {
@@ -21,6 +41,10 @@ async function runSmokeCases(ctx) {
   const worker = T.worker
   const client = T.clientAdmin
   const tmp = ctx.tmp
+  const recId = resolveRecordId() || 'ur_none'
+  const woId = resolveWorkOrderId() || 'wo_none'
+  if (recId === 'ur_none') console.log(colors.yellow('  ! 未解析到 worker 可读的维保记录，C17 降级为 any'))
+  if (woId === 'wo_none') console.log(colors.yellow('  ! 未解析到 worker 可读的工单，C21 降级为 any'))
 
   // ══════════ 0. 造临时数据（后续写端点依赖） ══════════
   suite('C0. 测试数据准备')
@@ -40,7 +64,7 @@ async function runSmokeCases(ctx) {
     const r = await post('/employees', {
       name: 'E2E临时工',
       phone: '13900003333',
-      role: 'WORKER',
+      role: 'MAINT_TECH',
       password: '12345678',
       groupName: '维保一班'
     }, admin)
@@ -97,7 +121,7 @@ async function runSmokeCases(ctx) {
   await probe(ctx, 'C3')
   // ══════════ 3. AdminRecordController / AdminScheduleController / AdminTemplateController ══════════
   suite('C3. 记录导出 / 排班 / 清单模板')
-  record('GET /admin/records/{id}/export-pdf', await get(`/admin/records/${seed.records.ur1}/export-pdf`, admin), 'any')
+  record('GET /admin/records/{id}/export-pdf', await get(`/admin/records/${recId}/export-pdf`, admin), 'any')
   record('GET /admin/plans', await get('/admin/plans', admin), 'ok')
   record('POST /admin/plans/generate', await post('/admin/plans/generate', { month: '2026-12' }, admin), 'any')
   // 计划相关端点必须带 planId（缺参应 400 而不是 500）；有数据时用真实 id
@@ -270,7 +294,7 @@ async function runSmokeCases(ctx) {
   record('POST /projects', await post('/projects', { name: 'E2E项目', maintOrgId: seed.orgs.deptMaint }, admin), 'any')
   record('PUT /projects/{id}', await put(`/projects/${seed.projects.pj1}`, { name: '世纪大厦' }, admin), 'any')
   record('GET /invites', await get('/invites', admin), 'ok')
-  record('POST /invites', await post('/invites', { phone: '13900005555', role: 'WORKER' }, admin), 'any')
+  record('POST /invites', await post('/invites', { phone: '13900005555', role: 'MAINT_TECH' }, admin), 'any')
   record('POST /invites/{id}/withdraw', await post(`/invites/${seed.invites.iv1}/withdraw`, {}, admin), 'any')
   record('GET /elevator-changes', await get('/elevator-changes', admin), 'ok')
   record('POST /elevator-changes', await post('/elevator-changes', { elevatorId: seed.elevators.el1, field: 'projectName', newValue: 'E2E' }, admin), 'any')
@@ -289,7 +313,7 @@ async function runSmokeCases(ctx) {
   record('POST /platform/sync', await post('/platform/sync', {}, admin), 'any')
   record('POST /platform/workers/backfill', await post('/platform/workers/backfill', {}, admin), 'any')
   record('POST /platform/query/elevator', await post('/platform/query/elevator', { regCode: 'TSCQ5001120001' }, admin), 'any')
-  record('POST /platform/records/{id}/reupload', await post(`/platform/records/${seed.records.ur1}/reupload`, {}, admin), 'any')
+  record('POST /platform/records/{id}/reupload', await post(`/platform/records/${recId}/reupload`, {}, admin), 'any')
   record('POST /platform/register/service', await post('/platform/register/service', { useUnitName: '重庆世纪物业管理有限公司' }, admin), 'any')
   record('POST /platform/register/worker', await post('/platform/register/worker', { workManName: '李振国', workManIdCard: '500101199001011234' }, admin), 'any')
 
@@ -297,7 +321,7 @@ async function runSmokeCases(ctx) {
   // ══════════ 17. Record / RegAdmin / Region ══════════
   suite('C17. 记录详情 / 注册上报 / 区域')
   // ur_1/ur_2 主责/配合是 worker 与 worker2（种子归属），按「本人或本班组」不变量用 worker 令牌读
-  record('GET /records/{id}', await get(`/records/${seed.records.ur1}`, worker), 'ok')
+  record('GET /records/{id}', await get(`/records/${recId}`, worker), recId === 'ur_none' ? 'any' : 'ok')
   record('GET /reg/upload-logs', await get('/reg/upload-logs', admin), 'ok')
   record('GET /reg/sync-status', await get('/reg/sync-status', admin), 'ok')
   record('GET /regions', await get('/regions', admin), 'ok')
@@ -331,11 +355,11 @@ async function runSmokeCases(ctx) {
   // ══════════ 19. UnitRecord（客户签字）══════════
   suite('C19. 客户签字 /unit/records')
   record('GET /unit/records/pending', await get('/unit/records/pending', client), 'ok')
-  record('GET /unit/records/{id}', await get(`/unit/records/${seed.records.ur1}`, client), 'any')
-  record('GET /unit/records/{id}/sign-view', await get(`/unit/records/${seed.records.ur1}/sign-view`, client), 'any')
-  record('POST /unit/records/{id}/confirm', await post(`/unit/records/${seed.records.ur1}/confirm`, {}, client), 'any')
-  record('POST /unit/records/{id}/confirm-by-token', await post(`/unit/records/${seed.records.ur1}/confirm-by-token`, {}, client), 'any')
-  record('POST /unit/records/{id}/refuse-by-token', await post(`/unit/records/${seed.records.ur1}/refuse-by-token`, { reason: 'e2e' }, client), 'any')
+  record('GET /unit/records/{id}', await get(`/unit/records/${recId}`, client), 'any')
+  record('GET /unit/records/{id}/sign-view', await get(`/unit/records/${recId}/sign-view`, client), 'any')
+  record('POST /unit/records/{id}/confirm', await post(`/unit/records/${recId}/confirm`, {}, client), 'any')
+  record('POST /unit/records/{id}/confirm-by-token', await post(`/unit/records/${recId}/confirm-by-token`, {}, client), 'any')
+  record('POST /unit/records/{id}/refuse-by-token', await post(`/unit/records/${recId}/refuse-by-token`, { reason: 'e2e' }, client), 'any')
   record('POST /unit/records/batch-confirm（空 ids 422）', await post('/unit/records/batch-confirm', { recordIds: [], signatureFileId: 'f_e2e' }, client), 'any')
   record('POST /unit/records/batch-confirm（逐条 failed 不拖累）', await post('/unit/records/batch-confirm', { recordIds: ['ur_none'], signatureFileId: 'f_e2e' }, client), 'any')
 
@@ -343,29 +367,29 @@ async function runSmokeCases(ctx) {
   // ══════════ 20. User ══════════
   suite('C20. 账号目录 /users')
   record('GET /users', await get('/users', admin), 'ok')
-  record('POST /users', await post('/users', { name: 'E2E目录账号', phone: '139' + String(Date.now()).slice(-8), roles: ['WORKER'] }, admin), 'ok')
+  record('POST /users', await post('/users', { name: 'E2E目录账号', phone: '139' + String(Date.now()).slice(-8), roles: ['MAINT_TECH'] }, admin), 'ok')
   record('POST /users/{id}/disable', await post('/users/emp_none/disable', {}, admin), 'any')
-  record('POST /users/{id}/roles', await post(`/users/${seed.employees.worker}/roles`, { roles: ['WORKER'] }, admin), 'ok')
+  record('POST /users/{id}/roles', await post(`/users/${seed.employees.worker}/roles`, { roles: ['MAINT_TECH'] }, admin), 'ok')
 
   await probe(ctx, 'C21')
   // ══════════ 21. WorkDomain / WorkOrder ══════════
   suite('C21. 作业域 /records /work-orders')
-  record('POST /records/{id}/amend', await post(`/records/${seed.records.ur1}/amend`, { reason: 'E2E修正' }, tech), 'any')
+  record('POST /records/{id}/amend', await post(`/records/${recId}/amend`, { reason: 'E2E修正' }, tech), 'any')
   record('GET /work-orders', await get('/work-orders', tech), 'ok')
   // wo_1 主责是 worker（种子归属），按「本人工单或本班组工单」不变量用 worker 令牌读；
   // C20 改角色会使其会话失效，这里内联重登并刷新 ctx 供后续使用
   ctx.tokens.worker = (await login(accounts.worker.phone, accounts.worker.password)).token
-  record('GET /work-orders/{id}', await get(`/work-orders/${seed.workOrders.wo1}`, ctx.tokens.worker), 'ok')
+  record('GET /work-orders/{id}', await get(`/work-orders/${woId}`, ctx.tokens.worker), woId === 'wo_none' ? 'any' : 'ok')
   record('GET /work-orders/resolve-by-elevator', await get('/work-orders/resolve-by-elevator?elevatorCode=TSCQ5001120001', tech), 'any')
-  record('GET /work-orders/{id}/checklist', await get(`/work-orders/${seed.workOrders.wo1}/checklist`, tech), 'any')
-  record('POST /work-orders/{id}/checkin', await post(`/work-orders/${seed.workOrders.wo1}/checkin`, { lat: 29.56, lng: 106.55 }, tech), 'any')
-  record('POST /work-orders/{id}/checklist/{itemId}', await post(`/work-orders/${seed.workOrders.wo1}/checklist/it_none`, { result: 'OK' }, tech), 'any')
-  record('POST .../checklist/{itemId}/run-this-time', await post(`/work-orders/${seed.workOrders.wo1}/checklist/it_none/run-this-time`, {}, tech), 'any')
-  record('POST /work-orders/{id}/signature-refuse', await post(`/work-orders/${seed.workOrders.wo1}/signature-refuse`, { reason: 'e2e' }, client), 'any')
-  record('POST /work-orders/{id}/review', await post(`/work-orders/${seed.workOrders.wo1}/review`, { pass: true }, admin), 'any')
-  record('POST /work-orders/{id}/sign-request', await post(`/work-orders/${seed.workOrders.wo1}/sign-request`, {}, tech), 'any')
-  record('POST /work-orders/{id}/checkout', await post(`/work-orders/${seed.workOrders.wo1}/checkout`, {}, tech), 'any')
-  record('GET /work-orders/{id}/archive', await get(`/work-orders/${seed.workOrders.wo1}/archive`, tech), 'any')
+  record('GET /work-orders/{id}/checklist', await get(`/work-orders/${woId}/checklist`, tech), 'any')
+  record('POST /work-orders/{id}/checkin', await post(`/work-orders/${woId}/checkin`, { lat: 29.56, lng: 106.55 }, tech), 'any')
+  record('POST /work-orders/{id}/checklist/{itemId}', await post(`/work-orders/${woId}/checklist/it_none`, { result: 'OK' }, tech), 'any')
+  record('POST .../checklist/{itemId}/run-this-time', await post(`/work-orders/${woId}/checklist/it_none/run-this-time`, {}, tech), 'any')
+  record('POST /work-orders/{id}/signature-refuse', await post(`/work-orders/${woId}/signature-refuse`, { reason: 'e2e' }, client), 'any')
+  record('POST /work-orders/{id}/review', await post(`/work-orders/${woId}/review`, { pass: true }, admin), 'any')
+  record('POST /work-orders/{id}/sign-request', await post(`/work-orders/${woId}/sign-request`, {}, tech), 'any')
+  record('POST /work-orders/{id}/checkout', await post(`/work-orders/${woId}/checkout`, {}, tech), 'any')
+  record('GET /work-orders/{id}/archive', await get(`/work-orders/${woId}/archive`, tech), 'any')
 
   await probe(ctx, 'C22')
   // ══════════ 22. 清理临时数据 ══════════

@@ -1,5 +1,5 @@
 'use strict'
-/** 数据库重建后若 ID 变化，只需改这里。 */
+/** 只保留稳定 ID（种子路径固定）；业务实体 ID 由演示种子随机生成，运行时经 db.js 解析。 */
 
 const accounts = {
   // 平台/管理
@@ -8,8 +8,8 @@ const accounts = {
   maintMgr: { phone: '13800000015', password: '123456', role: 'MAINT_MGR' },
   maintTech: { phone: '13800000011', password: '123456', role: 'MAINT_TECH' },
   leader: { phone: '13800000002', password: '123456', role: 'LEADER' },
-  worker: { phone: '13800000001', password: '123456', role: 'WORKER' },
-  worker2: { phone: '13800000004', password: '123456', role: 'WORKER' },
+  worker: { phone: '13800000001', password: '123456', role: 'MAINT_TECH' },
+  worker2: { phone: '13800000004', password: '123456', role: 'MAINT_TECH' },
   // 安装
   instMgr: { phone: '13800000099', password: '123456', role: 'INST_MGR' },
   instPm: { phone: '13800000013', password: '123456', role: 'INST_PM' },
@@ -51,8 +51,6 @@ const seed = {
   contracts: { ct1: 'ct_zXEnP33hQ6emr_xaJ6QKPA' },
   handovers: { ho1: 'ho_G6ebxRzfTRyIOu5VH4MCqw' },
   handoverRects: { hr1: 'hr_p8-l7GtDQpeXrtDeEvNspg' },
-  records: { ur1: 'ur_1', ur2: 'ur_2' },
-  workOrders: { wo1: 'wo_1', wo2: 'wo_2' },
   faults: { ft1: 'ft_1' },
   regions: { rg1: 'rg_7X5BrvaLTAeWFTNT2JbgkA' },
   invites: { iv1: 'iv_7Fc6vlvaQh63hOMpoja-sA' },
