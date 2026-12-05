@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import lombok.Data;
 import com.baomidou.mybatisplus.annotation.TableName;
 import java.time.LocalDateTime;
+import java.util.List;
 @Data
 
 
@@ -46,4 +47,8 @@ public class Employee {
 
     @TableField(exist = false)
     public String password;
+
+    /** 多区域归属；null=未加载，空列表=不限区域 */
+    @TableField(exist = false)
+    public List<String> regionIds;
 }
