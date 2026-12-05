@@ -32,6 +32,8 @@ jobs:
       JWT_SECRET: ci-only-secret-key-with-32-characters-min
       APP_FILE_ROOT: /tmp/maintenance-files
       SEED_DEMO_DATA: "false"
+      # 业务时间统一 GMT+8；runner 默认 UTC 会让日期敏感测试跨日失败
+      TZ: Asia/Shanghai
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -99,6 +101,7 @@ jobs:
       LIFECYCLE_IT_MYSQL_SERVER_URL: jdbc:mysql://127.0.0.1:3306/
       LIFECYCLE_IT_MYSQL_USERNAME: root
       LIFECYCLE_IT_MYSQL_PASSWORD: root
+      TZ: Asia/Shanghai
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
