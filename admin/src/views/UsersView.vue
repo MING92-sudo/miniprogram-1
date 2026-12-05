@@ -23,7 +23,7 @@
         <template #cell-roles="{ row }">
           <span v-for="r in roleArr(row)" :key="r" class="tag tag-ghost">{{ roleLabel(r) }}</span>
         </template>
-        <template #cell-regionName="{ row }">{{ row.regionName || '—' }}</template>
+        <template #cell-regionName="{ row }">{{ row.regionText || row.regionName || '不限区域' }}</template>
         <template #cell-status="{ row }"><StatusTag :status="statusOf(row)" /></template>
         <template #row-actions="{ row }">
           <PermButton code="user:view" label="用户详情" variant="ghost" size="xs" icon="user" @click="openDetail(row)" />
@@ -38,7 +38,7 @@
         </template>
       </DataTable>
     </div>
-    <RuleNote class="mt12" icon="lock">手机号脱敏程度随角色变化（使用单位管理员掩码、平台明文）；关闭系统配置脱敏开关后出明文。停用即强制下线；离职转交将未完成工单迁移给同区域接手人。</RuleNote>
+    <RuleNote class="mt12" icon="lock">手机号脱敏程度随角色变化（使用单位管理员掩码、平台明文）；关闭系统配置脱敏开关后出明文。停用即强制下线；离职转交将未完成工单迁移给接手人，接手人自动获得离职人的区域。</RuleNote>
 
     <!-- 账号详情抽屉 -->
     <Drawer :open="!!detail" :title="detail ? detail.name + ' · ' + detail.id : ''"
@@ -51,7 +51,7 @@
             <div class="kv"><span class="k">姓名</span><span class="v">{{ detail.name }}</span></div>
             <div class="kv"><span class="k">手机号</span><span class="v mono">{{ detail.phone || '—' }}</span></div>
             <div class="kv"><span class="k">所属组织</span><span class="v">{{ detail.orgName || deptLabel(detail.department) || detail.groupName || '—' }}</span></div>
-            <div class="kv"><span class="k">所属区域</span><span class="v">{{ detail.regionName || '—' }}</span></div>
+            <div class="kv"><span class="k">所属区域</span><span class="v">{{ detail.regionText || detail.regionName || '不限区域' }}</span></div>
             <div class="kv"><span class="k">数据范围</span><span class="v mono">{{ detail.scope || defaultScope(roleArr(detail)[0]) || '—' }}</span></div>
             <div class="kv"><span class="k">状态</span><span class="v"><StatusTag :status="statusOf(detail)" /></span></div>
             <div class="kv"><span class="k">未闭环工单</span><span class="v">{{ detail.openOrders ?? '—' }}</span></div>
@@ -99,11 +99,13 @@
           <FormField label="手机号" required hint="同时作为默认登录账号" :error="errors.phone">
             <input v-model="editModel.phone" class="ctl mono" placeholder="11 位手机号" />
           </FormField>
-          <FormField label="所属区域" hint="不选择=不限区域">
-            <select v-model="editModel.regionId" class="ctl">
-              <option value="">不限区域</option>
-              <option v-for="r in regions" :key="r.id" :value="r.id">{{ r.name }}</option>
-            </select>
+          <FormField label="所属区域" hint="可多选；不选=不限区域">
+            <div class="perm-list">
+              <label v-for="r in regions" :key="r.id" :class="['perm-item', { on: editModel.regionIds.includes(r.id) }]">
+                <input type="checkbox" class="chk" :value="r.id" v-model="editModel.regionIds" />
+                <span>{{ r.name }}</span>
+              </label>
+            </div>
           </FormField>
         </div>
         <div class="fhelp mt8">手机号须符合 11 位格式且不与既有账号冲突（冲突由服务端 1002 拦截）。角色请通过「分配角色」单独维护。</div>
@@ -117,11 +119,13 @@
         <div class="form-grid">
           <FormField label="姓名" required :error="errors.name"><input v-model="createModel.name" class="ctl" placeholder="真实姓名" /></FormField>
           <FormField label="手机号" required hint="^1[3-9]\d{9}$" :error="errors.phone"><input v-model="createModel.phone" class="ctl mono" placeholder="11 位手机号" /></FormField>
-          <FormField label="所属区域" hint="不选择=不限区域">
-            <select v-model="createModel.regionId" class="ctl">
-              <option value="">不限区域</option>
-              <option v-for="r in regions" :key="r.id" :value="r.id">{{ r.name }}</option>
-            </select>
+          <FormField label="所属区域" hint="可多选；不选=不限区域">
+            <div class="perm-list">
+              <label v-for="r in regions" :key="r.id" :class="['perm-item', { on: createModel.regionIds.includes(r.id) }]">
+                <input type="checkbox" class="chk" :value="r.id" v-model="createModel.regionIds" />
+                <span>{{ r.name }}</span>
+              </label>
+            </div>
           </FormField>
         </div>
         <RuleNote class="mt12">
@@ -254,13 +258,13 @@ const disableTarget = ref(null)
 const resignTarget = ref(null)
 const rolesTarget = ref(null)
 const editTarget = ref(null)
-const editModel = ref({ name: '', phone: '', regionId: '' })
+const editModel = ref({ name: '', phone: '', regionIds: [] })
 const editForm = ref(null)
 const initialPwd = ref('')
 const roleErr = ref('')
 const createForm = ref(null)
 const resignForm = ref(null)
-const createModel = ref({ name: '', phone: '', roles: [], regionId: '' })
+const createModel = ref({ name: '', phone: '', roles: [], regionIds: [] })
 const resignModel = ref({ heir: '' })
 const rolesDraft = ref([])
 const regions = ref([])
@@ -342,10 +346,20 @@ async function load() {
     const regionById = new Map((Array.isArray(emps) ? emps : []).map(e => [e.id, e]))
     rows.value = (Array.isArray(list) ? list : []).map(r => {
       const emp = regionById.get(r.id) || {}
+      const regionIds = Array.isArray(r.regionIds) ? r.regionIds
+        : Array.isArray(emp.regionIds) ? emp.regionIds
+          : (r.regionId || emp.regionId ? [r.regionId || emp.regionId] : [])
+      const regionNames = Array.isArray(r.regionNames) ? r.regionNames
+        : Array.isArray(emp.regionNames) ? emp.regionNames : []
+      const regionText = r.regionText || emp.regionText || regionNames.join('、')
+        || r.regionName || emp.regionName || ''
       return {
         ...r,
-        regionId: r.regionId || emp.regionId || '',
-        regionName: r.regionName || emp.regionName || '',
+        regionIds,
+        regionNames,
+        regionText,
+        regionId: regionIds[0] || '',
+        regionName: regionText,
         org: r.orgName || deptLabel(r.department) || r.groupName || '—'
       }
     })
@@ -356,7 +370,12 @@ async function loadRegions() {
   try { regions.value = await http.get('/regions') } catch { regions.value = [] }
 }
 function openDetail(row) { detail.value = row }
-function openCreate() { createModel.value = { name: '', phone: '', roles: [], regionId: '' }; initialPwd.value = ''; roleErr.value = ''; showCreate.value = true }
+function openCreate() { createModel.value = { name: '', phone: '', roles: [], regionIds: [] }; initialPwd.value = ''; roleErr.value = ''; showCreate.value = true }
+function regionIdsOf(row) {
+  if (!row) return []
+  if (Array.isArray(row.regionIds)) return [...row.regionIds]
+  return row.regionId ? [row.regionId] : []
+}
 // 预检不通过不发起任何请求——否则会出现「POST /employees 建档成功、assignRoles 422 跨部门」半成品（账号已建但只有主角色、初始口令随 catch 丢失、重试撞账号查重）
 function roleErrOf(roles) {
   if (!roles.length) return '请至少选择一个角色'
@@ -372,7 +391,7 @@ async function submitCreate() {
       name: createModel.value.name,
       phone: createModel.value.phone,
       role: createModel.value.roles[0],
-      regionId: createModel.value.regionId || ''
+      regionIds: [...createModel.value.regionIds]
     }
     const res = await createEmployee(body)
     // 多角色：建档写入主角色行后，再经「分配角色」端点补齐完整角色集（与行内分配角色同口径）
@@ -405,7 +424,7 @@ async function submitResign() {
 }
 function openEdit(row) {
   if (!row) return
-  editModel.value = { name: row.name || '', phone: row.phone || '', regionId: row.regionId || '' }
+  editModel.value = { name: row.name || '', phone: row.phone || '', regionIds: regionIdsOf(row) }
   editTarget.value = row
 }
 async function submitEdit() {
@@ -414,7 +433,7 @@ async function submitEdit() {
     await updateEmployee(editTarget.value.id, {
       name: editModel.value.name,
       phone: editModel.value.phone,
-      regionId: editModel.value.regionId || ''
+      regionIds: [...editModel.value.regionIds]
     })
     toast.success('账号已更新', editTarget.value.id)
     editTarget.value = null; detail.value = null; load()

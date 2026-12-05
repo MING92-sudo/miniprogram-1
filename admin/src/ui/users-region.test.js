@@ -27,8 +27,8 @@ const USERS = [
   { id: 'emp_2', name: '李四', phone: '13800000002', department: 'MAINT', status: 'NORMAL', roles: ['MAINT_TECH'] }
 ]
 const EMPLOYEES = [
-  { id: 'emp_1', name: '张三', phone: '13800000001', role: 'MAINT_TECH', regionId: 'reg_1', regionName: '渝北区', enabled: true },
-  { id: 'emp_2', name: '李四', phone: '13800000002', role: 'MAINT_TECH', regionId: 'reg_1', regionName: '渝北区', enabled: true }
+  { id: 'emp_1', name: '张三', phone: '13800000001', role: 'MAINT_TECH', regionId: 'reg_1', regionName: '渝北区', regionIds: ['reg_1', 'reg_2'], regionNames: ['渝北区', '江北区'], regionText: '渝北区、江北区', enabled: true },
+  { id: 'emp_2', name: '李四', phone: '13800000002', role: 'MAINT_TECH', regionId: 'reg_1', regionName: '渝北区', regionIds: ['reg_1'], regionNames: ['渝北区'], regionText: '渝北区', enabled: true }
 ]
 const REGIONS = [
   { id: 'reg_1', name: '渝北区' },
@@ -70,29 +70,27 @@ describe('UsersView 所属区域维护（D5）', () => {
     http.put.mockResolvedValue({})
   })
 
-  it('create form includes region select', async () => {
+  it('create form renders multi-select region checkboxes', async () => {
     const w = await mountUsers()
     await openCreateModal(w)
     const field = regionField(createModal(w))
     expect(field, '开通表单应有「所属区域」字段').toBeTruthy()
-    const sel = field.find('select')
-    expect(sel.exists(), '所属区域应为下拉选择').toBe(true)
-    const opts = sel.findAll('option')
-    expect(opts.map(o => o.element.value)).toContain('reg_1')
-    expect(opts.map(o => o.text())).toContain('渝北区')
-    // 可空：存在空值选项=不限区域
-    expect(opts.some(o => o.element.value === '')).toBe(true)
+    expect(field.find('select').exists(), '所属区域不应再是单选下拉').toBe(false)
+    const boxes = field.findAll('input[type="checkbox"]')
+    expect(boxes.map(b => b.element.value)).toEqual(['reg_1', 'reg_2'])
     expect(field.text()).toContain('不限区域')
   })
 
-  it('submit carries regionId', async () => {
+  it('submit carries regionIds array', async () => {
     const w = await mountUsers()
     await openCreateModal(w)
     const modal = createModal(w)
     await modal.find('input[placeholder="真实姓名"]').setValue('李四')
     await modal.find('input[placeholder="11 位手机号"]').setValue('13912345678')
-    await modal.find('.perm-item input[type="checkbox"]').setValue(true)
-    await regionField(modal).find('select').setValue('reg_1')
+    await modal.find('fieldset .perm-item input[type="checkbox"]').setValue(true)
+    const regionBoxes = regionField(modal).findAll('input[type="checkbox"]')
+    await regionBoxes[0].setValue(true)
+    await regionBoxes[1].setValue(true)
     const ok = modal.findAll('button').find(b => b.text().includes('确认开通'))
     expect(ok, '开通弹窗应有「确认开通」按钮').toBeTruthy()
     await ok.trigger('click')
@@ -100,13 +98,42 @@ describe('UsersView 所属区域维护（D5）', () => {
     expect(http.post).toHaveBeenCalledWith('/employees', expect.objectContaining({
       name: '李四',
       phone: '13912345678',
-      regionId: 'reg_1'
+      regionIds: ['reg_1', 'reg_2']
     }))
   })
 
-  it('row shows regionName', async () => {
+  it('no region checked means unlimited', async () => {
     const w = await mountUsers()
-    expect(w.text()).toContain('渝北区')
+    await openCreateModal(w)
+    const modal = createModal(w)
+    await modal.find('input[placeholder="真实姓名"]').setValue('王五')
+    await modal.find('input[placeholder="11 位手机号"]').setValue('13912345679')
+    await modal.find('fieldset .perm-item input[type="checkbox"]').setValue(true)
+    const ok = modal.findAll('button').find(b => b.text().includes('确认开通'))
+    await ok.trigger('click')
+    await flushPromises()
+    expect(http.post).toHaveBeenCalledWith('/employees', expect.objectContaining({
+      regionIds: []
+    }))
+  })
+
+  it('edit prefills multiple regions', async () => {
+    const w = await mountUsers()
+    const editBtn = w.findAll('button').find(b => b.text().includes('修改用户'))
+    expect(editBtn, '行操作应有「修改用户」按钮').toBeTruthy()
+    await editBtn.trigger('click')
+    await flushPromises()
+    const modal = w.findAll('.modal').find(m => m.text().includes('编辑账号'))
+    expect(modal, '应打开编辑账号弹窗').toBeTruthy()
+    const checked = regionField(modal).findAll('input[type="checkbox"]')
+      .filter(b => b.element.checked)
+      .map(b => b.element.value)
+    expect(checked).toEqual(['reg_1', 'reg_2'])
+  })
+
+  it('row shows joined region names', async () => {
+    const w = await mountUsers()
+    expect(w.text()).toContain('渝北区、江北区')
   })
 
   // Fix 1：区域富化（GET /employees）失败不得拖垮主列表——降级为无区域列（口径同 loadRegions）
