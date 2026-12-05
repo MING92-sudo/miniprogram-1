@@ -61,3 +61,23 @@ export function exportPdf(id, form) {
 export function getArchive(id) {
   return http.get(`/handovers/${id}/archive`)
 }
+
+/** 安装部内部审核：{action:'APPROVE'|'REJECT', remark?, deadline?} */
+export function reviewHandover(id, body) {
+  return http.post(`/handovers/${id}/review`, body)
+}
+
+/** 作废（原因必填，不可逆） */
+export function voidHandover(id, body) {
+  return http.post(`/handovers/${id}/void`, body)
+}
+
+/** 指派接收工程师 */
+export function assignReceiver(id, body) {
+  return http.post(`/handovers/${id}/assign-receiver`, body)
+}
+
+/** 节点签字：{nodeType, action:'APPROVE'} */
+export function signHandover(id, body) {
+  return http.post(`/handovers/${id}/sign`, body)
+}

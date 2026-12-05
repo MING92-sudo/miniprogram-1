@@ -144,13 +144,15 @@ const byProject = computed(() => {
 })
 async function load() {
   const asList = d => (Array.isArray(d) ? d : (d && d.list) || [])
-  const safe = async (url, pick) => { try { const d = await http.get(url); return pick ? pick(d) : d } catch { return pick ? [] : {} } }
+  const failed = []
+  const safe = async (url, pick) => { try { const d = await http.get(url); return pick ? pick(d) : d } catch (e) { failed.push(e.message || '加载失败'); return pick ? [] : {} } }
   stats.value = await safe('/stats')
   faults.value = await safe('/faults', asList)
   const recordPage = await safe('/admin/records')
   records.value = asList(recordPage)
   elevators.value = await safe('/elevators', asList)
   approvals.value = await safe('/export-approvals', asList)
+  if (failed.length) toast.error('统计加载失败：' + [...new Set(failed)].join('；'))
 }
 onMounted(load)
 

@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -316,8 +317,24 @@ public class DispatchService {
                 }
             }
         }
+        List<Elevator> elevators = elevatorMapper.selectList(null);
+        // 批量聚合 DONE 签退工单，避免逐电梯多次全量查询（N+1）。
+        Map<String, List<WorkOrder>> doneByElevator = new HashMap<>();
+        List<String> activeIds = new ArrayList<>();
+        for (Elevator el : elevators) {
+            if (!"INACTIVE".equals(el.status)) {
+                activeIds.add(el.id);
+            }
+        }
+        if (!activeIds.isEmpty()) {
+            orderMapper.selectList(new LambdaQueryWrapper<WorkOrder>()
+                            .eq(WorkOrder::getStatus, "DONE")
+                            .isNotNull(WorkOrder::getCheckoutTime)
+                            .in(WorkOrder::getElevatorId, activeIds))
+                    .forEach(o -> doneByElevator.computeIfAbsent(o.elevatorId, k -> new ArrayList<>()).add(o));
+        }
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (Elevator el : elevatorMapper.selectList(null)) {
+        for (Elevator el : elevators) {
             if ("INACTIVE".equals(el.status)) {
                 continue;
             }
@@ -330,7 +347,8 @@ public class DispatchService {
             row.put("regionId", el.regionId);
             row.put("regionStaffed", anyUnlimited || (el.regionId == null || el.regionId.isBlank()
                     ? anyStaffed : staffedRegions.contains(el.regionId)));
-            LocalDateTime last = lastMaintenance(el.id, null);
+            List<WorkOrder> doneOrders = doneByElevator.getOrDefault(el.id, List.of());
+            LocalDateTime last = lastCheckout(doneOrders, null);
             if (last == null) {
                 last = el.lastMaintenanceAt;
             }
@@ -343,16 +361,16 @@ public class DispatchService {
             }
             long dueMs = TimeUtil.toMillis(last) + intervalDays(el) * 86400000L;
             LocalDate dueDay = TimeUtil.fromMillis(dueMs).toLocalDate();
-            LocalDateTime first = firstMaintenance(el.id);
+            LocalDateTime first = firstCheckout(doneOrders);
             if (first == null) {
                 first = el.lastMaintenanceAt;
             }
             String code = "HM";
-            if (elapsedDays(lastOf(el.id, "OY", first), now) >= 365) {
+            if (elapsedDays(lastOr(doneOrders, "OY", first), now) >= 365) {
                 code = "OY";
-            } else if (elapsedDays(lastOf(el.id, "SM", first), now) >= 180) {
+            } else if (elapsedDays(lastOr(doneOrders, "SM", first), now) >= 180) {
                 code = "SM";
-            } else if (elapsedDays(lastOf(el.id, "TM", first), now) >= 90) {
+            } else if (elapsedDays(lastOr(doneOrders, "TM", first), now) >= 90) {
                 code = "TM";
             }
             long days = daysBetween(today, dueDay);
@@ -412,10 +430,6 @@ public class DispatchService {
                 .orElse(null);
     }
 
-    private LocalDateTime firstMaintenance(String elevatorId) {
-        return firstMaintenance(elevatorId, false);
-    }
-
     private LocalDateTime firstMaintenanceForUpdate(String elevatorId) {
         return firstMaintenance(elevatorId, true);
     }
@@ -435,13 +449,26 @@ public class DispatchService {
                 .orElse(null);
     }
 
-    private LocalDateTime lastOf(String elevatorId, String code, LocalDateTime fallback) {
-        LocalDateTime t = lastMaintenance(elevatorId, code);
+    private LocalDateTime lastOfForUpdate(String elevatorId, String code, LocalDateTime fallback) {
+        LocalDateTime t = lastMaintenanceForUpdate(elevatorId, code);
         return t != null ? t : fallback;
     }
 
-    private LocalDateTime lastOfForUpdate(String elevatorId, String code, LocalDateTime fallback) {
-        LocalDateTime t = lastMaintenanceForUpdate(elevatorId, code);
+    private static LocalDateTime lastCheckout(List<WorkOrder> orders, String typeCode) {
+        return orders.stream()
+                .filter(o -> typeCode == null || typeCode.equals(o.workTypeCode))
+                .map(o -> o.checkoutTime)
+                .max(LocalDateTime::compareTo)
+                .orElse(null);
+    }
+
+    private static LocalDateTime firstCheckout(List<WorkOrder> orders) {
+        return orders.stream().map(o -> o.checkoutTime)
+                .min(LocalDateTime::compareTo).orElse(null);
+    }
+
+    private static LocalDateTime lastOr(List<WorkOrder> orders, String typeCode, LocalDateTime fallback) {
+        LocalDateTime t = lastCheckout(orders, typeCode);
         return t != null ? t : fallback;
     }
 

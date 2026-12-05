@@ -102,18 +102,21 @@ const employees = ref([])
 const error = ref('')
 
 const asList = (d) => (Array.isArray(d) ? d : (d && d.list) || [])
+const failed = []
 async function safe(url, pick) {
-  try { return pick(await http.get(url)) } catch { return [] }
+  try { return pick(await http.get(url)) } catch (e) { failed.push(e.message || '加载失败'); return [] }
 }
 
 async function load() {
   error.value = ''
+  failed.length = 0
   const [orderRes, projRes, elevRes, empRes] = await Promise.all([
     safe('/work-orders', (d) => (Array.isArray(d) ? d : (d && d.list) || [])),
     safe('/projects', asList),
     safe('/elevators', asList),
     safe('/employees', asList)
   ])
+  if (failed.length) error.value = [...new Set(failed)].join('；')
   orders.value = orderRes
   projects.value = projRes.map((p) => ({
     id: p.id,

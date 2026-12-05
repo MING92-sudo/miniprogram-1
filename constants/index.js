@@ -37,6 +37,8 @@ const FAULT_STATUS_TONE = {
 const REPORT_STATUS_TEXT = { REPORTED: '已上报平台', FAILED: '上报异常', PENDING: '待上报', UNKNOWN: '上报待核对' }
 // 签退后停留态（UNKNOWN/REPORTING/REUPLOADING/LEGACY_UPLOADING）提示，不随瞬态 REPORTING 变化
 const REPORT_UNKNOWN_HINT = '签退已完成，平台上报结果待核对，请勿重复签退；管理员核对后将更新状态'
+// 上报停留态状态码集合：平台结果未回执，统一口径「上报待核对」
+const REPORT_STUCK_STATUSES = ['UNKNOWN', 'REPORTING', 'REUPLOADING', 'LEGACY_UPLOADING']
 
 const FAULT_TYPE_OPTIONS = ['一般故障', '困人（紧急）']
 const FAULT_TYPE_TRAPPED = '困人（紧急）'
@@ -90,6 +92,9 @@ const ERROR_CODES = {
   2002: '监管平台上报失败',
   2003: '监管平台上报超时'
 }
+
+// 签到定位超阈错误码（服务端 Haversine 校验 1001）
+const GEO_FENCE_ERROR_CODE = 1001
 
 const IMAGE_LIMIT = {
   MAX_EDGE: 1200, // 压缩后长边上限 px
@@ -482,6 +487,7 @@ module.exports = {
   FAULT_STATUS_TONE,
   REPORT_STATUS_TEXT,
   REPORT_UNKNOWN_HINT,
+  REPORT_STUCK_STATUSES,
   FAULT_TYPE_OPTIONS,
   FAULT_TYPE_TRAPPED,
   RECORD_LIFECYCLE_TEXT,
@@ -491,6 +497,7 @@ module.exports = {
   WORK_TYPE_CODES,
   MIN_WORK_DURATION_MINUTES,
   ERROR_CODES,
+  GEO_FENCE_ERROR_CODE,
   IMAGE_LIMIT,
   TOAST_TEXT,
   POOL_TEXT,

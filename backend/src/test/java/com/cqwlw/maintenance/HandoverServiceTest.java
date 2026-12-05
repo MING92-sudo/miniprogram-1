@@ -5,6 +5,7 @@ import com.cqwlw.maintenance.entity.Employee;
 import com.cqwlw.maintenance.entity.HandoverCheck;
 import com.cqwlw.maintenance.entity.HandoverCheckItem;
 import com.cqwlw.maintenance.entity.HandoverOrder;
+import com.cqwlw.maintenance.entity.HandoverRectification;
 import com.cqwlw.maintenance.entity.HandoverSign;
 import com.cqwlw.maintenance.entity.WorkOrder;
 import com.cqwlw.maintenance.mapper.ElevatorMapper;
@@ -25,8 +26,10 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -259,6 +262,57 @@ class HandoverServiceTest {
                 "recheckerId", "r1", "recheckerName", "赵六", "result", "PASS"));
 
         assertEquals("PENDING_CONFIRM", created.status, "复验通过应回待确认");
+    }
+
+    @Test
+    void submitRectifyRollsBackOnSecondInsert() {
+        HandoverOrderMapper orderMapper = mock(HandoverOrderMapper.class);
+        HandoverRectificationMapper rectMapper = mock(HandoverRectificationMapper.class);
+        HandoverOrder o = new HandoverOrder();
+        o.id = "ho_rectify";
+        o.status = "RECTIFYING";
+        when(orderMapper.selectById(o.id)).thenReturn(o);
+        org.mockito.Mockito.doReturn(1).doThrow(new IllegalStateException("injected insert failure"))
+                .when(rectMapper).insert(any(HandoverRectification.class));
+
+        HandoverService raw = service(orderMapper, mock(HandoverCheckMapper.class),
+                mock(HandoverCheckItemMapper.class), rectMapper, mock(HandoverSignMapper.class));
+        TxTestSupport.TxProbe probe = new TxTestSupport.TxProbe();
+        HandoverService svc = TxTestSupport.transactionalProxy(raw, probe);
+
+        assertThrows(IllegalStateException.class, () -> svc.submitRectify(o.id, Map.of("rectifications", List.of(
+                Map.of("itemType", "SAFETY_DEVICE", "beforePhotoFileId", "b1", "afterPhotoFileId", "a1"),
+                Map.of("itemType", "BRAKE", "beforePhotoFileId", "b2", "afterPhotoFileId", "a2")))));
+
+        assertTrue(probe.rolledBack.get(), "后续整改写入失败必须回滚已插入项");
+        assertFalse(probe.committed.get(), "整改写入失败不得提交");
+    }
+
+    @Test
+    void recheckRectifyRollsBackOnOrderUpdateFailure() {
+        HandoverOrderMapper orderMapper = mock(HandoverOrderMapper.class);
+        HandoverRectificationMapper rectMapper = mock(HandoverRectificationMapper.class);
+        HandoverOrder o = new HandoverOrder();
+        o.id = "ho_recheck";
+        o.status = "RECTIFYING";
+        when(orderMapper.selectById(o.id)).thenReturn(o);
+        HandoverRectification rect = new HandoverRectification();
+        rect.id = "hr_1";
+        rect.handoverId = o.id;
+        when(rectMapper.selectList(any())).thenReturn(java.util.List.of(rect));
+        when(orderMapper.updateById(any(HandoverOrder.class)))
+                .thenThrow(new IllegalStateException("injected order update failure"));
+
+        HandoverService raw = service(orderMapper, mock(HandoverCheckMapper.class),
+                mock(HandoverCheckItemMapper.class), rectMapper, mock(HandoverSignMapper.class));
+        TxTestSupport.TxProbe probe = new TxTestSupport.TxProbe();
+        HandoverService svc = TxTestSupport.transactionalProxy(raw, probe);
+
+        assertThrows(IllegalStateException.class, () -> svc.recheckRectify(o.id, Map.of(
+                "recheckerId", "r1", "recheckerName", "赵六", "result", "PASS")));
+
+        assertTrue(probe.rolledBack.get(), "复验单状态更新失败必须回滚整改项更新");
+        assertFalse(probe.committed.get(), "复验单状态更新失败不得提交");
     }
 
     @Test

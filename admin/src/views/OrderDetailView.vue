@@ -262,7 +262,7 @@ async function load() {
 }
 onMounted(async () => {
   load()
-  try { workers.value = await http.get('/employees') } catch { workers.value = [] }
+  try { workers.value = await http.get('/employees') } catch (e) { workers.value = []; toast.warn(e.message || '维保人员加载失败') }
 })
 function ensureCurrentOrder(targetId) {
   if (!order.value || String(order.value.id) !== String(targetId)) {

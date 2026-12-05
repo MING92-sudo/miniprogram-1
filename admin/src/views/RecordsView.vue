@@ -261,6 +261,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import http from '../api/client'
+import { reviewRecord, signRequest as apiSignRequest, amendRecord } from '../api/records'
 import DataTable from '../ui/DataTable.vue'
 import Drawer from '../ui/Drawer.vue'
 import Modal from '../ui/Modal.vue'
@@ -369,7 +370,7 @@ async function loadArchiveView(notify) {
 // 复核 / 退回 / 送签（服务端 lifecycle 门控，422 拦截透传）
 async function reviewPass() {
   try {
-    await http.post(`/work-orders/${detail.value.id}/review`, { pass: true })
+    await reviewRecord(detail.value.id, { pass: true })
     toast.success('复核通过 · 待使用单位签署',detail.value.originalRecordId)
     detailOpen.value = false
     await load()
@@ -382,7 +383,7 @@ async function confirmReturn() {
   if (!returnReason.value.trim()) { returnErr.value = '退回原因必填'; return }
   returnErr.value = ''
   try {
-    await http.post(`/work-orders/${detail.value.id}/review`, { pass: false, reason: returnReason.value })
+    await reviewRecord(detail.value.id, { pass: false, reason: returnReason.value })
     returnModal.value = false
     toast.success('已退回 · 待整改',detail.value.originalRecordId)
     detailOpen.value = false
@@ -391,7 +392,7 @@ async function confirmReturn() {
 }
 async function signRequest() {
   try {
-    await http.post(`/work-orders/${detail.value.id}/sign-request`, {})
+    await apiSignRequest(detail.value.id)
     toast.success('已送使用单位签署',detail.value.originalRecordId)
     detailOpen.value = false
     await load()
@@ -449,7 +450,7 @@ async function submitAmend() {
   const target = amendTarget.value
   amendSaving.value = true
   try {
-    await http.post(`/records/${target.id}/amend`, {
+    await amendRecord(target.id, {
       reason: amendReason.value,
       items: amendItems.value,
       todoDesc: amendTodo.value,

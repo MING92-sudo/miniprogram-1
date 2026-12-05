@@ -204,10 +204,12 @@ const records = ref([])
 async function ensureAux() {
   if (auxLoaded.value) return
   auxLoaded.value = true
-  try { const e = await http.get('/admin/elevators'); elevs.value = Array.isArray(e) ? e : e.list || [] } catch { elevs.value = [] }
-  try { const c = await listContractsLedger(); contracts.value = Array.isArray(c) ? c : c.list || [] } catch { contracts.value = [] }
-  try { const h = await listHandovers(); handovers.value = Array.isArray(h) ? h : h.list || [] } catch { handovers.value = [] }
-  try { const r = await http.get('/admin/records'); records.value = Array.isArray(r) ? r : r.list || [] } catch { records.value = [] }
+  const auxFailed = []
+  try { const e = await http.get('/admin/elevators'); elevs.value = Array.isArray(e) ? e : e.list || [] } catch { elevs.value = []; auxFailed.push('电梯') }
+  try { const c = await listContractsLedger(); contracts.value = Array.isArray(c) ? c : c.list || [] } catch { contracts.value = []; auxFailed.push('合同') }
+  try { const h = await listHandovers(); handovers.value = Array.isArray(h) ? h : h.list || [] } catch { handovers.value = []; auxFailed.push('移交单') }
+  try { const r = await http.get('/admin/records'); records.value = Array.isArray(r) ? r : r.list || [] } catch { records.value = []; auxFailed.push('维保记录') }
+  if (auxFailed.length) toast.warn('部分详情数据加载失败：' + auxFailed.join('、'))
 }
 function openDetail(row) { current.value = row; detailOpen.value = true; ensureAux() }
 const detailElevs = computed(() => elevs.value.filter(e =>

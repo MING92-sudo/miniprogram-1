@@ -500,7 +500,7 @@ async function loadList() {
   try { rows.value = (await api.listHandovers({ size: 200 })).list || [] } catch (e) { toast.error(e.message || '加载移交单失败') } finally { loading.value = false }
 }
 async function loadEmployees() {
-  try { employees.value = (await http.get('/employees')) || [] } catch { employees.value = [] }
+  try { employees.value = (await http.get('/employees')) || [] } catch (e) { employees.value = []; toast.warn(e.message || '接收工程师列表加载失败') }
 }
 onMounted(() => { loadList(); loadEmployees(); loadElevatorOptions() })
 
@@ -670,7 +670,7 @@ async function submit() {
 
 async function approveReview() {
   try {
-    const order = await http.post(`/handovers/${detail.value.id}/review`, { action: 'APPROVE' })
+    const order = await api.reviewHandover(detail.value.id, { action: 'APPROVE' })
     detail.value = { ...detail.value, ...order }
     toast.success('审核通过 · 进入查验中',detail.value.handoverNo)
     await loadList()
@@ -684,7 +684,7 @@ async function confirmReject() {
   rejectErr.deadline = rejectForm.deadline ? '' : '整改期限必填'
   if (rejectErr.remark || rejectErr.deadline) return
   try {
-    const order = await http.post(`/handovers/${detail.value.id}/review`, { action: 'REJECT', remark: rejectForm.remark, deadline: rejectForm.deadline })
+    const order = await api.reviewHandover(detail.value.id, { action: 'REJECT', remark: rejectForm.remark, deadline: rejectForm.deadline })
     detail.value = { ...detail.value, ...order }
     rejectModal.value = false
     toast.success('已退回整改',detail.value.handoverNo)
@@ -700,7 +700,7 @@ async function confirmVoid() {
   if (!voidReason.value.trim()) { voidErr.value = '作废原因必填'; return }
   voidErr.value = ''
   try {
-    const order = await http.post(`/handovers/${detail.value.id}/void`, { reason: voidReason.value })
+    const order = await api.voidHandover(detail.value.id, { reason: voidReason.value })
     detail.value = { ...detail.value, ...order }
     voidModal.value = false
     toast.success('已作废 · 审计已记录',detail.value.handoverNo)
@@ -718,7 +718,7 @@ async function confirmReceiver() {
   receiverErr.value = ''
   const emp = employees.value.find((e) => e.id === receiverId.value)
   try {
-    const order = await http.post(`/handovers/${detail.value.id}/assign-receiver`, { receiverId: receiverId.value, receiverName: emp ? emp.name : '' })
+    const order = await api.assignReceiver(detail.value.id, { receiverId: receiverId.value, receiverName: emp ? emp.name : '' })
     detail.value = { ...detail.value, ...order }
     receiverModal.value = false
     toast.success('已指派接收工程师',emp ? emp.name : '')
@@ -733,7 +733,7 @@ async function signNode(nodeType) {
   const isCurrent = () => seq === detailSeq && targetId === detailId.value && detail.value.id === targetId
   if (!isCurrent()) return
   try {
-    await http.post(`/handovers/${targetId}/sign`, { nodeType, action: 'APPROVE' })
+    await api.signHandover(targetId, { nodeType, action: 'APPROVE' })
     if (!isCurrent()) return
     const full = await api.handoverDetail(targetId)
     if (!isCurrent()) return

@@ -33,6 +33,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -308,6 +309,7 @@ public class HandoverService {
         return checklistService.submitChecklist(id, listOfMaps(body == null ? null : body.get("items")), cond);
     }
 
+    @Transactional(rollbackFor = Exception.class)
     public HandoverOrder submitRectify(String id, Map<String, Object> body) {
         HandoverOrder o = requireOrder(id);
         requireStatus(o, RECTIFYING, "上传整改");
@@ -331,6 +333,7 @@ public class HandoverService {
         return o;
     }
 
+    @Transactional(rollbackFor = Exception.class)
     public HandoverOrder recheckRectify(String id, Map<String, Object> body) {
         HandoverOrder o = requireOrder(id);
         requireStatus(o, RECTIFYING, "复验");
@@ -546,11 +549,18 @@ public class HandoverService {
         List<HandoverCheck> checks = checkMapper.selectList(new LambdaQueryWrapper<HandoverCheck>()
                 .eq(HandoverCheck::getHandoverId, id).orderByDesc(HandoverCheck::getCheckedAt));
         List<Map<String, Object>> checkViews = new ArrayList<>();
-        for (HandoverCheck c : checks == null ? List.<HandoverCheck>of() : checks) {
+        List<HandoverCheck> checkList = checks == null ? List.<HandoverCheck>of() : checks;
+        Map<String, List<HandoverCheckItem>> itemsByCheck = new HashMap<>();
+        if (!checkList.isEmpty()) {
+            List<HandoverCheckItem> allItems = checkItemMapper.selectList(new LambdaQueryWrapper<HandoverCheckItem>()
+                    .in(HandoverCheckItem::getCheckId, checkList.stream().map(c -> c.id).toList()));
+            if (allItems != null) {
+                allItems.forEach(it -> itemsByCheck.computeIfAbsent(it.checkId, k -> new ArrayList<>()).add(it));
+            }
+        }
+        for (HandoverCheck c : checkList) {
             Map<String, Object> m = new LinkedHashMap<>(com.cqwlw.maintenance.util.JsonUtil.MAPPER.convertValue(c, Map.class));
-            List<HandoverCheckItem> items = checkItemMapper.selectList(new LambdaQueryWrapper<HandoverCheckItem>()
-                    .eq(HandoverCheckItem::getCheckId, c.id));
-            m.put("items", items == null ? List.of() : items);
+            m.put("items", itemsByCheck.getOrDefault(c.id, List.of()));
             checkViews.add(m);
         }
         out.put("checks", checkViews);

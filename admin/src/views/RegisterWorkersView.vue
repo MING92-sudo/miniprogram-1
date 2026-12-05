@@ -99,8 +99,8 @@
 <script setup>
 // 平台登记人员：GET /platform/workers（平台 2.5 实时查询，platform:worker_view）
 import { ref, onMounted } from 'vue'
-import http, { idempotencyKey } from '../api/client'
-import { backfillWorkers, registerWorker } from '../api/platform'
+import { idempotencyKey } from '../api/client'
+import { backfillWorkers, registerWorker, platformWorkers } from '../api/platform'
 import DataTable from '../ui/DataTable.vue'
 import ViewHead from '../ui/ViewHead.vue'
 import PageMeta from '../ui/PageMeta.vue'
@@ -196,7 +196,7 @@ const cols = [
 async function load() {
   loading.value = true; error.value = ''
   try {
-    const workers = await http.get('/platform/workers')
+    const workers = await platformWorkers()
     rows.value = workers.map((w) => ({
       ...w,
       name: w.workManName || '',

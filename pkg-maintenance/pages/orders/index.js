@@ -1,5 +1,5 @@
 const { getOrderList, resolveByElevatorCode } = require('../../../services/order')
-const { STATUS_TEXT, REPORT_STATUS_TEXT, TOAST_TEXT, EMPTY_TEXT, POOL_TEXT } = require('../../../constants/index')
+const { STATUS_TEXT, REPORT_STATUS_TEXT, REPORT_STUCK_STATUSES, TOAST_TEXT, EMPTY_TEXT, POOL_TEXT } = require('../../../constants/index')
 const { formatTime, parseTime } = require('../../../utils/util')
 const { definePage } = require('../../../utils/guard')
 const { ROUTES } = require('../../../config/routes')
@@ -13,8 +13,6 @@ const TABS = [
   { key: 'DONE', label: STATUS_TEXT.DONE }
 ]
 const DUE_LABEL = { today: '今日到期', soon: '即将到期（3 天内）', overdue: '保养超期' }
-// 上报停留态：平台结果未回执，展示统一口径「上报待核对」
-const REPORT_STUCK_STATUSES = ['UNKNOWN', 'REPORTING', 'REUPLOADING', 'LEGACY_UPLOADING']
 
 // 卡片展示投影（纯函数）：到期标记/已作业时长/上报状态/人员与设备行，不新增接口字段
 // nowMs 由调用方按列表响应 serverNow 校正（设备时钟不准时已作业时长仍以服务器为准）

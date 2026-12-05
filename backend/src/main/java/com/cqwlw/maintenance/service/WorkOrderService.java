@@ -32,8 +32,9 @@ import com.cqwlw.maintenance.util.MandatoryPhoto;
 import com.cqwlw.maintenance.util.TimeUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -475,6 +476,7 @@ public class WorkOrderService {
     // ── 签到 ──
 
     /** 合规底线：定位失败如实提示，严禁伪造坐标兜底）； */
+    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> checkin(String orderId, Map<String, Object> body, String empId) {
         WorkOrder o = findOr404(orderId);
         requireOrderScope(o, empId);

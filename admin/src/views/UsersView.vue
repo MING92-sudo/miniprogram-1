@@ -363,7 +363,7 @@ async function load() {
 }
 // 区域下拉选项（开通/编辑表单共用）；区域为主数据只读消费，失败时降级为空下拉
 async function loadRegions() {
-  try { regions.value = await http.get('/regions') } catch { regions.value = [] }
+  try { regions.value = await http.get('/regions') } catch (e) { regions.value = []; toast.warn(e.message || '区域选项加载失败') }
 }
 function openDetail(row) { detail.value = row }
 function openCreate() { createModel.value = { name: '', phone: '', roles: [], regionIds: [] }; initialPwd.value = ''; roleErr.value = ''; showCreate.value = true }

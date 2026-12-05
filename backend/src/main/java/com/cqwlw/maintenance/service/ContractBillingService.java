@@ -227,9 +227,10 @@ public class ContractBillingService {
             receivable = receivable.add(p.amount);
         }
         List<Map<String, Object>> receiptRows = new ArrayList<>();
+        Map<String, List<ContractReceiptApply>> appliesByReceipt = appliesByReceipt(receipts);
         for (ContractReceipt r : receipts) {
             received = received.add(r.amount);
-            List<ContractReceiptApply> applies = appliesOf(r.id);
+            List<ContractReceiptApply> applies = appliesByReceipt.getOrDefault(r.id, List.of());
             BigDecimal appliedToReceipt = ZERO;
             List<Map<String, Object>> applyRows = new ArrayList<>();
             for (ContractReceiptApply a : applies) {
@@ -284,10 +285,11 @@ public class ContractBillingService {
         Map<String, BigDecimal> appliedByPlan = appliedByPlan(plans);
         Map<String, BigDecimal> receivedByContract = new HashMap<>();
         Map<String, BigDecimal> unappliedByContract = new HashMap<>();
+        Map<String, List<ContractReceiptApply>> appliesByReceipt = appliesByReceipt(receipts);
         for (ContractReceipt r : receipts) {
             receivedByContract.merge(r.contractId, r.amount, BigDecimal::add);
             BigDecimal applied = ZERO;
-            for (ContractReceiptApply a : appliesOf(r.id)) {
+            for (ContractReceiptApply a : appliesByReceipt.getOrDefault(r.id, List.of())) {
                 applied = applied.add(a.amount);
             }
             unappliedByContract.merge(r.contractId, r.amount.subtract(applied), BigDecimal::add);
@@ -623,6 +625,25 @@ public class ContractBillingService {
         List<ContractReceiptApply> applies = applyMapper.selectList(
                 new LambdaQueryWrapper<ContractReceiptApply>().eq(ContractReceiptApply::getReceiptId, receiptId));
         return applies == null ? List.of() : applies;
+    }
+
+    private Map<String, List<ContractReceiptApply>> appliesByReceipt(List<ContractReceipt> receipts) {
+        Map<String, List<ContractReceiptApply>> out = new HashMap<>();
+        if (receipts == null || receipts.isEmpty()) {
+            return out;
+        }
+        List<String> ids = receipts.stream().map(r -> r.id).filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) {
+            return out;
+        }
+        List<ContractReceiptApply> applies = applyMapper.selectList(
+                new LambdaQueryWrapper<ContractReceiptApply>().in(ContractReceiptApply::getReceiptId, ids));
+        if (applies != null) {
+            for (ContractReceiptApply a : applies) {
+                out.computeIfAbsent(a.receiptId, k -> new ArrayList<>()).add(a);
+            }
+        }
+        return out;
     }
 
     private Map<String, BigDecimal> appliedByPlan(List<ContractBillingPlan> plans) {

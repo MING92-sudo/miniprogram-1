@@ -84,10 +84,12 @@ public class RecordLifecycleService {
     }
 
     /** 主管复核（管理端动作，小程序仅展示状态）：通过→待使用单位签字；退回→作业中（原因必填） */
+    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> review(String recordId, boolean pass, String reason, Set<String> roles) {
         return review(recordId, pass, reason, roles, null);
     }
 
+    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> review(String recordId, boolean pass, String reason, Set<String> roles, String empId) {
         if (roles.stream().noneMatch(r -> permissionService != null
                 && permissionService.state(r, PermissionMatrix.RECORD_REVIEW) == PermissionMatrix.TriState.Y)) {

@@ -4,12 +4,9 @@ const { ROUTES } = require('../../../config/routes')
 // 提交后触发记录生成与监管平台上报（后端）
 const { getOrderDetail, getChecklist, checkout } = require('../../../services/order')
 const { formatDuration, parseTime, uuid } = require('../../../utils/util')
-const { TOAST_TEXT, REPORT_UNKNOWN_HINT } = require('../../../constants/index')
+const { TOAST_TEXT, REPORT_UNKNOWN_HINT, REPORT_STUCK_STATUSES } = require('../../../constants/index')
 const config = require('../../../config/index')
 const offline = require('../../../utils/offline')
-
-// 上报停留态：签退成功后需显式确认，避免误判未提交而重复签退
-const REPORT_STUCK_STATUSES = ['UNKNOWN', 'REPORTING', 'REUPLOADING', 'LEGACY_UPLOADING']
 
 definePage(ROUTES['/pkg-maintenance/pages/checkout/index'], {
   data: {

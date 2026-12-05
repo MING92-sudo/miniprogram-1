@@ -4,7 +4,7 @@ const { definePage } = require('../../../utils/guard')
 const { ROUTES } = require('../../../config/routes')
 const { buildRecordSummary } = require('../../utils/record-view')
 const { parseTime } = require('../../../utils/util')
-const { REFUSE_REASON_OPTIONS } = require('../../../constants/index')
+const { REFUSE_REASON_OPTIONS, CHECK_RESULT_TEXT } = require('../../../constants/index')
 const nav = require('../../../utils/nav')
 
 function pad(n) { return (n < 10 ? '0' : '') + n }
@@ -45,7 +45,7 @@ definePage(ROUTES['/pkg-client/pages/sign/index'], {
       .then((view) => {
         const items = (view.items || []).map((it, i) => Object.assign({}, it, {
           seq: i + 1,
-          resultText: it.result === 'NORMAL' ? '正常' : (it.result === 'ABNORMAL' ? '异常' : (it.result === 'NA' ? '不适用' : (it.result || '—'))),
+          resultText: CHECK_RESULT_TEXT[it.result] || (it.result || '—'),
           resultClass: it.result === 'ABNORMAL' ? 'ab' : (it.result === 'NORMAL' ? 'ok' : ''),
           valueShow: it.value !== null && it.value !== undefined && it.value !== ''
             ? String(it.value) + (it.valueUnit || '') : (it.valueText || '')

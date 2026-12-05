@@ -163,7 +163,7 @@ async function doFlushQueue() {
       persist(failed.concat(queue.slice(idx + 1)))
     } catch (e) {
       failed.push(task)
-      persist(failed.concat(queue.slice(idx)))
+      persist(failed.concat(queue.slice(idx + 1)))
     }
   }
   persist(failed)

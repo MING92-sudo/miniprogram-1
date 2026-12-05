@@ -233,8 +233,8 @@ async function load() {
 }
 onMounted(async () => {
   load()
-  try { workers.value = await http.get('/employees') } catch { workers.value = [] }
-  try { const d = await http.get('/elevators'); elevators.value = d.list || d || [] } catch { elevators.value = [] }
+  try { workers.value = await http.get('/employees') } catch (e) { workers.value = []; toast.warn(e.message || '维保人员加载失败') }
+  try { const d = await http.get('/elevators'); elevators.value = d.list || d || [] } catch (e) { elevators.value = []; toast.warn(e.message || '电梯台账加载失败') }
   try { const cfg = await http.get('/settings'); if (cfg && cfg.sla_minutes) slaP1.value = cfg.sla_minutes } catch { /* 配置不可读时用默认 30 */ }
 })
 

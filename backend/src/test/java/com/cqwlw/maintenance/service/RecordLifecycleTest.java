@@ -1,5 +1,6 @@
 package com.cqwlw.maintenance.service;
 
+import com.cqwlw.maintenance.TxTestSupport;
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.entity.AppFile;
 import com.cqwlw.maintenance.entity.Employee;
@@ -20,6 +21,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -117,6 +119,25 @@ class RecordLifecycleTest {
         svc.review("r1", false, "复核不通过", Set.of("MAINT_MGR"));
         assertNull(r.lifecycleStatus);
         assertEquals("PROCESSING", o.status);
+    }
+
+    @Test
+    void reviewReturnRollsBackWhenReopenFails() {
+        MaintainRecord r = record("PENDING_REVIEW");
+        WorkOrder o = new WorkOrder();
+        o.id = "o1";
+        o.status = "DONE";
+        when(orders.selectById("o1")).thenReturn(o);
+        when(orders.updateById(any(WorkOrder.class))).thenThrow(new IllegalStateException("injected reopen failure"));
+
+        TxTestSupport.TxProbe probe = new TxTestSupport.TxProbe();
+        RecordLifecycleService proxied = TxTestSupport.transactionalProxy(svc, probe);
+
+        assertThrows(IllegalStateException.class,
+                () -> proxied.review("r1", false, "复核不通过", Set.of("MAINT_MGR"), "emp_1"));
+
+        assertTrue(probe.rolledBack.get(), "重开工单失败必须回滚记录退回写");
+        assertFalse(probe.committed.get(), "重开工单失败不得提交");
     }
 
     @Test

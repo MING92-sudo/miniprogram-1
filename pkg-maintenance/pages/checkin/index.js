@@ -7,7 +7,7 @@ const { checkin, getOrderDetail } = require('../../../services/order')
 const { uploadImage } = require('../../../services/upload')
 const { reverseGeocode } = require('../../services/location')
 const { formatTime, distanceMeters } = require('../../../utils/util')
-const { POOL_TEXT } = require('../../../constants/index')
+const { POOL_TEXT, GEO_FENCE_ERROR_CODE } = require('../../../constants/index')
 
 definePage(ROUTES['/pkg-maintenance/pages/checkin/index'], {
   data: {
@@ -175,7 +175,7 @@ definePage(ROUTES['/pkg-maintenance/pages/checkin/index'], {
       wx.showToast({ title: '签到成功', icon: 'success' })
       wx.redirectTo({ url: `/pkg-maintenance/pages/task/index?orderId=${this.data.orderId}` })
     } catch (e) {
-      if (e.code === 1001) {
+      if (e.code === GEO_FENCE_ERROR_CODE) {
         // 定位超阈（服务端 Haversine 校验）：定位申诉审核流已裁剪，如实提示并引导到现场重试
         wx.showModal({
           title: '签到被拦截',

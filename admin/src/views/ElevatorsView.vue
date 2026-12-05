@@ -385,7 +385,7 @@ const recordsLoaded = ref(false)
 async function ensureRecords() {
   if (recordsLoaded.value) return
   recordsLoaded.value = true
-  try { const r = await http.get('/admin/records'); records.value = Array.isArray(r) ? r : r.list || [] } catch { records.value = [] }
+  try { const r = await http.get('/admin/records'); records.value = Array.isArray(r) ? r : r.list || [] } catch (e) { records.value = []; toast.warn(e.message || '维保记录加载失败') }
 }
 const elevRecords = computed(() => records.value.filter(r => r.elevatorCode === current.value.elevatorCode))
 async function openArchive(row) {
