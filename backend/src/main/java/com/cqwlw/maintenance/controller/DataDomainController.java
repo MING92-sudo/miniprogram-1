@@ -36,7 +36,7 @@ public class DataDomainController {
     @RequirePerm(value = PermissionMatrix.STATS_VIEW, access = RequirePerm.Access.READ)
     @GetMapping("/stats")
     public ApiResponse<Map<String, Object>> stats(HttpServletRequest req) {
-        return ApiResponse.ok(service.stats());
+        return ApiResponse.ok(service.stats(actor(req)));
     }
 
     @RequirePerm(value = PermissionMatrix.AUDIT_VIEW, access = RequirePerm.Access.READ)

@@ -10,6 +10,8 @@ import com.cqwlw.maintenance.mapper.SysConfigMapper;
 import com.cqwlw.maintenance.mapper.WorkOrderMapper;
 import org.junit.jupiter.api.Test;
 
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -49,6 +51,28 @@ class DataDomainServiceTest {
         assertEquals(20L, stats.get("done"));
         assertEquals(0L, stats.get("openFaults"));
         assertEquals(3L, stats.get("pendingSigns"));
+    }
+
+    @Test
+    void statsMergesOverviewAggregates() {
+        StatsOverviewService overview = mock(StatsOverviewService.class);
+        when(overview.overview("emp_admin")).thenReturn(Map.of(
+                "passRate", 90.0,
+                "dualSignRate", 80.0,
+                "pendingReview", 3L,
+                "slaRate", 95.0,
+                "expiringContracts", 2L,
+                "statsWindowDays", 90));
+        service.setStatsOverviewService(overview);
+
+        Map<String, Object> stats = service.stats("emp_admin");
+
+        assertEquals(90.0, stats.get("passRate"));
+        assertEquals(80.0, stats.get("dualSignRate"));
+        assertEquals(3L, stats.get("pendingReview"));
+        assertEquals(95.0, stats.get("slaRate"));
+        assertEquals(2L, stats.get("expiringContracts"));
+        assertEquals(90, stats.get("statsWindowDays"));
     }
 
     @Test

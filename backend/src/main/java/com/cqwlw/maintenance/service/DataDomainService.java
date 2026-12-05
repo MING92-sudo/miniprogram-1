@@ -39,6 +39,13 @@ public class DataDomainService {
         this.faultMapper = faultMapper;
     }
 
+    private StatsOverviewService statsOverviewService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStatsOverviewService(StatsOverviewService statsOverviewService) {
+        this.statsOverviewService = statsOverviewService;
+    }
+
     public DataDomainService(SysConfigMapper configMapper, BizExportApprovalMapper approvalMapper,
                              SysAuditLogMapper auditMapper, ElevatorMapper elevatorMapper,
                              WorkOrderMapper workOrderMapper, MaintainRecordMapper recordMapper,
@@ -129,6 +136,10 @@ public class DataDomainService {
     }
 
     public Map<String, Object> stats() {
+        return stats(null);
+    }
+
+    public Map<String, Object> stats(String empId) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("elevators", elevatorMapper.selectCount(null));
         out.put("workOrders", workOrderMapper.selectCount(null));
@@ -142,6 +153,9 @@ public class DataDomainService {
                         .notIn(com.cqwlw.maintenance.entity.Fault::getStatus, "CLOSED", "CANCELLED")));
         out.put("pendingSigns", recordMapper.selectCount(new LambdaQueryWrapper<MaintainRecord>()
                 .eq(MaintainRecord::getLifecycleStatus, "PENDING_CLIENT_SIGNATURE")));
+        if (empId != null && statsOverviewService != null) {
+            out.putAll(statsOverviewService.overview(empId));
+        }
         return out;
     }
 
