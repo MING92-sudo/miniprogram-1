@@ -130,6 +130,30 @@ class FaultListSqlPageTest {
         assertTrue(sql.contains("trapped_count"), sql);
     }
 
+    @Test
+    void multiRegionOpenQueryUsesNotInList() {
+        Employee worker = new Employee();
+        worker.id = "e1";
+        worker.role = "MAINT_TECH";
+        worker.regionIds = List.of("r1", "r2");
+        when(scope.require("e1")).thenReturn(worker);
+        when(scope.visibleCreatorIds(worker)).thenReturn(Set.of("e1"));
+        Page<Fault> page = new Page<>(1, 20);
+        page.setRecords(List.of());
+        when(faults.selectPage(any(), any())).thenReturn(page);
+
+        service.listFaults(Map.of("status", "OPEN", "trapped", ""), "e1");
+
+        org.mockito.ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Fault>> captor =
+                org.mockito.ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper.class);
+        verify(faults).selectPage(any(), captor.capture());
+        String sql = captor.getValue().getSqlSegment();
+        assertTrue(sql.contains("NOT IN"), sql);
+        java.util.Collection<Object> params = captor.getValue().getParamNameValuePairs().values();
+        assertTrue(params.contains("r1"), "参数应包含 r1：" + params);
+        assertTrue(params.contains("r2"), "参数应包含 r2：" + params);
+    }
+
     private static Fault fault(String id, String status) {
         Fault f = new Fault();
         f.id = id;

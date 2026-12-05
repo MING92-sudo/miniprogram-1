@@ -157,6 +157,65 @@ class FaultListScopeTest {
         assertEquals(1403, ex.getCode());
     }
 
+    @Test
+    void multiRegionWorkerCanGrabFaultsInAnyAssignedRegion() {
+        Employee me = new Employee();
+        me.id = "e1";
+        me.role = "MAINT_TECH";
+        me.regionIds = List.of("r1", "r2");
+        when(employees.selectById("e1")).thenReturn(me);
+        Fault pool = fault("f_grab_r2", "unit:uu_1", "OPEN", null);
+        pool.elevatorCode = "EM-2";
+        when(faults.selectById("f_grab_r2")).thenReturn(pool);
+        Elevator r2 = new Elevator();
+        r2.elevatorCode = "EM-2";
+        r2.regionId = "r2";
+        when(elevators.selectOne(any())).thenReturn(r2);
+        when(faults.claimOpen(any(), any(), any())).thenReturn(1);
+
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> svc.grabFault("f_grab_r2", "e1"));
+    }
+
+    @Test
+    void multiRegionWorkerCannotGrabOutsideAssignedRegions() {
+        Employee me = new Employee();
+        me.id = "e1";
+        me.role = "MAINT_TECH";
+        me.regionIds = List.of("r1", "r2");
+        when(employees.selectById("e1")).thenReturn(me);
+        Fault pool = fault("f_grab_r3", "unit:uu_1", "OPEN", null);
+        pool.elevatorCode = "EM-3";
+        when(faults.selectById("f_grab_r3")).thenReturn(pool);
+        Elevator r3 = new Elevator();
+        r3.elevatorCode = "EM-3";
+        r3.regionId = "r3";
+        when(elevators.selectOne(any())).thenReturn(r3);
+
+        BizException ex = org.junit.jupiter.api.Assertions.assertThrows(BizException.class,
+                () -> svc.grabFault("f_grab_r3", "e1"));
+
+        assertEquals(1403, ex.getCode());
+    }
+
+    @Test
+    void multiRegionWorkerReadsOpenFaultDetailInAnyAssignedRegion() {
+        Employee me = new Employee();
+        me.id = "e1";
+        me.role = "MAINT_TECH";
+        me.regionIds = List.of("r1", "r2");
+        when(scope.require("e1")).thenReturn(me);
+        when(scope.visibleCreatorIds(me)).thenReturn(Set.of("e1"));
+        Fault pool = fault("f_pool_r2", "unit:uu_1", "OPEN", null);
+        pool.elevatorCode = "EM-2";
+        when(faults.selectById("f_pool_r2")).thenReturn(pool);
+        Elevator r2 = new Elevator();
+        r2.elevatorCode = "EM-2";
+        r2.regionId = "r2";
+        when(elevators.selectOne(any())).thenReturn(r2);
+
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> svc.getFault("f_pool_r2", "e1"));
+    }
+
     private static com.baomidou.mybatisplus.extension.plugins.pagination.Page<Fault> pageOf(List<Fault> rows, int total) {
         com.baomidou.mybatisplus.extension.plugins.pagination.Page<Fault> page =
                 new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(1, 50);

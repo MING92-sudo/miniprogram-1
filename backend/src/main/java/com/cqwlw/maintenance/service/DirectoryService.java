@@ -70,10 +70,16 @@ public class DirectoryService {
     private com.cqwlw.maintenance.mapper.MessageRecipientMapper messageRecipientMapper;
     /** SLA 升级消息按人投递（可选，单测未注入则只置 escalatedAt）。 */
     private MessageDeliveryService messageDelivery;
+    private EmployeeRegionService employeeRegionService;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setMessageDelivery(MessageDeliveryService messageDelivery) {
         this.messageDelivery = messageDelivery;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEmployeeRegionService(EmployeeRegionService employeeRegionService) {
+        this.employeeRegionService = employeeRegionService;
     }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -301,7 +307,11 @@ public class DirectoryService {
         }
         Elevator el = elevatorMapper.selectOne(new LambdaQueryWrapper<Elevator>()
                 .eq(Elevator::getElevatorCode, f.elevatorCode).last("LIMIT 1"));
-        if (me.regionId != null && el != null && el.regionId != null && !me.regionId.equals(el.regionId)) {
+        if (employeeRegionService != null) {
+            employeeRegionService.hydrate(me);
+        }
+        List<String> mine = EmployeeRegions.of(me);
+        if (!mine.isEmpty() && el != null && el.regionId != null && !mine.contains(el.regionId)) {
             throw new BizException(1403, "超出本区域范围，请联系主管派单");
         }
         if (faultMapper.claimOpen(id, empId, TimeUtil.now()) != 1) {
@@ -662,10 +672,20 @@ public class DirectoryService {
                 }
                 root.or().and(open -> {
                     open.eq(Fault::getStatus, "OPEN");
-                    if (me != null && me.regionId != null) {
+                    List<String> mine = me == null ? List.of() : EmployeeRegions.of(me);
+                    if (!mine.isEmpty()) {
+                        StringBuilder placeholders = new StringBuilder();
+                        for (int i = 0; i < mine.size(); i++) {
+                            if (i > 0) {
+                                placeholders.append(',');
+                            }
+                            placeholders.append('{').append(i).append('}');
+                        }
                         open.apply("NOT EXISTS (SELECT 1 FROM elevator pool_el "
-                                        + "WHERE pool_el.elevator_code = fault.elevator_code "
-                                        + "AND pool_el.region_id IS NOT NULL AND pool_el.region_id <> {0})", me.regionId);
+                                + "WHERE pool_el.elevator_code = fault.elevator_code "
+                                + "AND pool_el.region_id IS NOT NULL "
+                                + "AND pool_el.region_id NOT IN (" + placeholders + "))",
+                                mine.toArray());
                     }
                 });
             });
@@ -808,8 +828,9 @@ public class DirectoryService {
     private boolean poolVisible(Fault f, Employee me) {
         Elevator el = elevatorMapper.selectOne(new LambdaQueryWrapper<Elevator>()
                 .eq(Elevator::getElevatorCode, f.elevatorCode).last("LIMIT 1"));
-        // 与 grabFault 的区域口径一致：任一侧未分区不拦截，双方非空且不同则拒绝。
-        return me == null || me.regionId == null || el == null || el.regionId == null || me.regionId.equals(el.regionId);
+        // 与 grabFault 的区域口径一致：任一侧未分区不拦截，集合内无交集则拒绝。
+        List<String> mine = me == null ? List.of() : EmployeeRegions.of(me);
+        return me == null || mine.isEmpty() || el == null || el.regionId == null || mine.contains(el.regionId);
     }
 
     private void requireFaultOperator(Fault f, String empId) {
