@@ -674,7 +674,7 @@ public class DirectoryService {
                 } else {
                     root.eq(Fault::getDispatchWorkerId, empId);
                 }
-                root.or().and(open -> {
+                root.or(open -> {
                     open.eq(Fault::getStatus, "OPEN");
                     List<String> mine = me == null ? List.of() : EmployeeRegions.of(me);
                     if (!mine.isEmpty()) {

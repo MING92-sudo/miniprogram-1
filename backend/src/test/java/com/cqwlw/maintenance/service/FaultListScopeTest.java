@@ -1,5 +1,8 @@
 package com.cqwlw.maintenance.service;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.entity.Elevator;
 import com.cqwlw.maintenance.entity.Employee;
@@ -15,6 +18,8 @@ import com.cqwlw.maintenance.mapper.MessageMapper;
 import com.cqwlw.maintenance.mapper.RescueMapper;
 import com.cqwlw.maintenance.mapper.UseUnitMapper;
 import com.cqwlw.maintenance.mapper.WorkOrderMapper;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -23,6 +28,8 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -35,6 +42,12 @@ class FaultListScopeTest {
     private EmployeeMapper employees;
     private EmployeeScopeService scope;
     private WorkOrderService workOrderService;
+
+    @BeforeAll
+    static void initTableInfo() {
+        MapperBuilderAssistant assistant = new MapperBuilderAssistant(new MybatisConfiguration(), "");
+        TableInfoHelper.initTableInfo(assistant, Fault.class);
+    }
 
     @BeforeEach
     void setUp() {
@@ -91,6 +104,22 @@ class FaultListScopeTest {
                 fault("f_myjob", "unit:uu_1", "ASSIGNED", "e1"),
                 fault("f_other", "unit:uu_1", "ASSIGNED", "e2"),
                 fault("f_done", "e2", "CLOSED", "e2"), cross), 6));
+    }
+
+    @Test
+    void openFaultScopeIsStandaloneOrBranch() {
+        Employee me = new Employee();
+        me.id = "e1";
+        me.role = "MAINT_TECH";
+        me.regionIds = List.of("r1", "r2");
+        when(scope.visibleCreatorIds(me)).thenReturn(Set.of("e1"));
+
+        LambdaQueryWrapper<Fault> w = svc.scopedFaultQuery(me, "e1");
+
+        String sql = w.getSqlSegment();
+        // OPEN 子句须为独立 OR 分支：客户报修（createdBy 不在 creatorIds、dispatch 为空）仍能命中 status=OPEN + 区域
+        assertTrue(sql.contains("OR (status"), sql);
+        assertFalse(sql.contains("AND (status"), sql);
     }
 
     @Test
