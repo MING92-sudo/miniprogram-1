@@ -103,7 +103,7 @@ class CheckoutConcurrencyGuardTest {
         WorkOrder first = processingOrder(null);
         WorkOrder second = processingOrder(null);
         when(orderMapper.selectById(ORDER_ID)).thenReturn(first, second);
-        when(orderMapper.completeCheckout(anyString(), any(), anyString(), anyString(), anyString(), any()))
+        when(orderMapper.completeCheckout(anyString(), any(), anyString(), anyString(), anyString(), any(), any()))
                 .thenReturn(1, 0);
 
         service.checkout(ORDER_ID, checkoutBody(), EMP_ID);
@@ -119,7 +119,7 @@ class CheckoutConcurrencyGuardTest {
     void reworkCheckoutCreatesLocalVersionWithoutReportPayloadOrUpload() {
         WorkOrder rework = processingOrder("OR1");
         when(orderMapper.selectById(ORDER_ID)).thenReturn(rework);
-        when(orderMapper.completeCheckout(anyString(), any(), anyString(), anyString(), anyString(), any()))
+        when(orderMapper.completeCheckout(anyString(), any(), anyString(), anyString(), anyString(), any(), any()))
                 .thenReturn(1);
         MaintainRecord previous = new MaintainRecord();
         previous.id = "rec_1";
@@ -146,7 +146,7 @@ class CheckoutConcurrencyGuardTest {
     void postUploadWritesOnlyReportStatusAndDoesNotOverwriteReviewReturn() {
         WorkOrder order = processingOrder(null);
         when(orderMapper.selectById(ORDER_ID)).thenReturn(order);
-        when(orderMapper.completeCheckout(anyString(), any(), anyString(), anyString(), anyString(), any()))
+        when(orderMapper.completeCheckout(anyString(), any(), anyString(), anyString(), anyString(), any(), any()))
                 .thenReturn(1);
         when(reportService.attemptUpload(any())).thenAnswer(inv -> {
             MaintainRecord r = inv.getArgument(0);

@@ -169,7 +169,7 @@ class RecordRefuseCodeTest {
         PlatformReportService reports = mock(PlatformReportService.class);
         WorkOrderService checkout = checkoutService(order, reports);
         when(recordMapper.selectOne(any())).thenReturn(record);
-        when(orderMapper.completeCheckout(anyString(), any(), anyString(), anyString(), anyString(), any()))
+        when(orderMapper.completeCheckout(anyString(), any(), anyString(), anyString(), anyString(), any(), any()))
                 .thenReturn(1);
 
         checkout.checkout("wo_1", Map.of(

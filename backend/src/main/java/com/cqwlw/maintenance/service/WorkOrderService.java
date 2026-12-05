@@ -485,6 +485,10 @@ public class WorkOrderService {
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> checkin(String orderId, Map<String, Object> body, String empId) {
         WorkOrder o = findOr404(orderId);
+        Employee login = scopeService.require(empId);
+        if (login.platformId == null || login.platformId.isBlank()) {
+            throw new BizException(422, "请先在管理端完成平台人员登记");
+        }
         requireOrderScope(o, empId);
         if (!"PENDING".equals(o.status) && !"PROCESSING".equals(o.status)) {
             throw new BizException(1003, "当前状态不允许签到");
@@ -561,7 +565,7 @@ public class WorkOrderService {
         o.checkinTime = checkinTime;
         o.status = "PROCESSING";
         boolean geoBackfilled = false;
-        if (el != null && (el.lng == null || el.lat == null)) {
+        if (el != null && el.lng == null && el.lat == null) {
             java.math.BigDecimal backfillLng = java.math.BigDecimal.valueOf(lng);
             java.math.BigDecimal backfillLat = java.math.BigDecimal.valueOf(lat);
             int updated = elevatorMapper.backfillGeoIfMissing(el.id, backfillLng, backfillLat);
@@ -981,15 +985,11 @@ public class WorkOrderService {
     public Map<String, Object> checkout(String orderId, Map<String, Object> body, String empId) {
         WorkOrder o = findOr404(orderId);
         requireOrderScope(o, empId);
-        // 仅主维保可签退：普通作业人员只有主维保本人可签退；
+        // 仅主维保本人可签退：管理角色也不例外（代签退会用员工签名向平台写数据）。
         Employee login = scopeService.require(empId);
-        String loginRole = login.role == null ? "" : login.role;
-        boolean privileged = "PLATFORM_ADMIN".equals(loginRole);
-        if (!privileged) {
-            String pid = login.platformId;
-            if (pid == null || pid.isBlank() || !pid.equals(o.workerPlatformId)) {
-                throw new BizException(1403, "仅主维保可签退");
-            }
+        String pid = login.platformId;
+        if (pid == null || pid.isBlank() || !pid.equals(o.workerPlatformId)) {
+            throw new BizException(1403, "仅主维保可签退");
         }
         if (!"PROCESSING".equals(o.status)) {
             throw new BizException(1003, "请先完成签到");
@@ -1168,7 +1168,7 @@ public class WorkOrderService {
         boolean withAssistant = assistant != null;
         transactionTemplate.executeWithoutResult(tx -> {
             int completed = orderMapper.completeCheckout(o.id, o.checkoutTime, o.originalRecordId,
-                    o.reportStatus, o.duration, expectedOriginalRecordId);
+                    o.reportStatus, o.duration, expectedOriginalRecordId, o.assistantPlatformId);
             if (completed != 1) {
                 throw new BizException(1003, "工单已被其他请求签退，请刷新后查看");
             }

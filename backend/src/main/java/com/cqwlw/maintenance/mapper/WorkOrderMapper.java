@@ -26,13 +26,16 @@ public interface WorkOrderMapper extends BaseMapper<WorkOrder> {
             + "original_record_id = #{originalRecordId}, report_status = #{reportStatus}, duration = #{duration} "
             + "WHERE id = #{id} AND status = 'PROCESSING' AND ("
             + "(#{expectedOriginalRecordId} IS NULL AND (original_record_id IS NULL OR original_record_id = '')) "
-            + "OR (#{expectedOriginalRecordId} IS NOT NULL AND original_record_id = #{expectedOriginalRecordId}))")
+            + "OR (#{expectedOriginalRecordId} IS NOT NULL AND original_record_id = #{expectedOriginalRecordId})) "
+            + "AND ((#{expectedAssistantPlatformId} IS NULL AND (assistant_platform_id IS NULL OR assistant_platform_id = '')) "
+            + "OR (#{expectedAssistantPlatformId} IS NOT NULL AND assistant_platform_id = #{expectedAssistantPlatformId}))")
     int completeCheckout(@Param("id") String id,
                          @Param("checkoutTime") LocalDateTime checkoutTime,
                          @Param("originalRecordId") String originalRecordId,
                          @Param("reportStatus") String reportStatus,
                          @Param("duration") String duration,
-                         @Param("expectedOriginalRecordId") String expectedOriginalRecordId);
+                         @Param("expectedOriginalRecordId") String expectedOriginalRecordId,
+                         @Param("expectedAssistantPlatformId") String expectedAssistantPlatformId);
 
     @Update("UPDATE work_order SET assistant_signature_file_id = NULL, assistant_signature_at = NULL "
             + "WHERE id = #{id}")

@@ -69,7 +69,7 @@ class WorkOrderCheckoutDuoTest {
                 new org.apache.ibatis.builder.MapperBuilderAssistant(
                         new com.baomidou.mybatisplus.core.MybatisConfiguration(), ""), WorkOrder.class);
         orderMapper = mock(WorkOrderMapper.class);
-        when(orderMapper.completeCheckout(any(), any(), any(), any(), any(), any())).thenReturn(1);
+        when(orderMapper.completeCheckout(any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
         when(orderMapper.update(any(), any())).thenReturn(1);
         recordMapper = mock(MaintainRecordMapper.class);
         employeeMapper = mock(EmployeeMapper.class);
@@ -284,7 +284,7 @@ class WorkOrderCheckoutDuoTest {
         assertTrue(e.getMessage().contains("主维保"), e.getMessage());
         assertTrue(e.getMessage().contains("未签到"), e.getMessage());
         verify(orderMapper, never()).updateById(any(WorkOrder.class));
-        verify(orderMapper, never()).completeCheckout(any(), any(), any(), any(), any(), any());
+        verify(orderMapper, never()).completeCheckout(any(), any(), any(), any(), any(), any(), any());
         verify(recordMapper, never()).insert(any(MaintainRecord.class));
         verify(reportService, never()).attemptUpload(any());
     }
@@ -302,7 +302,7 @@ class WorkOrderCheckoutDuoTest {
 
         assertEquals(422, e.getCode());
         assertTrue(e.getMessage().contains("主维保未签到"), e.getMessage());
-        verify(orderMapper, never()).completeCheckout(any(), any(), any(), any(), any(), any());
+        verify(orderMapper, never()).completeCheckout(any(), any(), any(), any(), any(), any(), any());
         verify(recordMapper, never()).insert(any(MaintainRecord.class));
         verify(reportService, never()).attemptUpload(any());
     }

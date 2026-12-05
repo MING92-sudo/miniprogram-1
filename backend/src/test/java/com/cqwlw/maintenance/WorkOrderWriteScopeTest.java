@@ -85,6 +85,8 @@ class WorkOrderWriteScopeTest {
         when(orderMapper.selectById(OWN_ORDER)).thenReturn(order(OWN_ORDER, PID_LI, "PENDING", null));
         when(employeeMapper.selectById(EMP_LI)).thenReturn(employee(EMP_LI, "李强", "MAINT_TECH", PID_LI));
         when(employeeMapper.selectById(EMP_CHEN)).thenReturn(employee(EMP_CHEN, "陈刚", "LEADER", "pid_chen"));
+        when(employeeMapper.selectById("emp_admin")).thenReturn(employee("emp_admin", "管理员", "PLATFORM_ADMIN", "pid_admin"));
+        when(employeeMapper.selectById("emp_nopid")).thenReturn(employee("emp_nopid", "无平台", "MAINT_TECH", null));
         // 组长按班组展开：本组 = 张伟 + 李强（EmployeeScopeService.sameGroup 走 selectList）
         when(employeeMapper.selectList(any())).thenReturn(List.of(
                 employee("emp_zhang", "张伟", "MAINT_TECH", PID_ZHANG),
@@ -121,6 +123,23 @@ class WorkOrderWriteScopeTest {
         verify(orderMapper, never()).updateById(any(WorkOrder.class));
         verify(recordMapper, never()).insert(any(MaintainRecord.class));
         verify(reportService, never()).attemptUpload(any());
+    }
+
+    /** B4：管理员也不得代主维保签退（代签退会用员工签名向监管平台写数据）。 */
+    @Test
+    void platformAdminCannotCheckoutOthersOrder() {
+        assertForbidden(() -> service.checkout(OWN_ORDER, Map.of(), "emp_admin"));
+        verify(orderMapper, never()).updateById(any(WorkOrder.class));
+        verify(recordMapper, never()).insert(any(MaintainRecord.class));
+        verify(reportService, never()).attemptUpload(any());
+    }
+
+    /** 无平台人员 ID 的普通员工签到应返回 422（文档口径），而不是归属 1403。 */
+    @Test
+    void workerWithoutPlatformIdGets422OnCheckin() {
+        BizException e = assertThrows(BizException.class, () -> service.checkin(OWN_ORDER,
+                Map.of("role", "PRINCIPAL", "latitude", "29.6", "longitude", "106.5"), "emp_nopid"));
+        assertEquals(422, e.getCode());
     }
 
     /** resolve-by-elevator 同样须过归属校验——凭电梯编码不得读取他班组工单全量信息 */

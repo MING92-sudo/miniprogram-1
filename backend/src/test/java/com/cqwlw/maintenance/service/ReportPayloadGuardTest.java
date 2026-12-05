@@ -65,7 +65,7 @@ class ReportPayloadGuardTest {
         useUnitMapper = mock(UseUnitMapper.class);
         when(useUnitMapper.selectById(any())).thenReturn(completeUseUnit());
         orderMapper = mock(WorkOrderMapper.class);
-        when(orderMapper.completeCheckout(any(), any(), any(), any(), any(), any())).thenReturn(1);
+        when(orderMapper.completeCheckout(any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
         elevatorMapper = mock(ElevatorMapper.class);
         reportService = mock(PlatformReportService.class);
         fileStorage = mock(FileStorageService.class);

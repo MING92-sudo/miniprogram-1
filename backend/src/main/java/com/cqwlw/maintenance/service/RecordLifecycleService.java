@@ -154,10 +154,20 @@ public class RecordLifecycleService {
         if (!dual) {
             throw new BizException(422, "双人签字未完成，不能发起使用单位签字");
         }
+        java.time.LocalDateTime now = TimeUtil.now();
+        int updated = recordMapper.update(null, new LambdaUpdateWrapper<MaintainRecord>()
+                .eq(MaintainRecord::getId, r.id)
+                .eq(MaintainRecord::getLifecycleStatus, "PENDING_CLIENT_SIGN")
+                .eq(MaintainRecord::getConfirmStatus, "PENDING")
+                .set(MaintainRecord::getLifecycleStatus, "PENDING_CLIENT_SIGNATURE")
+                .set(MaintainRecord::getSignRequestedAt, now)
+                .set(MaintainRecord::getSignRemindedAt, null));
+        if (updated != 1) {
+            throw new BizException(1003, "记录状态已变更，请刷新后重试");
+        }
         r.lifecycleStatus = "PENDING_CLIENT_SIGNATURE";
-        r.signRequestedAt = TimeUtil.now();
+        r.signRequestedAt = now;
         r.signRemindedAt = null;
-        recordMapper.updateById(r);
         return Map.of("ok", true, "shareToken", r.shareToken == null ? "" : r.shareToken);
     }
 

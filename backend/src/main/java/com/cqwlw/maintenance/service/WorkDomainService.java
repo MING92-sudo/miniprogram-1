@@ -8,6 +8,7 @@ import com.cqwlw.maintenance.entity.SysAuditLog;
 import com.cqwlw.maintenance.mapper.FaultMapper;
 import com.cqwlw.maintenance.mapper.MaintainRecordMapper;
 import com.cqwlw.maintenance.util.JsonUtil;
+import com.cqwlw.maintenance.util.MandatoryPhoto;
 import com.cqwlw.maintenance.util.TimeUtil;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -208,10 +209,12 @@ public class WorkDomainService {
     }
 
     private void validateItemEvidence(Map<String, Object> item) {
-        if (Boolean.TRUE.equals(item.get("isKey")) && Boolean.TRUE.equals(item.get("photoRequired"))
+        boolean photoRequired = Boolean.TRUE.equals(item.get("photoRequired"))
+                || MandatoryPhoto.isMandatory(item.get("name"));
+        if (photoRequired
                 && !"NA".equals(str(item, "result"))
                 && listValue(item.get("photoFileIds")).isEmpty() && listValue(item.get("photos")).isEmpty()) {
-            throw new BizException(422, "关键项「" + str(item, "name") + "」须至少附 1 张照片");
+            throw new BizException(422, "必拍项「" + str(item, "name") + "」须至少附 1 张照片");
         }
     }
 
