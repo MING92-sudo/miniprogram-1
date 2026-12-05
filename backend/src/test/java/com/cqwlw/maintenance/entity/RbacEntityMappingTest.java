@@ -23,7 +23,6 @@ class RbacEntityMappingTest {
         assertEquals("sys_org", table(SysOrg.class));
         assertEquals("sys_user_role", table(SysUserRole.class));
         assertEquals("sys_role_scope", table(SysRoleScope.class));
-        assertEquals("sys_grant", table(SysGrant.class));
         assertEquals("sys_audit_log", table(SysAuditLog.class));
     }
 

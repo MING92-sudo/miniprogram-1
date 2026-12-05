@@ -14,7 +14,6 @@ import com.cqwlw.maintenance.entity.HandoverOrder;
 import com.cqwlw.maintenance.entity.HandoverRectification;
 import com.cqwlw.maintenance.entity.MaintenanceContract;
 import com.cqwlw.maintenance.entity.Region;
-import com.cqwlw.maintenance.entity.SysGrant;
 import com.cqwlw.maintenance.entity.SysInvite;
 import com.cqwlw.maintenance.entity.UseUnit;
 import com.cqwlw.maintenance.mapper.BizExportApprovalMapper;
@@ -28,7 +27,6 @@ import com.cqwlw.maintenance.mapper.HandoverOrderMapper;
 import com.cqwlw.maintenance.mapper.HandoverRectificationMapper;
 import com.cqwlw.maintenance.mapper.MaintenanceContractMapper;
 import com.cqwlw.maintenance.mapper.RegionMapper;
-import com.cqwlw.maintenance.mapper.SysGrantMapper;
 import com.cqwlw.maintenance.mapper.SysInviteMapper;
 import com.cqwlw.maintenance.mapper.UseUnitMapper;
 import com.cqwlw.maintenance.util.TimeUtil;
@@ -64,7 +62,6 @@ public class DemoDataAugmentSeeder implements ApplicationRunner {
     private final HandoverCheckItemMapper handoverCheckItemMapper;
     private final HandoverRectificationMapper handoverRectificationMapper;
     private final SysInviteMapper inviteMapper;
-    private final SysGrantMapper grantMapper;
     private final BizExportApprovalMapper exportApprovalMapper;
     private final HandoverChecklistService checklistService;
 
@@ -74,7 +71,7 @@ public class DemoDataAugmentSeeder implements ApplicationRunner {
                                  MaintenanceContractMapper contractMapper, ContractElevatorMapper contractElevatorMapper,
                                  HandoverOrderMapper handoverOrderMapper, HandoverCheckMapper handoverCheckMapper,
                                  HandoverCheckItemMapper handoverCheckItemMapper, HandoverRectificationMapper handoverRectificationMapper,
-                                 SysInviteMapper inviteMapper, SysGrantMapper grantMapper,
+                                 SysInviteMapper inviteMapper,
                                  BizExportApprovalMapper exportApprovalMapper, HandoverChecklistService checklistService) {
         this.props = props;
         this.elevatorMapper = elevatorMapper;
@@ -89,7 +86,6 @@ public class DemoDataAugmentSeeder implements ApplicationRunner {
         this.handoverCheckItemMapper = handoverCheckItemMapper;
         this.handoverRectificationMapper = handoverRectificationMapper;
         this.inviteMapper = inviteMapper;
-        this.grantMapper = grantMapper;
         this.exportApprovalMapper = exportApprovalMapper;
         this.checklistService = checklistService;
     }
@@ -112,7 +108,6 @@ public class DemoDataAugmentSeeder implements ApplicationRunner {
         safely("项目", () -> seedProjects(uu, contractId, el));
         safely("移交", () -> seedHandover(el, admin));
         safely("邀请码", () -> seedInvites(admin));
-        safely("限时授权", () -> seedGrants(admin));
         safely("敏感导出审批", () -> seedExportApprovals(admin));
         log.info("管理端演示数据补全完成");
     }
@@ -329,24 +324,6 @@ public class DemoDataAugmentSeeder implements ApplicationRunner {
         inv.joinedCount = 0;
         inv.createdAt = TimeUtil.now().minusDays(1);
         inviteMapper.insert(inv);
-    }
-
-    private void seedGrants(Employee admin) {
-        if (!empty(grantMapper.selectCount(null))) {
-            return;
-        }
-        SysGrant g = new SysGrant();
-        g.id = Ids.next("gr");
-        g.granteeId = admin.id;
-        g.permCode = "handover:export";
-        g.scope = "ALL";
-        g.startAt = TimeUtil.now().minusDays(1);
-        g.endAt = TimeUtil.now().plusDays(30);
-        g.status = "ACTIVE";
-        g.grantedBy = admin.id;
-        g.reason = "演示：限时移交导出授权";
-        g.createdAt = TimeUtil.now().minusDays(1);
-        grantMapper.insert(g);
     }
 
     private void seedExportApprovals(Employee admin) {

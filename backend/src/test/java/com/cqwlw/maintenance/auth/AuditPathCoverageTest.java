@@ -24,7 +24,7 @@ class AuditPathCoverageTest {
 
     /** 新增的高敏感路径必须全部在审计拦截器注册列表内。 */
     private static final List<String> REQUIRED = List.of(
-            "/users/**", "/org/**", "/invites/**", "/grants/**",
+            "/users/**", "/org/**", "/invites/**",
             "/settings/**", "/regions/**", "/contracts/**", "/handovers/**",
             "/elevator-changes/**", "/export-approvals/**", "/projects/**", "/unit/accounts");
 

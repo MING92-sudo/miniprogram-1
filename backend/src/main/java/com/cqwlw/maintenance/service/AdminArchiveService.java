@@ -58,7 +58,7 @@ public class AdminArchiveService {
     private final PlatformClient platformClient;
     /** 组织树（调人校验：目标班组必须等于某个 status≠DISABLED 的 TEAM 节点名） */
     private final SysOrgMapper sysOrgMapper;
-    /** 业务审计（班组变更留痕；落库失败吞异常不影响主流程，同 GrantService 口径） */
+    /** 业务审计（班组变更留痕；落库失败吞异常不影响主流程，同 AuditLogService 口径） */
     private final AuditLogService auditLogService;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
     /** 区域名称解析（电梯档案「所在区域」展示）；setter 注入保持既有构造器签名不变（单测不传） */
@@ -609,7 +609,7 @@ public class AdminArchiveService {
         return employeeRow(e);
     }
 
-    /** 调人审计：落库失败吞异常不影响主流程（AuditLogService 契约，同 GrantService/ClientAccountService 口径） */
+    /** 调人审计：落库失败吞异常不影响主流程（AuditLogService 契约，同 ClientAccountService 口径） */
     private void appendGroupChangeAudit(String actorId, String employeeId, String oldGroup, String newGroup) {
         try {
             SysAuditLog a = new SysAuditLog();

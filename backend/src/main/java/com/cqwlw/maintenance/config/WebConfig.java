@@ -41,7 +41,7 @@ public class WebConfig implements WebMvcConfigurer {
                 .addPathPatterns(
                         "/admin/**", "/reg/**", "/platform/**",
                         "/company/**", "/use-units/**", "/employees/**", "/elevators/**",
-                        "/users/**", "/org/**", "/projects/**", "/invites/**", "/grants/**",
+                        "/users/**", "/org/**", "/projects/**", "/invites/**",
                         "/elevator-changes/**", "/settings/**", "/export-approvals/**",
                         "/regions/**", "/contracts/**", "/handovers/**", "/unit/accounts");
         registry.addInterceptor(legacyModuleInterceptor)
