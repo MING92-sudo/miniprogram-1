@@ -1,6 +1,7 @@
 package com.cqwlw.maintenance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.common.Ids;
@@ -61,6 +62,35 @@ public class DirectoryService {
     private final CompanyMapper companyMapper;
     private final FileStorageService fileStorageService;
     private final TenantSnapshotService tenantSnapshotService;
+    /** setter 注入，保持既有构造器签名；单测未注入时使用默认 SLA。 */
+    private com.cqwlw.maintenance.config.AppProperties props;
+    /** 读取 fault_sla_enforce_from，避免回填历史单后一次性告警洪峰。 */
+    private com.cqwlw.maintenance.mapper.SysConfigMapper configMapper;
+    /** 员工消息逐人收件/已读；未注入时回退旧全局消息口径。 */
+    private com.cqwlw.maintenance.mapper.MessageRecipientMapper messageRecipientMapper;
+    /** SLA 升级消息按人投递（可选，单测未注入则只置 escalatedAt）。 */
+    private MessageDeliveryService messageDelivery;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setMessageDelivery(MessageDeliveryService messageDelivery) {
+        this.messageDelivery = messageDelivery;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setMessageRecipientMapper(
+            com.cqwlw.maintenance.mapper.MessageRecipientMapper messageRecipientMapper) {
+        this.messageRecipientMapper = messageRecipientMapper;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAppProperties(com.cqwlw.maintenance.config.AppProperties props) {
+        this.props = props;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setConfigMapper(com.cqwlw.maintenance.mapper.SysConfigMapper configMapper) {
+        this.configMapper = configMapper;
+    }
 
     public DirectoryService(RescueMapper rescueMapper, FaultMapper faultMapper,
                             DrillMapper drillMapper, InspectRecordMapper inspectMapper,
@@ -197,6 +227,11 @@ public class DirectoryService {
         f.status = "OPEN";
         f.handleDesc = "";
         f.createdAt = TimeUtil.now();
+        int slaMinutes = trappedFault
+                ? (props == null ? 30 : props.getTrappedSlaMinutes())
+                : (props == null ? 240 : props.getFaultSlaMinutes());
+        f.slaMinutes = slaMinutes;
+        f.deadline = f.createdAt.plusMinutes(slaMinutes);
         f.faultNo = nextFaultNo();
         // 到场时间以维保人员当日该梯首次签到为准；无签到记录时以报修时间兜底
         f.arrivedAt = firstCheckinToday(f.elevatorCode);
@@ -432,16 +467,60 @@ public class DirectoryService {
 
     @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 780000)
     public void scanEscalation() {
-        for (Fault f : faultMapper.selectList(new LambdaQueryWrapper<Fault>()
+        LocalDateTime enforceFrom = faultSlaEnforceFrom();
+        LambdaQueryWrapper<Fault> query = new LambdaQueryWrapper<Fault>()
                 .isNotNull(Fault::getDeadline).isNull(Fault::getEscalatedAt)
-                .notIn(Fault::getStatus, List.of("CLOSED", "CANCELLED")))) {
-            if (f.deadline.isBefore(TimeUtil.now())) {
-                f.escalatedAt = TimeUtil.now();
-                faultMapper.updateById(f);
+                .notIn(Fault::getStatus, List.of("CLOSED", "CANCELLED"));
+        if (enforceFrom != null) {
+            query.ge(Fault::getCreatedAt, enforceFrom);
+        }
+        for (Fault f : faultMapper.selectList(query)) {
+            if (!f.deadline.isBefore(TimeUtil.now())) {
+                continue;
+            }
+            // 条件更新抢占，多实例/多轮扫描只升级一次
+            LambdaUpdateWrapper<Fault> update = new LambdaUpdateWrapper<>();
+            update.eq(Fault::getId, f.id)
+                    .isNull(Fault::getEscalatedAt)
+                    .set(Fault::getEscalatedAt, TimeUtil.now());
+            if (faultMapper.update(null, update) == 1) {
                 org.slf4j.LoggerFactory.getLogger(DirectoryService.class)
                         .warn("急修单 SLA 超时升级: id={}", f.id);
+                if (messageDelivery != null) {
+                    Message msg = new Message();
+                    msg.id = Ids.next("msg");
+                    msg.title = "急修 SLA 超时";
+                    msg.content = "急修单 " + (f.faultNo == null ? f.id : f.faultNo)
+                            + " 已于 " + TimeUtil.format(f.deadline) + " 超过 SLA，请尽快处理。";
+                    msg.createdAt = TimeUtil.now();
+                    msg.readFlag = false;
+                    messageDelivery.sendToEmployees(msg, escalationTargets(f));
+                }
             }
         }
+    }
+
+    /** 优先通知派工对象；无派工时通知维保主管/班组长/经理。 */
+    private List<String> escalationTargets(Fault f) {
+        if (f.dispatchWorkerId != null && !f.dispatchWorkerId.isBlank()) {
+            return List.of(f.dispatchWorkerId);
+        }
+        Set<String> roles = Set.of("MAINT_SUP", "LEADER", "MAINT_MGR");
+        return employeeMapper.selectList(null).stream()
+                .filter(e -> !Boolean.FALSE.equals(e.enabled))
+                .filter(e -> roles.contains(com.cqwlw.maintenance.auth.RoleCatalog.canonical(e.role)))
+                .map(e -> e.id).toList();
+    }
+
+    /** 迁移前创建的历史单只回填期限、不触发升级；迁移配置缺失时按 null 处理（仅升级新单）。 */
+    private LocalDateTime faultSlaEnforceFrom() {
+        if (configMapper == null) {
+            return null;
+        }
+        var config = configMapper.selectOne(new LambdaQueryWrapper<com.cqwlw.maintenance.entity.SysConfig>()
+                .eq(com.cqwlw.maintenance.entity.SysConfig::getCfgKey, "fault_sla_enforce_from")
+                .last("LIMIT 1"));
+        return config == null ? null : TimeUtil.parse(config.cfgValue);
     }
 
     private void checkUnit(Fault f, String unitId) {
@@ -948,13 +1027,36 @@ public class DirectoryService {
         return workOrderService.paginate(views, query);
     }
 
+    /** 员工消息按收件人过滤；只返回当前账号可见的消息，已读状态按人计算。 */
+    public Map<String, Object> listMessages(Map<String, String> query, String employeeId) {
+        if (messageRecipientMapper == null || employeeId == null || employeeId.isBlank()) {
+            return listMessages(query);
+        }
+        List<String> ids = messageRecipientMapper.messageIdsForEmployee(employeeId);
+        if (ids.isEmpty()) {
+            return JsonUtil.map("list", List.of(), "total", 0);
+        }
+        java.util.Set<String> read = new java.util.HashSet<>(
+                messageRecipientMapper.readMessageIdsForEmployee(employeeId));
+        List<Map<String, Object>> views = messageMapper.selectList(new LambdaQueryWrapper<Message>()
+                        .in(Message::getId, ids)
+                        .isNull(Message::getUseUnitId)
+                        .orderByDesc(Message::getCreatedAt)).stream()
+                .map(m -> messageView(m, read.contains(m.id))).toList();
+        return workOrderService.paginate(views, query);
+    }
+
     private Map<String, Object> messageView(Message msg) {
+        return messageView(msg, Boolean.TRUE.equals(msg.readFlag));
+    }
+
+    private Map<String, Object> messageView(Message msg, boolean read) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", msg.id);
         m.put("title", msg.title);
         m.put("content", msg.content);
         m.put("createdAt", TimeUtil.format(msg.createdAt));
-        m.put("read", Boolean.TRUE.equals(msg.readFlag));
+        m.put("read", read);
         return m;
     }
 
@@ -965,14 +1067,32 @@ public class DirectoryService {
         return map("count", c == null ? 0 : c);
     }
 
+    public Map<String, Object> unreadCount(String employeeId) {
+        if (messageRecipientMapper == null || employeeId == null || employeeId.isBlank()) {
+            return unreadCount();
+        }
+        return map("count", (long) messageRecipientMapper.unreadCount(employeeId));
+    }
+
     public Map<String, Object> readMessage(String id) {
         Message msg = messageMapper.selectById(id);
-        // 员工中心只可读员工消息：客户消息（use_unit_id 非空）与不存在同 1404（无存在性 oracle），与 list/unreadCount/readAll 的 use_unit_id IS NULL 谓词同口径
+        // 员工中心只可读员工消息：客户消息（use_unit_id 非空）与不存在同 1404（无存在性 oracle）
         if (msg == null || msg.useUnitId != null) {
             throw new BizException(1404, "消息不存在");
         }
         msg.readFlag = true;
         messageMapper.updateById(msg);
+        return map("ok", true);
+    }
+
+    public Map<String, Object> readMessage(String id, String employeeId) {
+        if (messageRecipientMapper == null || employeeId == null || employeeId.isBlank()) {
+            return readMessage(id);
+        }
+        if (messageRecipientMapper.existsForEmployee(id, employeeId) == 0) {
+            throw new BizException(1404, "消息不存在");
+        }
+        messageRecipientMapper.markRead(id, employeeId, TimeUtil.now());
         return map("ok", true);
     }
 
@@ -983,6 +1103,14 @@ public class DirectoryService {
             msg.readFlag = true;
             messageMapper.updateById(msg);
         }
+        return map("ok", true);
+    }
+
+    public Map<String, Object> readAll(String employeeId) {
+        if (messageRecipientMapper == null || employeeId == null || employeeId.isBlank()) {
+            return readAll();
+        }
+        messageRecipientMapper.markAllRead(employeeId, TimeUtil.now());
         return map("ok", true);
     }
 

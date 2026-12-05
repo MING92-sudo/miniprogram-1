@@ -34,6 +34,19 @@ public class DispatchService {
     private final WorkOrderMapper orderMapper;
     private final MessageMapper messageMapper;
     private final EmployeeMapper employeeMapper;
+    /** 员工消息按人投递；单测未注入时回退旧 message 全局口径。 */
+    private MessageDeliveryService messageDelivery;
+    private com.cqwlw.maintenance.config.AppProperties props;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAppProperties(com.cqwlw.maintenance.config.AppProperties props) {
+        this.props = props;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setMessageDelivery(MessageDeliveryService messageDelivery) {
+        this.messageDelivery = messageDelivery;
+    }
     private final ChecklistService checklistService;
     private final OrderNoIssuer orderNoIssuer;
     private final TenantSnapshotService tenantSnapshots;
@@ -128,6 +141,11 @@ public class DispatchService {
         if ("INACTIVE".equals(el.status)) {
             return null;
         }
+        if (props != null && props.isRegionRequired()
+                && (el.regionId == null || el.regionId.isBlank())) {
+            log.warn("区域强校验：电梯 {} 未配置区域，跳过自动派单", el.id);
+            return null;
+        }
         Long active = orderMapper.selectCount(new LambdaQueryWrapper<WorkOrder>()
                 .eq(WorkOrder::getElevatorId, el.id).ne(WorkOrder::getStatus, "DONE").last("FOR UPDATE"));
         if (active != null && active > 0) {
@@ -190,8 +208,40 @@ public class DispatchService {
                 + "，已发布到区域池，请同区域维保员到场签到接单。";
         msg.createdAt = TimeUtil.now();
         msg.readFlag = false;
-        messageMapper.insert(msg);
+        if (messageDelivery == null) {
+            messageMapper.insert(msg);
+        } else {
+            messageDelivery.sendToEmployees(msg, dispatchTargets(el));
+        }
         return o;
+    }
+
+    /** 区域派单通知目标：同区域维保人员；区域为空或无人匹配时回退全体维保人员。 */
+    private List<String> dispatchTargets(Elevator el) {
+        List<Employee> all = employeeMapper.selectList(null);
+        if (all == null) {
+            return List.of();
+        }
+        List<String> sameRegion = all.stream()
+                .filter(e -> !Boolean.FALSE.equals(e.enabled))
+                .filter(e -> isMaintRole(e.role))
+                .filter(e -> el.regionId == null || el.regionId.isBlank() || el.regionId.equals(e.regionId))
+                .map(e -> e.id).toList();
+        if (!sameRegion.isEmpty()) {
+            return sameRegion;
+        }
+        return all.stream()
+                .filter(e -> !Boolean.FALSE.equals(e.enabled))
+                .filter(e -> isMaintRole(e.role))
+                .map(e -> e.id).toList();
+    }
+
+    private static boolean isMaintRole(String role) {
+        String c = com.cqwlw.maintenance.auth.RoleCatalog.canonical(role);
+        return com.cqwlw.maintenance.auth.RoleCatalog.MAINT_TECH.equals(c)
+                || com.cqwlw.maintenance.auth.RoleCatalog.LEADER.equals(c)
+                || com.cqwlw.maintenance.auth.RoleCatalog.MAINT_SUP.equals(c)
+                || com.cqwlw.maintenance.auth.RoleCatalog.MAINT_MGR.equals(c);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -209,6 +259,11 @@ public class DispatchService {
         }
         if (el.workTypeCode == null || el.workTypeCode.isEmpty()) {
             throw new com.cqwlw.maintenance.common.BizException(422, "请先设置维保周期码");
+        }
+        if (props != null && props.isRegionRequired()
+                && (el.regionId == null || el.regionId.isBlank())) {
+            throw new com.cqwlw.maintenance.common.BizException(422,
+                    "电梯未配置区域，无法派单；请先在电梯台账补区域");
         }
         Long active = orderMapper.selectCount(new LambdaQueryWrapper<WorkOrder>()
                 .eq(WorkOrder::getElevatorId, el.id).ne(WorkOrder::getStatus, "DONE").last("FOR UPDATE"));

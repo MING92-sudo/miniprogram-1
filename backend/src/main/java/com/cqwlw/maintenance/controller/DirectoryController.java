@@ -268,26 +268,27 @@ public class DirectoryController {
 
     @GetMapping("/messages")
     public ApiResponse<Map<String, Object>> listMessages(@RequestParam(required = false) String page,
-                                                         @RequestParam(required = false) String size) {
+                                                         @RequestParam(required = false) String size,
+                                                         HttpServletRequest request) {
         Map<String, String> query = Map.of(
                 "page", page == null ? "" : page,
                 "size", size == null ? "" : size);
-        return ApiResponse.ok(directoryService.listMessages(query));
+        return ApiResponse.ok(directoryService.listMessages(query, empId(request)));
     }
 
     @GetMapping("/messages/unread-count")
-    public ApiResponse<Map<String, Object>> unreadCount() {
-        return ApiResponse.ok(directoryService.unreadCount());
+    public ApiResponse<Map<String, Object>> unreadCount(HttpServletRequest request) {
+        return ApiResponse.ok(directoryService.unreadCount(empId(request)));
     }
 
     @PostMapping("/messages/{id}/read")
-    public ApiResponse<Map<String, Object>> readMessage(@PathVariable String id) {
-        return ApiResponse.ok(directoryService.readMessage(id));
+    public ApiResponse<Map<String, Object>> readMessage(@PathVariable String id, HttpServletRequest request) {
+        return ApiResponse.ok(directoryService.readMessage(id, empId(request)));
     }
 
     @PostMapping("/messages/read-all")
-    public ApiResponse<Map<String, Object>> readAll() {
-        return ApiResponse.ok(directoryService.readAll());
+    public ApiResponse<Map<String, Object>> readAll(HttpServletRequest request) {
+        return ApiResponse.ok(directoryService.readAll(empId(request)));
     }
 
     @GetMapping("/knowledge")

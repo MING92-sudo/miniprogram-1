@@ -61,6 +61,8 @@ public class HandoverOrder {
     public String reviewById;
     public String reviewByName;
     public LocalDateTime reviewedAt;
+    /** 上次超时提醒时间；用于 24 小时防重。 */
+    public LocalDateTime lastRemindedAt;
     public String reviewRemark;
     public String reviewDeadline;
     public String voidReason;

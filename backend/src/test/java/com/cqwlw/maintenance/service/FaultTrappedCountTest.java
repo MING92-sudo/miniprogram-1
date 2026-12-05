@@ -21,6 +21,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -55,9 +56,12 @@ class FaultTrappedCountTest {
         Map<String, Object> v = svc.createFault(Map.of(
                 "elevatorCode", "EM-1", "desc", "轿厢困人两人", "faultType", "困人（紧急）", "trappedCount", 2), "e1");
         assertEquals(2, v.get("trappedCount"));
+        assertEquals(30, v.get("slaMinutes"));
+        assertTrue(String.valueOf(v.get("deadline")).length() > 0);
 
         Map<String, Object> v0 = svc.createFault(Map.of("elevatorCode", "EM-1", "desc", "层门关门异响"), "e1");
         assertEquals(0, v0.get("trappedCount"));
+        assertEquals(240, v0.get("slaMinutes"));
     }
 
     /** 建单校验：困人人数越界 422 */
