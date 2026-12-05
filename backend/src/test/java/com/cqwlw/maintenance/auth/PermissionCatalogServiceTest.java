@@ -11,7 +11,6 @@ import com.cqwlw.maintenance.mapper.SysRoleCapabilityMapper;
 import com.cqwlw.maintenance.mapper.SysRoleDefMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,6 +23,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -176,15 +176,14 @@ class PermissionCatalogServiceTest {
         service.load();
         when(grantMapper.deleteByRole("MAINT_TECH")).thenReturn(1);
         when(grantMapper.insertGrant(eq("MAINT_TECH"), eq("handover:view"), eq("Y"))).thenReturn(1);
-        when(configMapper.updateById(any(SysConfig.class))).thenReturn(1);
+        when(configMapper.bumpPermissionVersion(eq("emp_admin"), any())).thenReturn(1);
 
         service.updateRoleCapabilities("MAINT_TECH", Map.of("handover:view", "Y"), "emp_admin");
 
         verify(grantMapper).deleteByRole("MAINT_TECH");
         verify(grantMapper).insertGrant("MAINT_TECH", "handover:view", "Y");
-        ArgumentCaptor<SysConfig> captor = ArgumentCaptor.forClass(SysConfig.class);
-        verify(configMapper).updateById(captor.capture());
-        assertEquals("2", captor.getValue().cfgValue);
+        verify(configMapper).bumpPermissionVersion(eq("emp_admin"), any());
+        verify(configMapper, never()).updateById(any(SysConfig.class));
     }
 
     private static SysConfig config(String value) {

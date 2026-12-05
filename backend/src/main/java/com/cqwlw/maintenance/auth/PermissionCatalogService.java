@@ -214,21 +214,11 @@ public class PermissionCatalogService implements PermissionService {
     }
 
     private void bumpVersion(String actor) {
-        SysConfig config = configMapper.selectOne(new LambdaQueryWrapper<SysConfig>()
-                .eq(SysConfig::getCfgKey, "permission.version").last("LIMIT 1"));
-        if (config == null) {
+        int updated = configMapper.bumpPermissionVersion(
+                actor == null || actor.isBlank() ? "system" : actor, TimeUtil.now());
+        if (updated == 0) {
             throw new IllegalStateException("缺少 permission.version");
         }
-        int currentVersion;
-        try {
-            currentVersion = Integer.parseInt(config.cfgValue);
-        } catch (RuntimeException e) {
-            currentVersion = 0;
-        }
-        config.cfgValue = String.valueOf(currentVersion + 1);
-        config.updatedBy = actor == null || actor.isBlank() ? "system" : actor;
-        config.updatedAt = TimeUtil.now();
-        configMapper.updateById(config);
     }
 
     public List<RoleDef> roles() {
