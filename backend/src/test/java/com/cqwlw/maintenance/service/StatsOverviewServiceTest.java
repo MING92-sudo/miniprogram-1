@@ -1,17 +1,30 @@
 package com.cqwlw.maintenance.service;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.cqwlw.maintenance.entity.Employee;
+import com.cqwlw.maintenance.entity.Fault;
+import com.cqwlw.maintenance.entity.MaintainRecord;
+import com.cqwlw.maintenance.entity.MaintenanceContract;
 import com.cqwlw.maintenance.mapper.FaultMapper;
 import com.cqwlw.maintenance.mapper.MaintainRecordMapper;
 import com.cqwlw.maintenance.mapper.MaintenanceContractMapper;
+import com.cqwlw.maintenance.util.TimeUtil;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -29,6 +42,14 @@ class StatsOverviewServiceTest {
     private DirectoryService directory;
     private StatsOverviewService service;
 
+    @BeforeAll
+    static void initTableInfo() {
+        MapperBuilderAssistant assistant = new MapperBuilderAssistant(new MybatisConfiguration(), "");
+        TableInfoHelper.initTableInfo(assistant, Fault.class);
+        TableInfoHelper.initTableInfo(assistant, MaintainRecord.class);
+        TableInfoHelper.initTableInfo(assistant, MaintenanceContract.class);
+    }
+
     @BeforeEach
     void setUp() {
         scope = mock(EmployeeScopeService.class);
@@ -37,6 +58,7 @@ class StatsOverviewServiceTest {
         contracts = mock(MaintenanceContractMapper.class);
         directory = mock(DirectoryService.class);
         service = new StatsOverviewService(scope, records, faults, contracts, directory);
+        when(directory.scopedFaultQuery(any())).thenReturn(new LambdaQueryWrapper<>());
     }
 
     @Test
@@ -99,6 +121,72 @@ class StatsOverviewServiceTest {
 
         assertNull(out.get("passRate"));
         assertNull(out.get("dualSignRate"));
+    }
+
+    @Test
+    void slaUsesOnTimeForClosedAndOpen() {
+        Employee emp = employee("boss");
+        when(scope.require("boss")).thenReturn(emp);
+        when(scope.visibleReadPlatformIds(emp)).thenReturn(null);
+        when(directory.scopedFaultQuery(emp)).thenReturn(new LambdaQueryWrapper<>());
+        LocalDateTime now = TimeUtil.now();
+        LocalDateTime deadline = now.plusHours(1);
+        when(faults.selectList(any())).thenReturn(List.of(
+                fault("f_closed_ok", "CLOSED", deadline, deadline.minusMinutes(5)),
+                fault("f_closed_late", "CLOSED", deadline, deadline.plusMinutes(5)),
+                fault("f_closed_no_finish", "CLOSED", deadline, null),
+                fault("f_open_ok", "OPEN", now.plusMinutes(10), null),
+                fault("f_open_late", "OPEN", now.minusMinutes(10), null),
+                fault("f_cancelled", "CANCELLED", deadline, null),
+                fault("f_no_deadline", "OPEN", null, null)));
+        when(contracts.selectCount(any())).thenReturn(2L);
+
+        Map<String, Object> out = service.overview("boss");
+
+        assertEquals(40.0, out.get("slaRate"));
+        assertEquals(2L, out.get("expiringContracts"));
+    }
+
+    @Test
+    void slaNullWhenNoEligibleFaults() {
+        Employee emp = employee("boss");
+        when(scope.require("boss")).thenReturn(emp);
+        when(scope.visibleReadPlatformIds(emp)).thenReturn(null);
+        when(directory.scopedFaultQuery(emp)).thenReturn(new LambdaQueryWrapper<>());
+        when(faults.selectList(any())).thenReturn(List.of(
+                fault("f_cancelled", "CANCELLED", TimeUtil.now(), null)));
+
+        assertNull(service.overview("boss").get("slaRate"));
+    }
+
+    @Test
+    void contractQueryUsesActiveAndNinetyDayWindow() {
+        Employee emp = employee("boss");
+        when(scope.require("boss")).thenReturn(emp);
+        when(scope.visibleReadPlatformIds(emp)).thenReturn(null);
+        when(directory.scopedFaultQuery(emp)).thenReturn(new LambdaQueryWrapper<>());
+        when(faults.selectList(any())).thenReturn(List.of());
+        when(contracts.selectCount(any())).thenReturn(0L);
+
+        service.overview("boss");
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaQueryWrapper<MaintenanceContract>> captor =
+                ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        verify(contracts).selectCount(captor.capture());
+        String sql = captor.getValue().getSqlSegment().toLowerCase();
+        assertTrue(sql.contains("status"), sql);
+        assertTrue(sql.contains("end_date >"), sql);
+        assertTrue(sql.contains("end_date <="), sql);
+    }
+
+    private static Fault fault(String id, String status, LocalDateTime deadline, LocalDateTime finishedAt) {
+        Fault f = new Fault();
+        f.id = id;
+        f.status = status;
+        f.deadline = deadline;
+        f.finishedAt = finishedAt;
+        return f;
     }
 
     private static Employee employee(String id) {

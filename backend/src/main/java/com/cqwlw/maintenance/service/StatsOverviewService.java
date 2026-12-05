@@ -2,15 +2,19 @@ package com.cqwlw.maintenance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cqwlw.maintenance.entity.Employee;
+import com.cqwlw.maintenance.entity.Fault;
 import com.cqwlw.maintenance.entity.MaintainRecord;
+import com.cqwlw.maintenance.entity.MaintenanceContract;
 import com.cqwlw.maintenance.mapper.FaultMapper;
 import com.cqwlw.maintenance.mapper.MaintainRecordMapper;
 import com.cqwlw.maintenance.mapper.MaintenanceContractMapper;
 import com.cqwlw.maintenance.util.TimeUtil;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -58,11 +62,40 @@ public class StatsOverviewService {
 
         long pending = noScope ? 0L : count(recordMapper.selectCount(pendingWrapper(ids)));
 
+        List<Fault> faultRows = faultMapper.selectList(directoryService.scopedFaultQuery(emp)
+                .ge(Fault::getCreatedAt, since)
+                .ne(Fault::getStatus, "CANCELLED")
+                .isNotNull(Fault::getDeadline));
+        long eligible = 0;
+        long met = 0;
+        LocalDateTime now = TimeUtil.now();
+        for (Fault f : faultRows == null ? List.<Fault>of() : faultRows) {
+            if (f == null || f.deadline == null || "CANCELLED".equals(f.status)) {
+                continue;
+            }
+            eligible++;
+            if ("CLOSED".equals(f.status)) {
+                if (f.finishedAt != null && !f.finishedAt.isAfter(f.deadline)) {
+                    met++;
+                }
+            } else if (!f.deadline.isBefore(now)) {
+                met++;
+            }
+        }
+
+        LocalDate today = LocalDate.now(TimeUtil.ZONE);
+        Long expiring = contractMapper.selectCount(new LambdaQueryWrapper<MaintenanceContract>()
+                .eq(MaintenanceContract::getStatus, "ACTIVE")
+                .gt(MaintenanceContract::getEndDate, today)
+                .le(MaintenanceContract::getEndDate, today.plusDays(WINDOW_DAYS)));
+
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("statsWindowDays", WINDOW_DAYS);
         out.put("passRate", rate(pass, total));
         out.put("dualSignRate", rate(dual, total));
         out.put("pendingReview", pending);
+        out.put("slaRate", rate(met, eligible));
+        out.put("expiringContracts", expiring == null ? 0L : expiring);
         return out;
     }
 
