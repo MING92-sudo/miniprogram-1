@@ -24,7 +24,7 @@
 | 部分 | 位置 | 技术与现状 |
 |---|---|---|
 | 微信小程序 | 仓库根目录（微信开发者工具打开） | 原生小程序，47 页（主包 21 + 4 子包 26）；根 `services/` 12 个共享模块 + 分包私有服务 2 个；`mock/server.js` 141 条路由；支持 mock 独立演示或直连后端 |
-| 自建后端 | `backend/` | Java 17 + Spring Boot 3.5.16 + MyBatis-Plus + MySQL 8 + Flyway V1—V91（89 个迁移文件，V30/V32/V69 缺号）+ JWT/BCrypt；36 个 Controller、1252 个 `@Test` |
+| 自建后端 | `backend/` | Java 17 + Spring Boot 3.5.16 + MyBatis-Plus + MySQL 8 + Flyway V1—V91（89 个迁移文件，V30/V32/V69 缺号）+ JWT/BCrypt；36 个 Controller、1343 个 `@Test` |
 | Web 管理端 | `admin/` | Vue3 + Vite + 自建组件库（`admin/src/ui/`，Element Plus 已移除）；33 个视图，另有开发态组件廊 |
 | 联调与回归脚本 | `scripts/` | 平台 2.1—2.8 联调 PowerShell + 派单/模板/权限/客户端等回归 Node 脚本 |
 | 部署 | `deploy/` + 根 `Dockerfile` | Docker Compose（MySQL 8 + backend + Nginx HTTPS）+ 多阶段分层 jar 构建 |
@@ -43,7 +43,7 @@
 - **使用单位 H5 签署**：后端 `GET /sign` 匿名返回 `h5/sign.html`，复用 shareToken 接口；链接格式 `{APP_PUBLIC_BASE_URL}/sign#/r/{recordId}?t={shareToken}`，token 只在 URL hash。H5 仅在 `PENDING_CLIENT_SIGNATURE` 且未确认时可签，保持先签为准。
 - **设备与急修**：小程序电梯列表/档案仅显示本人负责的电梯；现场可更正"项目名称（小区）"（与使用单位名称严格区分）。急修单登记、列表、派单、关闭与 PDF 导出。创建急修单写入 `deadline`（普通 240 分钟/困人 30 分钟），超时按 `fault_sla_enforce_from` 之后的新单升级并逐人通知。
 - **合同收费与生命周期**：合同挂项目（`maintenance_contract.project_id`，同项目同一时刻仅一份有效合同）、收费账本（应收计划/收款流水，欠费按逾期派生、收款按最早到期先冲、红字冲销）、每日 09:05 临期/逾期站内提醒（`APP_BILLING_REMIND_DAYS`，默认 7）、手动催缴（同合同/期次 30 天防重）、合同编辑/终止/续签与派生状态（V83/V84），合同号按 `WB-{yyyyMM}-{三位顺序号}` 系统自动生成。
-- **管理端**：工作台、组织架构、账号/角色、项目与合同、收费账本、使用单位档案、电梯台账、移交管理、维保计划、记录单复核、工单调度、统计报表、审计日志、上报异常/日志、平台人员登记、监管平台同步、消息模板与服务评价。
+- **管理端**：工作台、组织架构、账号/角色、项目与合同、收费账本、使用单位档案、电梯台账、移交管理、维保计划、记录单复核、工单调度（含未认领维保工单人工派单）、统计报表、审计日志、上报异常/日志、平台人员登记、监管平台同步、消息模板与服务评价。
 - **离线能力**：工单快照本地缓存 + 持久化补传队列，网络恢复自动补传照片/签名与检查项。
 - **消息**：站内消息中心与合同收费可选的微信订阅消息（需配置 `APP_WX_SUBSCRIBE_ENABLED` 与模板 ID，未配置只发站内消息）；员工消息按收件人投递、已读按人隔离（派单按区域、人工派单按主/配合人、急修升级按派工对象/主管）。维保到期提醒的订阅消息仍未接入（见摘要 §6 C-01）。
 - **系统就绪与文件治理**：管理端「系统就绪」检查公司/签名/平台 ID/区域/合同收费/移交停留等阻断与告警项；「文件治理」只读扫描文件引用与 4 年保留期（`retention_until`），默认 `REPORT_ONLY`、不自动删除。
@@ -219,7 +219,7 @@ npm run build:backend   # vite build + 清空并用 dist 覆盖后端 static（�
 - 定时任务：每日 09:00 派单 + 每 13 分钟兜底、每日 09:05 合同收费提醒；读接口不产生写副作用。
 
 ```bash
-mvn -f backend/pom.xml clean test    # 1252 个 @Test（surefire 配 -Djdk.attach.allowAttachSelf=true）
+mvn -f backend/pom.xml clean test    # 1343 个 @Test（surefire 配 -Djdk.attach.allowAttachSelf=true）
 ```
 
 ### 7.3 管理端（`admin/`）
@@ -291,12 +291,12 @@ Windows 下 esbuild 报 `Access is denied` 时，把 `TMP`/`TEMP` 指向 `admin/
 | 小程序（根目录） | `npm run lint` |
 | 管理端 | `cd admin && npm run lint && npm test && npm run build` |
 | 后端 | `mvn -f backend/pom.xml clean test`（先 clean 避免 `target/classes` 旧迁移副本触发 `MigrationIntegrityTest`） |
-| 回归脚本 | `node scripts/verify-*.js`（CI 跑 13 个：dispatch / templates / handover-template / login-flow / report-recovery / config-examples / location-auth / fault-flow / permission-mirror / service-contract / miniapp-routes / package-boundaries / client-routes） |
+| 回归脚本 | 12 个 `node scripts/verify-*.js` + `node scripts/generate-permission-mirror.js --check`（CI 共 13 项：dispatch / templates / handover-template / login-flow / report-recovery / config-examples / location-auth / fault-flow / permission-mirror / service-contract / miniapp-routes / package-boundaries / client-routes） |
 | 平台联调 | `scripts/*.ps1`（写操作会产生平台真实数据，执行前确认） |
 
 CI（`.github/workflows/backend-build.yml`）三个 job：
 
-- `build`：后端 `mvn clean test`、13 个 `verify-*.js` 回归脚本、根 lint、admin lint/test/build；
+- `build`：后端 `mvn clean test`、12 个 `verify-*.js` + 权限镜像 check、根 lint、admin lint/test/build；
 - `integration-tests`：真实 MySQL 下跑 `*IntegrationTest`（事务回滚/并发/幂等租约）；
 - `dependency-check`：OWASP 依赖漏洞扫描（阈值 High+，NVD 缓存加速）。
 
