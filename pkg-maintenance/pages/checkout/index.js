@@ -158,6 +158,7 @@ definePage(ROUTES['/pkg-maintenance/pages/checkout/index'], {
   },
 
   async onSubmit() {
+    if (this._leaving) return
     const allChecked = this.data.selfChecks.every((c) => c.checked)
     if (!allChecked) return wx.showToast({ title: '请完成全部自检项', icon: 'none' })
     // 签字随账号自动套用（后端缺档案 422 双保险）；配合人签到由指定时自动登记

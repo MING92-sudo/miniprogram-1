@@ -10,18 +10,21 @@ function getSignView(id, token) {
   return get('/unit/records/' + id + '/sign-view', undefined, { needAuth: false, header: { 'X-Share-Token': token } })
 }
 
-// 安全管理员签字确认（签名图 + 满意度）
+// 安全管理员签字确认（签名图 + 满意度）；按记录稳定幂等键，响应丢失重试可重放
 function confirmByToken(id, token, data) {
-  return post('/unit/records/' + id + '/confirm-by-token', data, { needAuth: false, header: { 'X-Share-Token': token } })
+  return post('/unit/records/' + id + '/confirm-by-token', data,
+    { needAuth: false, header: { 'X-Share-Token': token }, idempotencyKey: 'sign_' + id })
 }
 
 function refuseRecordByToken(id, token, reason, refuseCode) {
   return post(`/unit/records/${id}/refuse-by-token`,
-    { reason, refuseCode: refuseCode || '' }, { needAuth: false, header: { 'X-Share-Token': token } })
+    { reason, refuseCode: refuseCode || '' },
+    { needAuth: false, header: { 'X-Share-Token': token }, idempotencyKey: 'refuse_' + id })
 }
 
 function batchConfirmRecords(recordIds, data) {
-  return post('/unit/records/batch-confirm', Object.assign({}, data, { recordIds }))
+  return post('/unit/records/batch-confirm', Object.assign({}, data, { recordIds }),
+    { idempotencyKey: 'batchsign_' + recordIds.join('_') })
 }
 
 function getUnitMessages() {

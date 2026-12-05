@@ -50,7 +50,7 @@ function checkout(orderId, data, options) {
 }
 
 function signRequest(recordId) {
-  return post(`/work-orders/${recordId}/sign-request`, {})
+  return post(`/work-orders/${recordId}/sign-request`, {}, { idempotencyKey: 'signreq_' + recordId })
 }
 
 function getRecordDetail(recordId) {
