@@ -59,6 +59,13 @@ public class LedgerService {
         this.audit = audit;
     }
 
+    private EmployeeRegionService employeeRegionService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEmployeeRegionService(EmployeeRegionService employeeRegionService) {
+        this.employeeRegionService = employeeRegionService;
+    }
+
     /** 项目台账补当前合同信息；测试/无合同场景可缺省。 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setContractMapper(com.cqwlw.maintenance.mapper.MaintenanceContractMapper contractMapper) {
@@ -148,8 +155,21 @@ public class LedgerService {
         m.put("role", nz(e.role));
         m.put("roleText", nz(e.roleText));
         m.put("groupName", nz(e.groupName));
-        m.put("regionId", nz(e.regionId));
-        m.put("regionName", regionNameOf(e.regionId));
+        List<String> regionIds = employeeRegionService != null
+                ? employeeRegionService.regionIdsOf(e.id)
+                : EmployeeRegions.of(e);
+        if (regionIds == null) {
+            regionIds = List.of();
+        }
+        List<String> regionNames = new ArrayList<>();
+        for (String regionId : regionIds) {
+            regionNames.add(regionNameOf(regionId));
+        }
+        m.put("regionIds", regionIds);
+        m.put("regionNames", regionNames);
+        m.put("regionText", String.join("、", regionNames));
+        m.put("regionId", regionIds.isEmpty() ? "" : regionIds.get(0));
+        m.put("regionName", regionNames.isEmpty() ? "" : regionNames.get(0));
         m.put("enabled", !Boolean.FALSE.equals(e.enabled));
         return m;
     }

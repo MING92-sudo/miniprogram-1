@@ -60,6 +60,13 @@ public class ReadinessService {
         this.handoverOrderMapper = handoverOrderMapper;
     }
 
+    private EmployeeRegionService employeeRegionService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEmployeeRegionService(EmployeeRegionService employeeRegionService) {
+        this.employeeRegionService = employeeRegionService;
+    }
+
     public Map<String, Object> overview() {
         List<Map<String, Object>> blockers = new ArrayList<>();
         List<Map<String, Object>> warnings = new ArrayList<>();
@@ -70,21 +77,20 @@ public class ReadinessService {
         }
 
         List<Employee> employees = employeeMapper.selectList(new LambdaQueryWrapper<>());
+        if (employeeRegionService != null) {
+            employeeRegionService.hydrateAll(employees);
+        }
         List<Employee> maint = employees.stream()
                 .filter(e -> !Boolean.FALSE.equals(e.enabled))
                 .filter(e -> MAINT_ROLES.contains(RoleCatalog.canonical(e.role)))
                 .toList();
         long noSig = maint.stream().filter(e -> blank(e.signatureFileId)).count();
         long noPid = maint.stream().filter(e -> blank(e.platformId)).count();
-        long noRegion = maint.stream().filter(e -> blank(e.regionId)).count();
         if (noSig > 0) {
             blockers.add(item("EMPLOYEE_SIGNATURE_MISSING", "维保人员未登记电子签名", noSig, "/users"));
         }
         if (noPid > 0) {
             blockers.add(item("EMPLOYEE_PLATFORM_ID_MISSING", "维保人员未同步平台人员 ID", noPid, "/users"));
-        }
-        if (noRegion > 0) {
-            warnings.add(item("EMPLOYEE_REGION_MISSING", "维保人员未配置区域（不参与区域池）", noRegion, "/users"));
         }
 
         List<Elevator> elevators = elevatorMapper.selectList(new LambdaQueryWrapper<>());

@@ -5,7 +5,9 @@ import com.cqwlw.maintenance.common.BizException;
 import com.cqwlw.maintenance.entity.BizElevatorChange;
 import com.cqwlw.maintenance.entity.BizProject;
 import com.cqwlw.maintenance.entity.Elevator;
+import com.cqwlw.maintenance.entity.Employee;
 import com.cqwlw.maintenance.entity.MaintenanceContract;
+import com.cqwlw.maintenance.entity.Region;
 import com.cqwlw.maintenance.entity.SysInvite;
 import com.cqwlw.maintenance.entity.SysOrg;
 import com.cqwlw.maintenance.mapper.BizElevatorChangeMapper;
@@ -39,9 +41,11 @@ class LedgerServiceTest {
     private final SysInviteMapper inviteMapper = mock(SysInviteMapper.class);
     private final BizElevatorChangeMapper changeMapper = mock(BizElevatorChangeMapper.class);
     private final ElevatorMapper elevatorMapper = mock(ElevatorMapper.class);
+    private final EmployeeMapper employeeMapper = mock(EmployeeMapper.class);
+    private final RegionMapper regionMapper = mock(RegionMapper.class);
     private final AuditLogService audit = mock(AuditLogService.class);
     private final LedgerService service = new LedgerService(orgMapper, projectMapper, inviteMapper, changeMapper,
-            elevatorMapper, mock(EmployeeMapper.class), mock(RegionMapper.class), audit);
+            elevatorMapper, employeeMapper, regionMapper, audit);
 
     @Test
     void unitOrgCannotHaveChildren() {
@@ -63,6 +67,38 @@ class LedgerServiceTest {
         SysOrg org = service.createOrg(Map.of("type", "TEAM", "name", "班组", "parentId", "d1"), "admin");
         assertEquals("TEAM", org.type);
         verify(orgMapper).insert(any(SysOrg.class));
+    }
+
+    @Test
+    void memberRowExposesAllRegions() {
+        Employee e = new Employee();
+        e.id = "emp_multi";
+        e.name = "张伟";
+        e.phone = "13800000001";
+        e.role = "MAINT_TECH";
+        e.department = "MAINT";
+        e.regionIds = List.of("r1", "r2");
+        when(employeeMapper.selectList(any())).thenReturn(List.of(e));
+        Region r1 = new Region();
+        r1.id = "r1";
+        r1.name = "渝北区";
+        Region r2 = new Region();
+        r2.id = "r2";
+        r2.name = "江北区";
+        when(regionMapper.selectById("r1")).thenReturn(r1);
+        when(regionMapper.selectById("r2")).thenReturn(r2);
+        SysOrg company = new SysOrg();
+        company.id = "c1";
+        company.type = "COMPANY";
+        company.name = "维保公司";
+        when(orgMapper.selectById("c1")).thenReturn(company);
+
+        List<Map<String, Object>> rows = service.orgMembers("c1");
+
+        assertEquals(1, rows.size());
+        assertEquals(List.of("r1", "r2"), rows.get(0).get("regionIds"));
+        assertEquals(List.of("渝北区", "江北区"), rows.get(0).get("regionNames"));
+        assertEquals("渝北区、江北区", rows.get(0).get("regionText"));
     }
 
     @Test

@@ -71,6 +71,14 @@ public class UserController {
         this.regionMapper = regionMapper;
     }
 
+    private com.cqwlw.maintenance.service.EmployeeRegionService employeeRegionService;
+
+    @Autowired(required = false)
+    public void setEmployeeRegionService(
+            com.cqwlw.maintenance.service.EmployeeRegionService employeeRegionService) {
+        this.employeeRegionService = employeeRegionService;
+    }
+
     @Autowired(required = false)
     public void setWorkOrderMapper(WorkOrderMapper workOrderMapper) {
         this.workOrderMapper = workOrderMapper;
@@ -123,6 +131,9 @@ public class UserController {
     @GetMapping("/users")
     public ApiResponse<List<Map<String, Object>>> list(HttpServletRequest req) {
         List<Employee> employees = employeeMapper.selectList(new LambdaQueryWrapper<Employee>().orderByAsc(Employee::getId));
+        if (employeeRegionService != null) {
+            employeeRegionService.hydrateAll(employees);
+        }
         // 所属区域名与未闭环工单数（在途工单按主/配合人 platformId 归集）一次性批量取，避免逐行查询
         Map<String, String> regionNames = new java.util.HashMap<>();
         if (regionMapper != null) {
@@ -160,7 +171,15 @@ public class UserController {
             row.put("roleText", e.roleText);
             row.put("department", e.department);
             row.put("groupName", e.groupName);
-            row.put("regionName", e.regionId == null ? "" : regionNames.getOrDefault(e.regionId, ""));
+            List<String> regionIds = com.cqwlw.maintenance.service.EmployeeRegions.of(e);
+            List<String> regionNameList = new ArrayList<>();
+            for (String regionId : regionIds) {
+                regionNameList.add(regionNames.getOrDefault(regionId, ""));
+            }
+            row.put("regionIds", regionIds);
+            row.put("regionNames", regionNameList);
+            row.put("regionText", String.join("、", regionNameList));
+            row.put("regionName", String.join("、", regionNameList));
             row.put("openOrders", e.platformId == null ? 0
                     : openOrdersByPlatformId.getOrDefault(e.platformId, 0));
             row.put("status", Boolean.FALSE.equals(e.enabled) ? "DISABLED" : "NORMAL");
