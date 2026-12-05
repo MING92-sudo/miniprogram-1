@@ -660,19 +660,23 @@ public class DirectoryService {
 
     /** 急修数据范围谓词：故障列表与统计报表共用，避免两套口径。 */
     public LambdaQueryWrapper<Fault> scopedFaultQuery(Employee me) {
+        return scopedFaultQuery(me, me == null ? null : me.id);
+    }
+
+    public LambdaQueryWrapper<Fault> scopedFaultQuery(Employee me, String empId) {
         Set<String> creatorIds = scopeService.visibleCreatorIds(me);
         LambdaQueryWrapper<Fault> w = new LambdaQueryWrapper<>();
         if (creatorIds != null) {
             w.and(root -> {
                 if (!creatorIds.isEmpty()) {
-                    root.in(Fault::getCreatedBy, creatorIds).or().eq(Fault::getDispatchWorkerId, me.id)
+                    root.in(Fault::getCreatedBy, creatorIds).or().eq(Fault::getDispatchWorkerId, empId)
                             .or().in(Fault::getDispatchWorkerId, creatorIds);
                 } else {
-                    root.eq(Fault::getDispatchWorkerId, me.id);
+                    root.eq(Fault::getDispatchWorkerId, empId);
                 }
                 root.or().and(open -> {
                     open.eq(Fault::getStatus, "OPEN");
-                    List<String> mine = EmployeeRegions.of(me);
+                    List<String> mine = me == null ? List.of() : EmployeeRegions.of(me);
                     if (!mine.isEmpty()) {
                         StringBuilder placeholders = new StringBuilder();
                         for (int i = 0; i < mine.size(); i++) {
@@ -695,7 +699,7 @@ public class DirectoryService {
 
     public Map<String, Object> listFaults(Map<String, String> query, String empId) {
         Employee me = scopeService.require(empId);
-        LambdaQueryWrapper<Fault> w = scopedFaultQuery(me);
+        LambdaQueryWrapper<Fault> w = scopedFaultQuery(me, empId);
         String status = query.get("status");
         if (status != null && !status.isEmpty()) {
             w.eq(Fault::getStatus, status);
