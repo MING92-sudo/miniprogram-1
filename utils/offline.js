@@ -9,9 +9,19 @@ const ORDER_CACHE_PREFIX = 'em_order_'
 
 // ── 工单本地快照 ──────────────────────────────
 
+function safeSet(key, value) {
+  try {
+    wx.setStorageSync(key, value)
+    return true
+  } catch (e) {
+    console.error('[offline] storage write failed', key, e)
+    return false
+  }
+}
+
 function cacheOrderSnapshot(order) {
   if (!order || !order.id) return
-  wx.setStorageSync(ORDER_CACHE_PREFIX + order.id, {
+  safeSet(ORDER_CACHE_PREFIX + order.id, {
     snapshot: order,
     cachedAt: Date.now()
   })
@@ -62,7 +72,10 @@ function enqueue(task) {
   const idx = queue.findIndex((t) => t.ownerId === ownerId && t.url === taskFull.url && t.method === taskFull.method)
   if (idx > -1) queue[idx] = taskFull
   else queue.push(taskFull)
-  wx.setStorageSync(QUEUE_KEY, queue)
+  if (!safeSet(QUEUE_KEY, queue)) {
+    wx.showToast({ title: '本地存储空间不足，离线任务未保存', icon: 'none' })
+    return queue.length
+  }
   return queue.length
 }
 
@@ -102,7 +115,7 @@ async function doFlushQueue() {
   const persist = (nextQueue) => {
     // 快照外的任务含其他账号/无属主旧任务及 flush 期间新入队任务，原样合并保留。
     const added = readQueue().filter((t) => !snapshotIds.has(t.id))
-    wx.setStorageSync(QUEUE_KEY, nextQueue.concat(added))
+    safeSet(QUEUE_KEY, nextQueue.concat(added))
   }
   for (let idx = 0; idx < queue.length; idx++) {
     const task = queue[idx]

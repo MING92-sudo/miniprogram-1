@@ -16,8 +16,8 @@ function resolveByElevatorCode(elevatorCode) {
   return get('/work-orders/resolve-by-elevator', { elevatorCode })
 }
 
-function checkin(orderId, data) {
-  return post(`/work-orders/${orderId}/checkin`, data)
+function checkin(orderId, data, options) {
+  return post(`/work-orders/${orderId}/checkin`, data, options)
 }
 
 function partnerCandidates(orderId) {

@@ -91,9 +91,8 @@ definePage(ROUTES['/pkg-maintenance/pages/task/index'], {
   },
   onLoad(query) {
     this.setData({ orderId: (query && query.orderId) || (query && query.id) || '' })
-    this.fetchOrder()
-    this.fetchChecklist()
   },
+  // 加载统一放 onShow：onLoad 后紧跟 onShow，避免进页即重复拉两轮
   onShow() {
     if (this.data.orderId) {
       this.fetchOrder()
@@ -102,7 +101,9 @@ definePage(ROUTES['/pkg-maintenance/pages/task/index'], {
   },
   onBack() { nav.back() },
   fetchOrder() {
-    getOrderDetail(this.data.orderId).then((order) => {
+    const seq = (this._orderSeq = (this._orderSeq || 0) + 1)
+    return getOrderDetail(this.data.orderId).then((order) => {
+      if (seq !== this._orderSeq) return
       this.setData({ order })
       this.refreshPartnerGate(order)
     }).catch(() => {})
@@ -153,8 +154,10 @@ definePage(ROUTES['/pkg-maintenance/pages/task/index'], {
       })
   },
   fetchChecklist() {
+    const seq = (this._checklistSeq = (this._checklistSeq || 0) + 1)
     this.setData({ loading: true, error: '' })
     return getChecklist(this.data.orderId).then((checklist) => {
+      if (seq !== this._checklistSeq) return
       const items = ((checklist && checklist.items) || []).map(decorate)
       const photos = []
       items.forEach((i) => (i.photos || []).forEach((p) => photos.push({ src: p, itemName: i.name })))
@@ -172,7 +175,10 @@ definePage(ROUTES['/pkg-maintenance/pages/task/index'], {
         pendingCount: requiredTotal - doneCount,
         progress: requiredTotal ? Math.round((doneCount / requiredTotal) * 100) : 0, loading: false
       })
-    }).catch((e) => this.setData({ loading: false, error: (e && e.message) || TOAST_TEXT.LOAD_FAILED }))
+    }).catch((e) => {
+      if (seq !== this._checklistSeq) return
+      this.setData({ loading: false, error: (e && e.message) || TOAST_TEXT.LOAD_FAILED })
+    })
   },
   onRetry() { this.fetchChecklist() },
   goItemForm(e) {
@@ -258,7 +264,7 @@ definePage(ROUTES['/pkg-maintenance/pages/task/index'], {
     const item = this.data.item || {}
     return {
       clientItemId: this.data.itemId, result: this.data.result,
-      value: this.data.value === '' ? null : Number(this.data.value),
+      value: this.data.value === '' || !Number.isFinite(Number(this.data.value)) ? null : Number(this.data.value),
       valueText: item.judgeType === 'MANUFACTURER' ? this.data.valueText : '',
       abnormalDesc: this.data.result === 'ABNORMAL' ? this.data.abnormalDesc : '',
       problemCode: this.data.result === 'ABNORMAL' ? this.data.problemCode : '',
@@ -269,6 +275,7 @@ definePage(ROUTES['/pkg-maintenance/pages/task/index'], {
   validate() {
     const item = this.data.item || {}
     if (!this.data.result) return '请选择检查结果'
+    if (this.data.value !== '' && !Number.isFinite(Number(this.data.value))) return '测量读数请填写有效数字'
     if (this.data.result !== 'NA' && item.judgeType === 'NUMERIC' && this.data.value === '') return '读数型检查项请填写测量读数'
     if (this.data.result === 'NORMAL' && item.judgeType === 'NUMERIC' && this.data.value !== '') {
       const v = Number(this.data.value)

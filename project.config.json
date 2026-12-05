@@ -19,7 +19,7 @@
     "useCompilerPlugins": false,
     "ignoreUploadUnusedFiles": true,
     "compileWorklet": false,
-    "uploadWithSourceMap": true,
+    "uploadWithSourceMap": false,
     "minifyWXSS": true,
     "minifyWXML": true,
     "localPlugins": false,

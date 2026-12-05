@@ -260,21 +260,36 @@ function onBulk({ action, ids }) {
   openDispatch(ids)
 }
 async function submitDispatch() {
+  if (dispatching.value) return
   const err = { worker: '', reason: '' }
   if (!dispatchForm.value.workerId) err.worker = '请选择维保人员'
   if (!dispatchForm.value.reason.trim()) err.reason = '原因必填'
   dispatchErr.value = err
   if (err.worker || err.reason) return
   dispatching.value = true
+  const ids = dispatchIds.value.slice()
+  const failed = []
   try {
-    for (const id of dispatchIds.value) {
-      await http.post(`/admin/faults/${id}/dispatch`, { workerId: dispatchForm.value.workerId, reason: dispatchForm.value.reason })
+    for (const id of ids) {
+      try {
+        await http.post(`/admin/faults/${id}/dispatch`, { workerId: dispatchForm.value.workerId, reason: dispatchForm.value.reason })
+      } catch (e) {
+        failed.push({ id, message: (e && e.message) || '派单失败' })
+      }
     }
+    const ok = ids.length - failed.length
     const w = workers.value.find(x => x.id === dispatchForm.value.workerId)
-    toast.success('已派单 ' + dispatchIds.value.length + ' 单 · 状态已接单', (w && w.name) || dispatchForm.value.workerId)
+    if (!failed.length) {
+      toast.success('已派单 ' + ok + ' 单 · 状态已接单', (w && w.name) || dispatchForm.value.workerId)
+    } else {
+      toast.warn('成功 ' + ok + '/' + ids.length + ' 单', failed[0].message)
+    }
     dispatchOpen.value = false
-    load()
-  } catch (e) { toast.error(e.message || '派单失败') } finally { dispatching.value = false }
+    // 无论部分失败与否都刷新：已成功的单必须反映到列表，避免重复派单/改派
+    await load()
+  } finally {
+    dispatching.value = false
+  }
 }
 
 // ── 代报修（一次请求原子完成建单 + 来源登记） ──

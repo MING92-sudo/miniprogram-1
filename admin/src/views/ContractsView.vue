@@ -164,6 +164,7 @@ import StatusTag from '../ui/StatusTag.vue'
 import RuleNote from '../ui/RuleNote.vue'
 import { useToast } from '../ui/stores/ui'
 import { exportCsv } from '../ui/export-csv'
+import { todayGmt8, daysBetween, addDaysGmt8, addYearsGmt8 } from '../ui/datetime'
 import { usePerspectiveStore } from '../ui/stores/perspective'
 import { statusLabel, roleLabel, contractStatusLabel } from '../ui/labels'
 import { listContractsLedger, listUseUnits, listProjects, listOrg, createContract, updateContract, terminateContract, renewContract } from '../api/ledger'
@@ -200,13 +201,11 @@ const statusOptions = computed(() => [...new Set(rows.value.map(r => r.status).f
 const sample = computed(() => rows.value[0] || {})
 function fmtAmount(n) { return n == null ? '—' : '¥ ' + Number(n).toLocaleString('en-US') + '.00' }
 function todayStr() {
-  const d = new Date()
-  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
+  return todayGmt8()
 }
 function daysLeft(end) {
   if (!end) return 0
-  const today = new Date(); today.setHours(0, 0, 0, 0)
-  return Math.round((new Date(String(end).replace(' ', 'T')) - today) / 86400000)
+  return daysBetween(todayGmt8(), end)
 }
 async function load() {
   loading.value = true
@@ -391,18 +390,10 @@ const renewRules = {
   amount: [(v) => (v !== '' && v != null ? '' : '金额必填')]
 }
 function nextDay(dateStr) {
-  if (!dateStr) return todayStr()
-  const d = new Date(String(dateStr).replace(' ', 'T'))
-  d.setDate(d.getDate() + 1)
-  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'),
-    String(d.getDate()).padStart(2, '0')].join('-')
+  return dateStr ? addDaysGmt8(dateStr, 1) : todayStr()
 }
 function nextYear(dateStr) {
-  if (!dateStr) return todayStr()
-  const d = new Date(String(dateStr).replace(' ', 'T'))
-  d.setFullYear(d.getFullYear() + 1)
-  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'),
-    String(d.getDate()).padStart(2, '0')].join('-')
+  return dateStr ? addYearsGmt8(dateStr, 1) : todayStr()
 }
 function openRenew(row) {
   if (!row) { toast.warn('请先从列表选择一份合同'); return }

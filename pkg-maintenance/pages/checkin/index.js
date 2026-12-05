@@ -159,7 +159,8 @@ definePage(ROUTES['/pkg-maintenance/pages/checkin/index'], {
         role: 'PRINCIPAL',
         collectedAt: formatTime()
       }
-      await checkin(this.data.orderId, payload)
+      // 稳定幂等键：响应丢失后重试命中首次成功结果，不回显「已签到 1003」
+      await checkin(this.data.orderId, payload, { idempotencyKey: 'ci_' + this.data.orderId })
       if (this._wasUnclaimed) {
         wx.showModal({
           title: POOL_TEXT.CLAIMED_GUIDE_TITLE,

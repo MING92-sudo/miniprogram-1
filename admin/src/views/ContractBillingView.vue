@@ -143,6 +143,7 @@ import FormField from '../ui/FormField.vue'
 import RuleNote from '../ui/RuleNote.vue'
 import { useToast } from '../ui/stores/ui'
 import { exportCsv } from '../ui/export-csv'
+import { todayGmt8, daysBetween, addDaysGmt8, addYearsGmt8 } from '../ui/datetime'
 import { idempotencyKey } from '../api/client'
 import {
   listContractsLedger, renewContract, getBillingSummary, getBillingLedger,
@@ -164,12 +165,11 @@ function money(n, text) {
   return '¥ ' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2 })
 }
 function todayStr() {
-  const d = new Date()
-  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
+  return todayGmt8()
 }
 function days(due) {
   if (!due) return 0
-  return Math.max(0, Math.round((Date.now() - new Date(String(due) + 'T00:00:00').getTime()) / 86400000))
+  return Math.max(0, daysBetween(due, todayGmt8()))
 }
 const rate = computed(() => summary.value.receivable == null ? '—'
   : (summary.value.receivable > 0 ? Math.round(summary.value.received / summary.value.receivable * 100) + '%' : '0%'))
@@ -253,16 +253,10 @@ const renewForm = ref(null)
 const renewModel = ref({ start: '', end: '', amount: '' })
 const renewRules = { end: [(v) => (v ? '' : '新到期日必填')], amount: [(v) => (v !== '' && Number(v) > 0 ? '' : '金额必填')] }
 function nextDay(dateStr) {
-  if (!dateStr) return todayStr()
-  const d = new Date(String(dateStr).replace(' ', 'T'))
-  d.setDate(d.getDate() + 1)
-  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
+  return dateStr ? addDaysGmt8(dateStr, 1) : todayStr()
 }
 function nextYear(dateStr) {
-  if (!dateStr) return todayStr()
-  const d = new Date(String(dateStr).replace(' ', 'T'))
-  d.setFullYear(d.getFullYear() + 1)
-  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
+  return dateStr ? addYearsGmt8(dateStr, 1) : todayStr()
 }
 function openRenew() {
   const target = contracts.value.find((c) => c.id === selectedId.value)

@@ -3,6 +3,7 @@ const { reportFault } = require('../../../services/fault')
 const { reportUnitFault, getUnitElevators } = require('../../../services/unit')
 const { getElevatorByCode } = require('../../../services/elevator')
 const { uploadImage } = require('../../../services/upload')
+const { compressImage } = require('../../../utils/image')
 const { FAULT_TYPE_OPTIONS, FAULT_TYPE_TRAPPED } = require('../../../constants/index')
 const { isCustomerPrincipal } = require('../../../utils/auth')
 const { acquire, release } = require('../../../utils/idem-key')
@@ -80,7 +81,9 @@ definePage(ROUTES['/pages/order/report/index'], {
         const files = res.tempFiles
         const next = (i, urls) => {
           if (i >= files.length) { wx.hideLoading(); this.setData({ photos: this.data.photos.concat(urls) }); return }
-          uploadImage(files[i].tempFilePath).then((up) => next(i + 1, urls.concat(up.url)))
+          compressImage(files[i].tempFilePath)
+            .then((path) => uploadImage(path))
+            .then((up) => next(i + 1, urls.concat(up.url)))
             .catch((e) => { wx.hideLoading(); wx.showToast({ title: (e && e.message) || '照片上传失败', icon: 'none' }) })
         }
         next(0, [])

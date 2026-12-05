@@ -34,9 +34,12 @@ definePage(ROUTES['/pages/order/list/index'], {
   onReachBottom() { if (this.data.list.length < this.data.total) this.fetchList(false) },
   onTabChange(e) { const key = e.currentTarget.dataset.key; this.setData({ status: key, activeTab: key, trapped: '' }); this.fetchList(true) },
   fetchList(reset) {
+    this._requestSeq = (this._requestSeq || 0) + 1
+    const seq = this._requestSeq
     const page = reset ? 1 : this.data.page + 1
     this.setData({ loading: reset, error: '' })
     return getFaultList({ page, size: this.data.size, status: this.data.status, trapped: this.data.trapped }).then((data) => {
+      if (seq !== this._requestSeq) return
       const list = ((data && data.list) || []).map((f) => Object.assign({}, f, {
         statusText: STATUS_TEXT[f.status] || f.status, statusTone: STATUS_TONE[f.status] || 'dim'
       })).sort((a, b) => (b.trappedCount || 0) - (a.trappedCount || 0))
@@ -50,7 +53,10 @@ definePage(ROUTES['/pages/order/list/index'], {
         emptyDesc: assigned ? '在待接单列表抢单后，工单会出现在这里。'
           : (this.data.status ? '数据仍在，换个筛选条件试试。' : '新工单进入待接单池后按急修优先排序，并通过消息提醒。')
       })
-    }).catch((e) => this.setData({ loading: false, error: (e && e.message) || TOAST_TEXT.LOAD_FAILED }))
+    }).catch((e) => {
+      if (seq !== this._requestSeq) return
+      this.setData({ loading: false, error: (e && e.message) || TOAST_TEXT.LOAD_FAILED })
+    })
   },
   onRetry() { this.fetchList(true) },
   onGrab(e) {

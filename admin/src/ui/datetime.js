@@ -27,3 +27,26 @@ export function todayGmt8() {
 export function daysBetween(fromDateStr, toDateStr) {
   return Math.round((parseTime(toDateStr) - parseTime(fromDateStr)) / 86400000)
 }
+
+// 日期文本加减（纯日期运算，不受浏览器时区影响）
+function dateParts(dateStr) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateStr || '').trim())
+  return m ? [Number(m[1]), Number(m[2]) - 1, Number(m[3])] : null
+}
+
+function formatUtcDate(d) {
+  const p = (n) => String(n).padStart(2, '0')
+  return d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate())
+}
+
+export function addDaysGmt8(dateStr, days) {
+  const p = dateParts(dateStr)
+  if (!p) return ''
+  return formatUtcDate(new Date(Date.UTC(p[0], p[1], p[2] + days)))
+}
+
+export function addYearsGmt8(dateStr, years) {
+  const p = dateParts(dateStr)
+  if (!p) return ''
+  return formatUtcDate(new Date(Date.UTC(p[0] + years, p[1], p[2])))
+}
