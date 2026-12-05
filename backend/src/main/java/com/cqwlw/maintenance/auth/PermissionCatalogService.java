@@ -178,7 +178,12 @@ public class PermissionCatalogService implements PermissionService {
         return snapshot().roles();
     }
 
-    public List<CapabilityDef> capabilities() {
+    @Override
+    public List<String> capabilities() {
+        return snapshot().capabilities().stream().map(CapabilityDef::code).toList();
+    }
+
+    public List<CapabilityDef> capabilityDefs() {
         return snapshot().capabilities();
     }
 

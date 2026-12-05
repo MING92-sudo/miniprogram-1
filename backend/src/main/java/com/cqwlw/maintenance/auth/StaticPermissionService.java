@@ -2,6 +2,8 @@ package com.cqwlw.maintenance.auth;
 
 import com.cqwlw.maintenance.common.BizException;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 /** 过渡实现：以静态三态矩阵为准，console:* 由管理端登录口径推导。 */
@@ -33,5 +35,13 @@ public class StaticPermissionService implements PermissionService {
                     ? PermissionMatrix.TriState.Y : PermissionMatrix.TriState.DENY;
         }
         return PermissionMatrix.state(role, code);
+    }
+
+    @Override
+    public List<String> capabilities() {
+        List<String> codes = new ArrayList<>(PermissionMatrix.canonicalCapabilities());
+        codes.add(PermissionMatrix.CONSOLE_READ);
+        codes.add(PermissionMatrix.CONSOLE_WRITE);
+        return codes;
     }
 }

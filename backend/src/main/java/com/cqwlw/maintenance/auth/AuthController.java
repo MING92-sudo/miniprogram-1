@@ -43,6 +43,8 @@ public class AuthController {
     private com.cqwlw.maintenance.mapper.ClientAccountMapper clientAccountMapper;
     /** 客户账号自助能力（改密/绑微信）：白名单端点接待客户主体时委托给它 */
     private com.cqwlw.maintenance.service.ClientAccountService clientAccountService;
+    /** 权限判定源（setter 注入：保持既有构造器签名，不波及已有测试） */
+    private PermissionService permissionService;
     /** 登录/重置密码限流（setter 注入，保持既有构造器签名；默认实例与 yml 默认值一致） */
     private LoginRateLimiter loginRateLimiter = new LoginRateLimiter(60, 5, 600, System::currentTimeMillis);
 
@@ -59,6 +61,11 @@ public class AuthController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setClientAccountService(com.cqwlw.maintenance.service.ClientAccountService clientAccountService) {
         this.clientAccountService = clientAccountService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPermissionService(PermissionService permissionService) {
+        this.permissionService = permissionService;
     }
 
     /** 客户令牌的 subject 是 client_account.id，不在员工目录里——这条路径不得回落到 employeeMapper，否则会返回 401 让前端清登录态（BUG-1 的成因）。 */
@@ -327,7 +334,17 @@ public class AuthController {
             throw new BizException(401, "登录已过期，请重新登录");
         }
         String role = String.valueOf(request.getAttribute(AuthInterceptor.ATTR_ROLE));
-        return ApiResponse.ok(Map.of("userInfo", userInfo(user), "role", role));
+        java.util.Set<String> roles = userRoleService.canonicalRolesOf(user.id, role);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("userInfo", userInfo(user));
+        out.put("role", role);
+        out.put("roles", new java.util.ArrayList<>(roles));
+        out.put("permissions", permissionStates(roles));
+        out.put("principalType", (RoleCatalog.isCustomerPrincipal(roles)
+                ? RoleCatalog.PrincipalType.CUSTOMER
+                : RoleCatalog.PrincipalType.EMPLOYEE).name());
+        out.put("scope", scopeText(user));
+        return ApiResponse.ok(out);
     }
 
     /** 客户主体本人信息（与 /auth/client/me 同口径，供共用调用方使用） */
@@ -347,14 +364,44 @@ public class AuthController {
             }
         }
         out.put("userInfo", info);
-        out.put("role", request.getAttribute(AuthInterceptor.ATTR_ROLE) == null
-                ? "" : String.valueOf(request.getAttribute(AuthInterceptor.ATTR_ROLE)));
+        String role = request.getAttribute(AuthInterceptor.ATTR_ROLE) == null
+                ? "" : String.valueOf(request.getAttribute(AuthInterceptor.ATTR_ROLE));
+        java.util.Set<String> roles = RoleCatalog.known(role) ? java.util.Set.of(role) : java.util.Set.of();
+        out.put("role", role);
+        out.put("roles", new java.util.ArrayList<>(roles));
+        out.put("permissions", permissionStates(roles));
         out.put("principalType", RoleCatalog.PrincipalType.CUSTOMER.name());
         return out;
     }
 
     private static String text(Object value) {
         return value == null ? "" : String.valueOf(value).trim();
+    }
+
+    /** 多角色并集：任一 Y 即 Y，否则任一 C 即 C，DENY 不输出。 */
+    private Map<String, String> permissionStates(java.util.Collection<String> roles) {
+        Map<String, String> out = new LinkedHashMap<>();
+        PermissionService service = permissionService;
+        if (service == null || roles == null || roles.isEmpty()) {
+            return out;
+        }
+        for (String code : service.capabilities()) {
+            PermissionMatrix.TriState state = PermissionMatrix.TriState.DENY;
+            for (String role : roles) {
+                PermissionMatrix.TriState current = service.state(role, code);
+                if (current == PermissionMatrix.TriState.Y) {
+                    state = current;
+                    break;
+                }
+                if (current == PermissionMatrix.TriState.C) {
+                    state = current;
+                }
+            }
+            if (state != PermissionMatrix.TriState.DENY) {
+                out.put(code, state.name());
+            }
+        }
+        return out;
     }
 
     private Map<String, Object> loginResult(Employee user, String openid, String client) {
@@ -365,6 +412,7 @@ public class AuthController {
         // 旧字段保留兼容
         java.util.Set<String> roles = userRoleService.canonicalRolesOf(user.id, user.role);
         out.put("roles", new java.util.ArrayList<>(roles));
+        out.put("permissions", permissionStates(roles));
         out.put("principalType", (RoleCatalog.isCustomerPrincipal(roles)
                 ? RoleCatalog.PrincipalType.CUSTOMER
                 : RoleCatalog.PrincipalType.EMPLOYEE).name());
