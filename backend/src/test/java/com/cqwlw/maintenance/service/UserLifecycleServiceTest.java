@@ -179,6 +179,7 @@ class UserLifecycleServiceTest {
         heir.regionId = "reg_other";
         EmployeeRegionService regions = mock(EmployeeRegionService.class);
         when(regions.regionIdsOf(TARGET_ID)).thenReturn(List.of("r1", "r2"));
+        when(regions.regionIdsOf(HEIR_ID)).thenReturn(List.of("reg_other"));
         service.setEmployeeRegionService(regions);
 
         Map<String, Object> result = service.resign(ACTOR, TARGET_ID, HEIR_ID);
@@ -188,6 +189,20 @@ class UserLifecycleServiceTest {
         assertFalse(target.enabled);
         assertTrue(tx.committed);
         assertEquals(0, result.get("total"));
+    }
+
+    @Test
+    void unlimitedHeirStaysUnlimitedAfterResign() {
+        EmployeeRegionService regions = mock(EmployeeRegionService.class);
+        when(regions.regionIdsOf(TARGET_ID)).thenReturn(List.of("r1"));
+        when(regions.regionIdsOf(HEIR_ID)).thenReturn(List.of());
+        service.setEmployeeRegionService(regions);
+
+        service.resign(ACTOR, TARGET_ID, HEIR_ID);
+
+        verify(regions, never()).addAll(anyString(), any());
+        verify(employeeMapper).updateById(target);
+        assertTrue(tx.committed);
     }
 
     @Test

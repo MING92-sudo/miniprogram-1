@@ -21,6 +21,7 @@ import com.cqwlw.maintenance.mapper.UseUnitMapper;
 import com.cqwlw.maintenance.mapper.WorkOrderMapper;
 import com.cqwlw.maintenance.service.CheckinThresholdService;
 import com.cqwlw.maintenance.service.ChecklistService;
+import com.cqwlw.maintenance.service.EmployeeRegionService;
 import com.cqwlw.maintenance.service.EmployeeScopeService;
 import com.cqwlw.maintenance.service.FileStorageService;
 import com.cqwlw.maintenance.service.PlatformReportService;
@@ -42,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -265,6 +267,59 @@ class WorkOrderPoolScopeTest {
         assertTrue(ids.contains(EMP_PEER), "任一关联区域命中即可指定");
         assertTrue(ids.contains(EMP_NOREGION), "不限区域员工可指定");
         assertFalse(ids.contains(EMP_W2), "区域不相交不可指定");
+    }
+
+    /** 配合人候选必须走生产 hydrate 路径：旧列第一区域之外的关联区域也要命中 */
+    @Test
+    void partnerCandidatesHydrateMultiRegionCandidates() {
+        WorkOrder o = claimedOrder("wo_partner_hydrate", R1, PID_W1);
+        when(orderMapper.selectById(o.id)).thenReturn(o);
+        Employee peer = employee(EMP_PEER, "MAINT_TECH", R2, PID_PEER); // 旧列只存 R2
+        when(employeeMapper.selectList(isNull())).thenReturn(List.of(
+                employee(EMP_W1, "MAINT_TECH", R1, PID_W1),
+                peer,
+                employee(EMP_NOREGION, "MAINT_TECH", null, PID_NOREGION)));
+        EmployeeRegionService regions = mock(EmployeeRegionService.class);
+        doAnswer(inv -> {
+            for (Employee e : (List<Employee>) inv.getArgument(0)) {
+                if (EMP_PEER.equals(e.id)) {
+                    e.regionIds = List.of(R2, R1);
+                } else if (EMP_NOREGION.equals(e.id)) {
+                    e.regionIds = List.of();
+                } else {
+                    e.regionIds = List.of(R1);
+                }
+            }
+            return null;
+        }).when(regions).hydrateAll(any());
+        service.setEmployeeRegionService(regions);
+
+        List<Map<String, Object>> list = (List<Map<String, Object>>) service.partnerCandidates(o.id, EMP_W1).get("list");
+        java.util.Set<String> ids = list.stream().map(m -> String.valueOf(m.get("id")))
+                .collect(java.util.stream.Collectors.toSet());
+
+        assertTrue(ids.contains(EMP_PEER), "第二关联区域命中应可指定");
+    }
+
+    /** 指定配合人同样要 hydrate 候选人区域 */
+    @Test
+    void assignPartnerHydratesCandidateRegions() {
+        WorkOrder o = claimedOrder("wo_partner_assign", R1, PID_W1);
+        when(orderMapper.selectById(o.id)).thenReturn(o);
+        Employee peer = employee(EMP_PEER, "MAINT_TECH", R2, PID_PEER);
+        when(employeeMapper.selectById(EMP_PEER)).thenReturn(peer);
+        EmployeeRegionService regions = mock(EmployeeRegionService.class);
+        doAnswer(inv -> {
+            ((Employee) inv.getArgument(0)).regionIds = List.of(R2, R1);
+            return null;
+        }).when(regions).hydrate(any());
+        service.setEmployeeRegionService(regions);
+        when(orderMapper.update(any(), any())).thenReturn(1);
+
+        Map<String, Object> out = service.assignPartner(o.id, Map.of("employeeId", EMP_PEER), EMP_W1);
+
+        assertEquals(true, out.get("ok"));
+        assertEquals(EMP_PEER, out.get("assistantName"));
     }
 
     /** 配合人候选：不限区域员工可被任意区域工单指定，异区域仍排除 */

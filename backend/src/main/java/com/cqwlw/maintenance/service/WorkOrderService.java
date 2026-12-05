@@ -111,6 +111,13 @@ public class WorkOrderService {
         this.regionMapper = regionMapper;
     }
 
+    private EmployeeRegionService employeeRegionService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEmployeeRegionService(EmployeeRegionService employeeRegionService) {
+        this.employeeRegionService = employeeRegionService;
+    }
+
     /** 区域名称（与 AdminArchiveService.regionNameOf 同口径：空/查不到/未注入回空串） */
     private String regionNameOf(String regionId) {
         if (regionId == null || regionId.isBlank() || regionMapper == null) {
@@ -590,8 +597,12 @@ public class WorkOrderService {
         WorkOrder o = findOr404(orderId);
         requireOrderScope(o, empId);
         requirePrincipal(o, scopeService.require(empId));
+        List<Employee> candidates = employeeMapper.selectList(null);
+        if (employeeRegionService != null) {
+            employeeRegionService.hydrateAll(candidates);
+        }
         List<Map<String, Object>> list = new ArrayList<>();
-        for (Employee e : employeeMapper.selectList(null)) {
+        for (Employee e : candidates) {
             if (!partnerEligible(o, e)) {
                 continue;
             }
@@ -614,6 +625,9 @@ public class WorkOrderService {
         }
         String employeeId = str(body.get("employeeId"));
         Employee cand = isBlank(employeeId) ? null : employeeMapper.selectById(employeeId);
+        if (cand != null && employeeRegionService != null) {
+            employeeRegionService.hydrate(cand);
+        }
         if (cand == null || !partnerEligible(o, cand)) {
             throw new BizException(422, "该员工不在配合人候选范围（需为本工单同区域或不限区域，且已完成平台人员登记）");
         }

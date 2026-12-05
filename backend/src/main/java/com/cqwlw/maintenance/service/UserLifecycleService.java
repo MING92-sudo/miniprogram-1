@@ -77,7 +77,8 @@ public class UserLifecycleService {
         }
         if (employeeRegionService != null) {
             List<String> targetRegions = employeeRegionService.regionIdsOf(target.id);
-            if (!targetRegions.isEmpty()) {
+            if (!targetRegions.isEmpty()
+                    && !employeeRegionService.regionIdsOf(heir.id).isEmpty()) {
                 employeeRegionService.addAll(heir.id, targetRegions);
             }
         }
