@@ -342,6 +342,55 @@ class DispatchServiceTest {
         assertFalse(targets.getValue().contains("emp_other"), "异区域维保员不应收到通知");
     }
 
+    /** 派单通知目标：多区域员工应收到其任一关联区域的派单通知 */
+    @Test
+    void dispatchNotificationReachesMultiRegionWorker() {
+        MessageDeliveryService delivery = mock(MessageDeliveryService.class);
+        service.setMessageDelivery(delivery);
+        givenElevators(List.of(dueElevator("el_notify_multi"))); // 区域 rg_1
+        Employee multi = employee("emp_multi", "MAINT_TECH", null, "pid_m");
+        multi.regionIds = List.of("rg_1", "rg_2");
+        Employee other = employee("emp_other2", "MAINT_TECH", "rg_3", "pid_o");
+        Employee unlimited = employee("emp_unlimited2", "MAINT_TECH", null, "pid_u");
+        when(employeeMapper.selectList(any())).thenReturn(List.of(multi, other, unlimited));
+
+        service.ensureDueOrders();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.Collection<String>> targets =
+                ArgumentCaptor.forClass(java.util.Collection.class);
+        verify(delivery).sendToEmployees(any(Message.class), targets.capture());
+        assertTrue(targets.getValue().contains("emp_multi"), "任一关联区域命中即应收到通知");
+        assertTrue(targets.getValue().contains("emp_unlimited2"), "不限区域员工应收到通知");
+        assertFalse(targets.getValue().contains("emp_other2"), "区域不相交不应收到通知");
+    }
+
+    /** 区域覆盖提示：员工每个关联区域都应视为有人 */
+    @Test
+    void dueProjectionStaffsEveryAssignedRegion() {
+        Elevator a = dueElevator("el_multi_a");
+        a.regionId = "rg_a";
+        Elevator b = dueElevator("el_multi_b");
+        b.regionId = "rg_b";
+        Elevator c = dueElevator("el_multi_c");
+        c.regionId = "rg_c";
+        givenElevators(List.of(a, b, c));
+        Employee multi = employee("emp_multi2", "MAINT_TECH", null, "pid_m");
+        multi.regionIds = List.of("rg_a", "rg_b");
+        when(employeeMapper.selectList(any())).thenReturn(List.of(multi));
+
+        java.util.List<java.util.Map<String, Object>> rows = service.dueProjection();
+        java.util.Map<String, Object> ra = rows.stream()
+                .filter(r -> "el_multi_a".equals(r.get("elevatorId"))).findFirst().orElseThrow();
+        java.util.Map<String, Object> rb = rows.stream()
+                .filter(r -> "el_multi_b".equals(r.get("elevatorId"))).findFirst().orElseThrow();
+        java.util.Map<String, Object> rc = rows.stream()
+                .filter(r -> "el_multi_c".equals(r.get("elevatorId"))).findFirst().orElseThrow();
+        assertEquals(Boolean.TRUE, ra.get("regionStaffed"));
+        assertEquals(Boolean.TRUE, rb.get("regionStaffed"));
+        assertEquals(Boolean.FALSE, rc.get("regionStaffed"));
+    }
+
     private static Employee employee(String id, String role, String regionId, String platformId) {
         Employee e = new Employee();
         e.id = id;

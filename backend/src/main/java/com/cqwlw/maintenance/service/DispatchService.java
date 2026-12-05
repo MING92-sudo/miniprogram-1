@@ -47,6 +47,13 @@ public class DispatchService {
     public void setMessageDelivery(MessageDeliveryService messageDelivery) {
         this.messageDelivery = messageDelivery;
     }
+
+    private EmployeeRegionService employeeRegionService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEmployeeRegionService(EmployeeRegionService employeeRegionService) {
+        this.employeeRegionService = employeeRegionService;
+    }
     private final ChecklistService checklistService;
     private final OrderNoIssuer orderNoIssuer;
     private final TenantSnapshotService tenantSnapshots;
@@ -222,12 +229,19 @@ public class DispatchService {
         if (all == null) {
             return List.of();
         }
+        if (employeeRegionService != null) {
+            employeeRegionService.hydrateAll(all);
+        }
         List<String> sameRegion = all.stream()
                 .filter(e -> !Boolean.FALSE.equals(e.enabled))
                 .filter(e -> isMaintRole(e.role))
-                .filter(e -> el.regionId == null || el.regionId.isBlank()
-                        || e.regionId == null || e.regionId.isBlank()
-                        || el.regionId.equals(e.regionId))
+                .filter(e -> {
+                    if (el.regionId == null || el.regionId.isBlank()) {
+                        return true;
+                    }
+                    List<String> mine = EmployeeRegions.of(e);
+                    return mine.isEmpty() || mine.contains(el.regionId);
+                })
                 .map(e -> e.id).toList();
         if (!sameRegion.isEmpty()) {
             return sameRegion;
@@ -286,15 +300,19 @@ public class DispatchService {
         boolean anyUnlimited = false;
         List<Employee> employees = employeeMapper.selectList(null);
         if (employees != null) {
+            if (employeeRegionService != null) {
+                employeeRegionService.hydrateAll(employees);
+            }
             for (Employee e : employees) {
                 if (Boolean.FALSE.equals(e.enabled) || e.platformId == null || e.platformId.isBlank()) {
                     continue;
                 }
                 anyStaffed = true;
-                if (e.regionId != null && !e.regionId.isBlank()) {
-                    staffedRegions.add(e.regionId);
-                } else {
+                List<String> mine = EmployeeRegions.of(e);
+                if (mine.isEmpty()) {
                     anyUnlimited = true;
+                } else {
+                    staffedRegions.addAll(mine);
                 }
             }
         }
